@@ -21,13 +21,21 @@ foreach ($id in $owners) {
   Wait-Process -Id $id -Timeout 10 -ErrorAction SilentlyContinue
 }
 
+# Lewat WMI supaya server tidak mewarisi jendela atau pipa keluaran perintah ini, jadi `npm run serve` selalu selesai.
 $node = (Get-Command node).Source
-$process = Start-Process $node -ArgumentList "--env-file=$envFile", 'build/server/index.js' -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "error-$log"
+$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+$created = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+  CommandLine               = "cmd.exe /d /s /c `"`"$node`" --env-file=$envFile build/server/index.js > $log 2>&1`""
+  CurrentDirectory          = (Get-Location).Path
+  ProcessStartupInformation = $startup
+}
+if ($created.ReturnValue -ne 0) { throw "Server tidak bisa dinyalakan (kode $($created.ReturnValue))." }
+
 $url = "http://$($listen[0].Trim())"
 foreach ($try in 1..40) {
   Start-Sleep -Milliseconds 250
-  if ($process.HasExited) { Get-Content "error-$log"; throw 'Server berhenti saat dinyalakan.' }
+  if (-not (Get-Process -Id $created.ProcessId -ErrorAction SilentlyContinue)) { Get-Content $log; throw 'Server berhenti saat dinyalakan.' }
   try { Invoke-RestMethod "$url/api/status" -TimeoutSec 2 | Out-Null; break } catch { if ($try -eq 40) { throw 'Server belum menjawab.' } }
 }
 Get-Content $log
-Write-Output "PID $($process.Id). Log: $log"
+Write-Output "Server menyala. Log: $log"
