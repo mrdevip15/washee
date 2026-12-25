@@ -1,0 +1,295 @@
+// Satu instalasi = satu usaha laundry (Shop) dengan satu atau banyak cabang (Branch).
+// Uang selalu integer rupiah. Jumlah layanan disimpan dalam perseratus (qtyCenti: 450 = 4,5).
+// ID baris yang dibuat staf berasal dari perangkat (UUID), jadi kiriman ulang tidak membuat data ganda.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../server/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  CUSTOMER
+}
+
+enum Lang {
+  id
+  en
+}
+
+enum Unit {
+  kg
+  item
+  m2
+}
+
+enum Speed {
+  regular
+  express
+}
+
+enum Stage {
+  received
+  washing
+  drying
+  ironing
+  ready
+  picked_up
+}
+
+enum PayMethod {
+  cash
+  transfer
+  qris
+}
+
+enum EventKind {
+  created
+  details_edited
+  contents_edited
+  stage_changed
+  paid
+  cancelled
+}
+
+/// Selalu satu baris (id = 1, dijaga CHECK di migrasi).
+model Shop {
+  id        Int      @id @default(1)
+  name      String   @db.VarChar(80)
+  /// Bahasa bawaan nota dan pesan WhatsApp untuk pelanggan.
+  noteLang  Lang     @default(id)
+  /// Hanya diisi oleh seed demo. Server mode produksi menolak jalan bila true.
+  demo      Boolean  @default(false)
+  /// Naik setiap profil toko, layanan, atau cabang berubah; perangkat lain tahu kapan harus memuat ulang.
+  configRev Int      @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Branch {
+  id        String   @id @db.Uuid
+  name      String   @db.VarChar(80)
+  address   String   @db.VarChar(200)
+  phone     String   @db.VarChar(24)
+  /// Asia/Jakarta (WIB), Asia/Makassar (WITA), Asia/Jayapura (WIT).
+  timezone  String   @db.VarChar(40)
+  active    Boolean  @default(true)
+  /// Nomor tag terakhir yang dipakai. Dinaikkan di dalam transaksi yang mengunci baris ini.
+  lastTagNo Int      @default(0)
+  /// Penghitung perubahan cabang: kursor sinkron untuk perangkat.
+  rev       Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  members   AccountBranch[]
+  customers Customer[]
+  orders    Order[]
+}
+
+model Account {
+  id         String    @id @db.Uuid
+  role       Role
+  /// Huruf kecil. Staf masuk dengan nama pengguna + PIN.
+  username   String    @unique @db.VarChar(32)
+  name       String    @db.VarChar(60)
+  jobTitle   String    @default("") @db.VarChar(60)
+  pinHash    String
+  active     Boolean   @default(true)
+  tourSeenAt DateTime? @db.Timestamptz(3)
+  /// Diisi hanya untuk peran CUSTOMER (aplikasi pelanggan, Milestone 3).
+  customerId String?   @unique @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  customer Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branches AccountBranch[]
+  sessions Session[]
+  payments Payment[]
+  events   OrderEvent[]
+  audits   AuditLog[]
+}
+
+model AccountBranch {
+  accountId String @db.Uuid
+  branchId  String @db.Uuid
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  branch  Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, branchId])
+}
+
+/// Token asli hanya ada di cookie; database menyimpan SHA-256-nya.
+model Session {
+  tokenHash  String   @id @db.Char(64)
+  accountId  String   @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([expiresAt])
+}
+
+/// Pembatas percobaan PIN dan kode setup. Di database supaya tetap berlaku setelah server restart.
+model Throttle {
+  key         String    @id @db.VarChar(100)
+  attempts    Int
+  strikes     Int       @default(0)
+  windowStart DateTime  @db.Timestamptz(3)
+  lockedUntil DateTime? @db.Timestamptz(3)
+  updatedAt   DateTime  @db.Timestamptz(3)
+
+  @@index([updatedAt])
+}
+
+/// Kode setup sekali pakai (hash) selama belum ada Owner.
+model SetupCode {
+  id        Int      @id @default(1)
+  codeHash  String   @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model Service {
+  id           String   @id @db.Uuid
+  name         String   @db.VarChar(60)
+  /// Nama untuk tampilan dan nota berbahasa Inggris; kosong = pakai `name`.
+  nameEn       String   @default("") @db.VarChar(60)
+  unit         Unit
+  priceRegular Int
+  hoursRegular Int
+  /// Null = layanan ini tidak menerima express.
+  priceExpress Int?
+  hoursExpress Int?
+  active       Boolean  @default(true)
+  position     Int      @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  lines OrderLine[]
+}
+
+model Customer {
+  id        String   @id @db.Uuid
+  branchId  String   @db.Uuid
+  name      String   @db.VarChar(60)
+  phone     String   @db.VarChar(24)
+  rev       Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  orders  Order[]
+  account Account?
+
+  @@index([branchId, rev])
+}
+
+model Order {
+  id             String    @id @db.Uuid
+  branchId       String    @db.Uuid
+  tagNo          Int
+  customerId     String    @db.Uuid
+  speed          Speed
+  stage          Stage     @default(received)
+  total          Int
+  /// Hitungan potong saat terima; semua 0 = belum dihitung.
+  tops           Int       @default(0)
+  bottoms        Int       @default(0)
+  underwear      Int       @default(0)
+  others         Int       @default(0)
+  othersNote     String    @default("") @db.VarChar(100)
+  note           String    @default("") @db.VarChar(500)
+  receivedAt     DateTime  @db.Timestamptz(3)
+  dueAt          DateTime  @db.Timestamptz(3)
+  stageAt        DateTime  @db.Timestamptz(3)
+  cancelledAt    DateTime? @db.Timestamptz(3)
+  cancelReason   String    @default("") @db.VarChar(200)
+  /// Sidik isi permintaan pembuatan: ID sama + isi beda = ditolak, bukan ditimpa.
+  createdDigest  String    @db.Char(64)
+  /// Naik setiap pesanan berubah; edit dengan versi basi ditolak.
+  version        Int       @default(1)
+  rev            Int
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lines    OrderLine[]
+  payments Payment[]
+  events   OrderEvent[]
+
+  @@unique([branchId, tagNo])
+  @@index([branchId, rev])
+  @@index([branchId, stage])
+  @@index([customerId])
+}
+
+/// Nama dan harga disalin dari Service saat pesanan dibuat; perubahan harga tidak menyentuh nota lama.
+model OrderLine {
+  orderId   String @db.Uuid
+  serviceId String @db.Uuid
+  position  Int
+  name      String @db.VarChar(60)
+  nameEn    String @default("") @db.VarChar(60)
+  unit      Unit
+  qtyCenti  Int
+  price     Int
+  hours     Int
+  amount    Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, serviceId])
+}
+
+model Payment {
+  id        String    @id @db.Uuid
+  orderId   String    @db.Uuid
+  method    PayMethod
+  amount    Int
+  accountId String    @db.Uuid
+  paidAt    DateTime  @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+}
+
+/// Jejak perubahan pesanan. `data` terstruktur, kalimatnya disusun di layar sesuai bahasa pembaca.
+model OrderEvent {
+  id        String    @id @db.Uuid
+  orderId   String    @db.Uuid
+  kind      EventKind
+  data      Json
+  accountId String    @db.Uuid
+  at        DateTime  @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, at])
+}
+
+/// Jejak perubahan pengaturan: siapa mengubah harga, staf, PIN, atau profil toko.
+model AuditLog {
+  id        String   @id @db.Uuid
+  accountId String?  @db.Uuid
+  action    String   @db.VarChar(40)
+  data      Json
+  at        DateTime @default(now()) @db.Timestamptz(3)
+
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([at])
+}

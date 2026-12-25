@@ -11,13 +11,17 @@
 | Aksi utama | ungu tinta stempel `#5b3fbf` |
 | Tahap | kuning, pink, salmon, lemon, hijau, abu. Selalu disertai nama tahap |
 | Huruf | Barlow Condensed (nomor, judul, uang), Figtree (teks), dipasang lokal agar jalan offline |
-| Tata letak HP | satu kolom, tombol "Pesanan Baru" tetap di bawah, target sentuh minimal 48 px |
+| Tata letak HP | satu kolom, tombol "Pesanan Baru" dan tiga menu (Hari Ini, Papan Tahap, Pengaturan) tetap di bawah, target sentuh minimal 48 px |
 | Desktop (≥900 px) | sidebar 232 px, papan satu kolom per tahap |
 | Kirim Nota | satu tombol di Detail; pratinjau nota kertas dan teks WhatsApp memakai isi yang sama, tombol "Kirim ke WhatsApp" tetap terlihat di bawah |
 | Isi cucian | Baju, Celana, Pakaian dalam, Lain-lain (bercatatan); minus/plus atau diketik, total potong selalu tampil, opsional, tidak mengubah harga |
-| Kolom uang | titik ribuan saat mengetik (34.000), awalan Rp |
+| Kolom uang | pemisah ribuan saat mengetik, awalan Rp: Rp34.000 (Indonesia), Rp34,000 (Inggris) |
+| Setup awal | enam langkah, tiap langkah digambar sebagai tag klaim bernomor; tombol Kembali dan Lanjut tetap di bawah |
+| Bahasa | pilihan ID / EN di layar awal, login, setup, dan Pengaturan; tata letak harus muat untuk teks Inggris yang lebih panjang |
+| Ilustrasi | hanya di layar awal, tur, dan keadaan kosong. Ikon aplikasi satu keluarga dengan ilustrasinya |
 | Gerak | hanya cap "SIAP"; mati bila `prefers-reduced-motion` |
-| Aman | aksi berbahaya lewat modal, fokus awal di Batal; tema terang saja |
+| Aman | aksi berbahaya dan isian yang belum disimpan lewat modal, fokus awal di Batal, Esc menutup; tema terang saja |
+| Tombol berikon | ikon SVG + tooltip saat hover dan fokus keyboard + nama yang terbaca pembaca layar |
 
 **Rujukan (ide saja, tidak menyalin tampilan):** Airi (tombol plus/minus dan total berjalan), Resik Wash
 (daftar per tahap), Kova (kasir HP dan desktop), TheMissC (tag bernomor), Ticket receipt (nota bersobek).

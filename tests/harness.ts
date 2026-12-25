@@ -1,0 +1,210 @@
+/**
+ * Server sungguhan di port acak dengan database kosong.
+ * Bawaan: PGlite (PostgreSQL di dalam proses). Dengan TEST_DATABASE_URL: PostgreSQL asli, satu skema
+ * sementara per berkas tes, dan hanya di database yang namanya diawali laundry_app_test.
+ */
+import { PGlite } from '@electric-sql/pglite';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import pg from 'pg';
+import { PrismaPGlite } from 'pglite-prisma-adapter';
+import { emptyAllTables } from '../scripts/databases';
+import { createApp } from '../server/app';
+import type { Env } from '../server/env';
+import { PrismaClient } from '../server/generated/prisma/client';
+import { hashPin } from '../server/security/pin';
+import { createSession } from '../server/security/session';
+import type { ErrorCode } from '../shared/errors';
+import type { Role } from '../shared/domain';
+
+export const ORIGIN = 'http://test.local';
+export const testEnv: Env = {
+  mode: 'local',
+  databaseUrl: 'postgresql://unused',
+  pinPepper: 'pepper-khusus-tes-pepper-khusus-tes',
+  pinCost: 10,
+  listen: [],
+  origins: [ORIGIN],
+  secure: false,
+  trustProxy: 1,
+};
+
+const migrations = path.resolve('prisma/migrations');
+const migrationSql = readdirSync(migrations, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort()
+  .map((name) => readFileSync(path.join(migrations, name, 'migration.sql'), 'utf8'))
+  .join('\n');
+
+export const realPostgres = !!process.env.TEST_DATABASE_URL;
+
+export function assertTestDatabase(url: string) {
+  const name = decodeURIComponent(new URL(url).pathname.slice(1));
+  if (!/^laundry_app_test(_[a-z0-9]+)?$/.test(name)) throw new Error('Tes hanya boleh memakai database yang namanya diawali laundry_app_test.');
+}
+
+export async function openDatabase(): Promise<{ db: PrismaClient; close: () => Promise<void> }> {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) {
+    const lite = await PGlite.create();
+    await lite.exec(migrationSql);
+    const db = new PrismaClient({ adapter: new PrismaPGlite(lite) });
+    return { db, close: async () => (await db.$disconnect(), await lite.close()) };
+  }
+  assertTestDatabase(url);
+  const schema = `t_${randomBytes(6).toString('hex')}`;
+  const admin = new pg.Client({ connectionString: url });
+  await admin.connect();
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  await admin.query(`SET search_path TO ${schema}`);
+  await admin.query(migrationSql);
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 10, options: `-c search_path=${schema}` }, { schema }) });
+  return {
+    db,
+    close: async () => {
+      await db.$disconnect();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.end();
+    },
+  };
+}
+
+export interface Reply<T = any> {
+  status: number;
+  body: T;
+  code: ErrorCode | undefined;
+  headers: Headers;
+}
+
+/** Satu "browser": menyimpan cookie dan mengirim Origin yang benar. */
+export class Client {
+  cookie = '';
+  constructor(
+    private base: string,
+    readonly ip = '203.0.113.10',
+  ) {}
+
+  async send<T = any>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
+    const response = await fetch(`${this.base}/api${url}`, {
+      method,
+      headers: {
+        ...(method === 'GET' ? {} : { origin: ORIGIN }),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(this.cookie ? { cookie: this.cookie } : {}),
+        'x-forwarded-for': this.ip,
+        ...headers,
+      },
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    for (const line of response.headers.getSetCookie()) this.cookie = line.split(';')[0];
+    const text = await response.text();
+    const parsed = text ? JSON.parse(text) : undefined;
+    return { status: response.status, body: parsed, code: parsed?.error?.code, headers: response.headers };
+  }
+  get = <T = any>(url: string) => this.send<T>('GET', url);
+  post = <T = any>(url: string, body?: unknown) => this.send<T>('POST', url, body);
+  put = <T = any>(url: string, body?: unknown) => this.send<T>('PUT', url, body);
+}
+
+export interface TestServer {
+  db: PrismaClient;
+  client: (ip?: string) => Client;
+  /** Sesi langsung tanpa lewat login, supaya tes lain tidak menunggu hash PIN. */
+  signIn: (accountId: string, ip?: string) => Promise<Client>;
+  /** Mengosongkan semua tabel di antara tes. */
+  reset: () => Promise<void>;
+  /** Proses baru di atas database yang sama: meniru server yang dinyalakan ulang. */
+  restart: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+export async function startServer(env: Env = testEnv): Promise<TestServer> {
+  const { db, close } = await openDatabase();
+  let server: Server;
+  let base = '';
+  const listen = () =>
+    new Promise<void>((resolve) => {
+      server = createApp({ db, env, log: (message, error) => console.error('SERVER', message, error) }).listen(0, '127.0.0.1', () => {
+        base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        resolve();
+      });
+    });
+  const stop = () => new Promise<void>((resolve) => (server.closeAllConnections(), server.close(() => resolve())));
+  await listen();
+  return {
+    db,
+    client: (ip) => new Client(base, ip),
+    signIn: async (accountId, ip) => {
+      const client = new Client(base, ip);
+      client.cookie = `tl_session=${await db.$transaction((tx) => createSession(tx, accountId))}`;
+      return client;
+    },
+    reset: async () => {
+      await emptyAllTables(db);
+    },
+    restart: async () => {
+      await stop();
+      await listen();
+    },
+    close: async () => {
+      await stop();
+      await close();
+    },
+  };
+}
+
+export const PIN = { owner: '135790', admin: '246801', other: '975310' };
+
+let hashes: Promise<Record<keyof typeof PIN, string>> | undefined;
+const pinHashes = () =>
+  (hashes ??= (async () => ({
+    owner: await hashPin(PIN.owner, testEnv),
+    admin: await hashPin(PIN.admin, testEnv),
+    other: await hashPin(PIN.other, testEnv),
+  }))());
+
+export interface Seeded {
+  branchA: string;
+  branchB: string;
+  owner: string;
+  adminA: string;
+  adminB: string;
+  customerAccount: string;
+  kiloan: string;
+  bedcover: string;
+  carpet: string;
+}
+
+/** Toko dengan dua cabang, satu Owner, satu Admin per cabang, dan satu akun pelanggan. */
+export async function seedShop(db: PrismaClient): Promise<Seeded> {
+  const hash = await pinHashes();
+  const id = () => randomUUID();
+  const s: Seeded = { branchA: id(), branchB: id(), owner: id(), adminA: id(), adminB: id(), customerAccount: id(), kiloan: id(), bedcover: id(), carpet: id() };
+  const place = { address: 'Jl. Contoh 1', phone: '0800-0000-0000' };
+  await db.shop.create({ data: { id: 1, name: 'Laundry Tes' } });
+  await db.branch.createMany({
+    data: [
+      { id: s.branchA, name: 'A', timezone: 'Asia/Jakarta', ...place },
+      { id: s.branchB, name: 'B', timezone: 'Asia/Jayapura', ...place },
+    ],
+  });
+  const account = (accountId: string, username: string, role: Role, pinHash: string, branchId?: string) =>
+    db.account.create({ data: { id: accountId, username, name: username, role, pinHash, branches: branchId ? { create: { branchId } } : undefined } });
+  await account(s.owner, 'owner', 'OWNER', hash.owner);
+  await account(s.adminA, 'admin.a', 'ADMIN', hash.admin, s.branchA);
+  await account(s.adminB, 'admin.b', 'ADMIN', hash.other, s.branchB);
+  await account(s.customerAccount, 'pelanggan', 'CUSTOMER', hash.other, s.branchA);
+  await db.service.createMany({
+    data: [
+      { id: s.kiloan, name: 'Cuci setrika', nameEn: 'Wash & iron', unit: 'kg', priceRegular: 8000, hoursRegular: 48, priceExpress: 13000, hoursExpress: 8, position: 0 },
+      { id: s.bedcover, name: 'Bed cover', unit: 'item', priceRegular: 30000, hoursRegular: 72, priceExpress: 45000, hoursExpress: 24, position: 1 },
+      { id: s.carpet, name: 'Karpet', unit: 'm2', priceRegular: 15000, hoursRegular: 96, position: 2 },
+    ],
+  });
+  return s;
+}

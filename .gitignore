@@ -1,7 +1,11 @@
 node_modules/
+build/
 dist/
 dev-dist/
+server/generated/
+uploads/
 *.log
 *.pid
 .env
 .env.*
+!.env.example
