@@ -1,0 +1,187 @@
+body {
+  overflow-wrap: break-word;
+}
+
+/* Tag klaim: kertas dengan sudut atas terpotong, lubang tali, dan garis sobek. */
+.tag {
+  position: relative;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  background: #fffdf8;
+  border: 1px solid #e6ddcc;
+  border-radius: 6px 14px 14px 6px;
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 1px 0 #e6ddcc, 0 6px 14px -12px rgba(34, 29, 46, 0.5);
+}
+
+a.tag:hover {
+  border-color: #5b3fbf;
+}
+
+a.tag:focus-visible,
+.pin-key:focus-visible,
+.nav-link:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+.tag-stub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 4px;
+  border-right: 2px dashed rgba(34, 29, 46, 0.28);
+  border-radius: 5px 0 0 5px;
+}
+
+.tag-hole {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fbf7ef;
+  box-shadow: inset 0 1px 2px rgba(34, 29, 46, 0.45);
+}
+
+.tag-no {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-stage {
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+/* Cap tinta saat pesanan siap. */
+.stamp {
+  display: inline-block;
+  border: 3px double #1f6b35;
+  color: #1f6b35;
+  border-radius: 6px;
+  padding: 0 10px;
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+  transform: rotate(-8deg);
+}
+
+.stamp-in {
+  animation: stamp-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes stamp-in {
+  from {
+    opacity: 0;
+    transform: rotate(-20deg) scale(2.4);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Nota dengan tepi bergerigi. */
+.receipt {
+  background: #fffefb;
+  padding: 20px 18px;
+  font-variant-numeric: tabular-nums;
+  --tooth: 7px;
+  -webkit-mask: radial-gradient(var(--tooth) at 50% 0, #0000 98%, #000) 50% 0 / 18px 51% repeat-x,
+    radial-gradient(var(--tooth) at 50% 100%, #0000 98%, #000) 50% 100% / 18px 51% repeat-x;
+  mask: radial-gradient(var(--tooth) at 50% 0, #0000 98%, #000) 50% 0 / 18px 51% repeat-x,
+    radial-gradient(var(--tooth) at 50% 100%, #0000 98%, #000) 50% 100% / 18px 51% repeat-x;
+}
+
+.receipt-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Label panjang (catatan bebas) turun baris; angka di kanan tetap utuh. */
+.receipt-row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.receipt-row > :last-child {
+  flex-shrink: 0;
+}
+
+.receipt hr {
+  border: 0;
+  border-top: 2px dashed #cfc5b2;
+  margin: 10px 0;
+}
+
+.pin-key {
+  height: 64px;
+  border: 1px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fffdf8;
+  font: 700 1.9rem 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  color: #221d2e;
+  cursor: pointer;
+}
+
+.pin-key:active {
+  background: #ece6fb;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
+  color: #221d2e;
+  text-decoration: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.nav-link[aria-current='page'] {
+  background: #ece6fb;
+  color: #43299c;
+}
+
+/* Papan desktop: pita nomor di atas agar enam kolom muat. */
+.tag-compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tag-compact .tag-stub {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border-right: 0;
+  border-bottom: 2px dashed rgba(34, 29, 46, 0.28);
+  border-radius: 5px 13px 0 0;
+}
+
+.tag-compact .tag-no {
+  font-size: 1.6rem;
+}
+
+.tag-compact .tag-stage {
+  margin-left: auto;
+}
