@@ -38,6 +38,19 @@ npm run serve
 Kode setup tampil di `server.log` saat server pertama kali menyala. Kode berganti setiap server dinyalakan ulang.
 PIN demo: Sari (Owner) 135790, Dedi (Kasir) 246801, Yoga (Kurir) 975310.
 
+## Setelah PC restart
+
+Database memakai PostgreSQL 17 yang terpasang di Windows (layanan `postgresql-x64-17`), bukan Docker. Layanan itu
+menyala sendiri bersama Windows; server aplikasi tidak. Nyalakan lagi:
+
+```powershell
+Get-Service postgresql-x64-17   # harus Running; bila tidak: Start-Service postgresql-x64-17 (sebagai administrator)
+npm run serve
+npm run serve:demo              # hanya bila mode demo dibutuhkan
+```
+
+Bila alamat WiFi PC berubah, ganti alamat lama di `LISTEN` dan `APP_ORIGINS` dalam `.env`, lalu `npm run serve`.
+
 ## Mode produksi
 
 `APP_MODE=production` adalah bawaannya. Server menolak jalan bila `ALLOW_INSECURE_HTTP` masih aktif, bila

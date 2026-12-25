@@ -41,6 +41,7 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 
 | Keputusan | Alasan |
 | --- | --- |
+| PostgreSQL yang terpasang di PC untuk pengembangan, bukan container | Dayat menyediakan kredensialnya untuk aplikasi ini. Container hanya cadangan bila kredensial itu tidak ada; Docker Compose dikerjakan di Milestone 5 |
 | Prisma 7.10, bukan 8 | Prisma 8.0.1 baru keluar 22 Desember 2026, dan adaptor PostgreSQL dalam memori untuk tes dibuat untuk seri 7 |
 | `overrides` untuk `mysql2` dan `effect` di `package.json` | Versi bawaan alat Prisma punya celah yang sudah ditambal. Keduanya tidak dipakai aplikasi saat berjalan |
 | Data API tidak disimpan service worker | Data pelanggan tidak tertinggal di perangkat. Antrean offline yang dirancang benar masuk Milestone 2 |
