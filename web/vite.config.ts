@@ -20,14 +20,14 @@ export default defineConfig({
         theme_color: '#5b3fbf',
         background_color: '#fbf7ef',
         icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        // Hanya berkas aplikasi. Data API tidak pernah disimpan service worker.
-        globPatterns: ['**/*.{js,css,html,woff2,webp}', 'icons/favicon-64.png', 'icons/icon-512.png'],
+        // Hanya berkas aplikasi; ikon manifest ikut otomatis. Data API tidak pernah disimpan service worker.
+        globPatterns: ['**/*.{js,css,html,woff2,webp}', 'icons/favicon-64.png'],
         navigateFallbackDenylist: [/^\/api\//],
       },
     }),

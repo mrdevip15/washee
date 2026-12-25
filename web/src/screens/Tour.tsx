@@ -16,7 +16,7 @@ export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) 
     { art: <Art name="shop" />, title: t.tour.boardTitle, body: t.tour.boardBody },
     { art: <Art name="empty" width={300} />, title: t.tour.todayTitle, body: t.tour.todayBody },
     { art: <Art name="ready" />, title: t.tour.noteTitle, body: t.tour.noteBody },
-    ...(owner ? [{ art: <img src="/icons/icon-512.png" alt="" width={160} height={160} style={{ display: 'block', margin: '0 auto', borderRadius: 36 }} />, title: t.tour.ownerTitle, body: t.tour.ownerBody }] : []),
+    ...(owner ? [{ art: <img src="/img/icon.webp" alt="" width={160} height={160} style={{ display: 'block', margin: '0 auto', borderRadius: 36 }} />, title: t.tour.ownerTitle, body: t.tour.ownerBody }] : []),
   ];
   const page = pages[at];
   const last = at === pages.length - 1;

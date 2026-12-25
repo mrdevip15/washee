@@ -131,10 +131,10 @@ export function LanguagePicker({ value, onChange, label, compact }: LanguagePick
   );
 }
 
-/** Ilustrasi hiasan; maknanya sudah ada di teks di dekatnya. */
+/** Ilustrasi hiasan di kartu kertas; maknanya sudah ada di teks di dekatnya, jadi alt-nya kosong. */
 export function Art({ name, width = 240 }: { name: 'shop' | 'prices' | 'ready' | 'empty'; width?: number }) {
   // Ukuran asli ditulis supaya tempatnya sudah ada sebelum gambarnya termuat.
-  return <img src={`/img/${name}.webp`} alt="" width={640} height={name === 'empty' ? 484 : 640} style={{ display: 'block', width, maxWidth: '100%', height: 'auto', margin: '0 auto', borderRadius: 18 }} />;
+  return <img className="art" src={`/img/${name}.webp`} alt="" width={640} height={name === 'empty' ? 484 : 640} style={{ width }} />;
 }
 
 /** Judul kecil di atas satu kelompok isian. */
