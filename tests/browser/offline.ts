@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { tempCode } from '../../shared/temp-code';
-import { finish, startSite, step, type Device } from './site';
+import { finish, startSite, step, temp, type Device } from './site';
 
 const site = await startSite(5411);
 const { db } = site;
 const t = (await import('../../shared/i18n')).DICTIONARIES.id;
-let hp: Device = await site.device();
+let hp: Device = await site.device({ folder: temp('hp') });
 await hp.open();
 await hp.signIn('dedi');
 await hp.readyOffline();

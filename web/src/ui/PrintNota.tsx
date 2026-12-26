@@ -76,7 +76,7 @@ export function usePrintNota(nota: Nota, lang: Lang, paper: PaperWidth) {
         </>
       )}
       <hr />
-      {[nota.total, ...nota.paid].map((r) => (
+      {[...nota.charge, nota.total, ...nota.paid].map((r) => (
         <div className="slip-row" key={r.label}>
           <span>{r.label}</span>
           <span>{r.value}</span>

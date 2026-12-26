@@ -5,30 +5,31 @@ import type { StaffDto } from '../shared/api';
 import type { StaffRole } from '../shared/domain';
 import { isWeakPin } from '../shared/pin';
 import type { setupSchema, staffCreateSchema, staffUpdateSchema } from '../shared/schemas';
-import { lockShop, type Db, type Tx } from './db';
+import { bumpConfig, lockShop, type Db, type Tx } from './db';
 import type { Env } from './env';
 import { ApiError } from './errors';
 import { recordPrice } from './prices';
 import { hashPin, verifyPin } from './security/pin';
-import { createSession } from './security/session';
+import { createSession, type Side } from './security/session';
 import { ACCOUNT_POLICY, accountKey, clearAttempts, IP_POLICY, refundAttempt, takeAttempt } from './security/throttle';
 import { isSetupCode } from './setup-code';
 
 export const audit = (tx: Tx | Db, accountId: string | null, action: string, data: object) =>
   tx.auditLog.create({ data: { id: randomUUID(), accountId, action, data } });
 
-const refuseWeakPin = (pin: string) => {
+export const refuseWeakPin = (pin: string) => {
   if (isWeakPin(pin)) throw new ApiError('WEAK_PIN');
 };
 
-export async function login(db: Db, env: Env, input: { username: string; pin: string }, ip: string): Promise<string> {
+/** Staf dan pelanggan masuk lewat pintu yang berbeda; akun pelanggan tidak pernah menghasilkan sesi staf, dan sebaliknya. */
+export async function login(db: Db, env: Env, side: Side, input: { username: string; pin: string }, ip: string): Promise<string> {
   const username = input.username.trim().toLowerCase();
   const ipTicket = await takeAttempt(db, ip, IP_POLICY);
   // Nama yang tidak terdaftar ikut dihitung dan dikunci, supaya jawabannya tidak membedakan akun nyata.
   const accountTicket = await takeAttempt(db, accountKey(username), ACCOUNT_POLICY);
 
   const account = await db.account.findUnique({ where: { username } });
-  const usable = account && account.active && account.role !== 'CUSTOMER' ? account : null;
+  const usable = account?.active && (account.role === 'CUSTOMER') === (side === 'customer') ? account : null;
   const correct = await verifyPin(input.pin, usable?.pinHash ?? null, env);
   if (!usable || !correct) throw new ApiError('LOGIN_FAILED');
 
@@ -36,7 +37,7 @@ export async function login(db: Db, env: Env, input: { username: string; pin: st
     // Kunci akun, lalu pastikan PIN dan statusnya belum berubah sejak diperiksa di atas.
     const [current] = await tx.$queryRaw<{ pinHash: string; active: boolean }[]>`SELECT "pinHash", active FROM "Account" WHERE id = ${usable.id}::uuid FOR UPDATE`;
     if (!current?.active || current.pinHash !== usable.pinHash) throw new ApiError('LOGIN_FAILED');
-    return createSession(tx, usable.id);
+    return createSession(tx, usable.id, side);
   });
   await clearAttempts(db, accountTicket.key);
   await refundAttempt(db, ipTicket);
@@ -50,7 +51,7 @@ async function replacePin(tx: Tx, accountId: string, username: string, pinHash: 
   await clearAttempts(tx, accountKey(username));
 }
 
-export async function changeOwnPin(db: Db, env: Env, accountId: string, input: { currentPin: string; newPin: string }): Promise<string> {
+export async function changeOwnPin(db: Db, env: Env, side: Side, accountId: string, input: { currentPin: string; newPin: string }): Promise<string> {
   refuseWeakPin(input.newPin);
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
   const ticket = await takeAttempt(db, accountKey(account.username), ACCOUNT_POLICY);
@@ -60,7 +61,7 @@ export async function changeOwnPin(db: Db, env: Env, accountId: string, input: {
   return db.$transaction(async (tx) => {
     await replacePin(tx, account.id, account.username, pinHash);
     await audit(tx, accountId, 'pin.changed', {});
-    return createSession(tx, account.id);
+    return createSession(tx, account.id, side);
   });
 }
 
@@ -99,6 +100,7 @@ export async function createStaff(db: Db, env: Env, actorId: string, input: z.ou
     await refuseTakenUsername(tx, input.username);
     const branches = await tx.branch.findMany({ where: { active: true }, select: { id: true } });
     const account = await tx.account.create({ data: { ...fields, pinHash, branches: { create: branches.map((b) => ({ branchId: b.id })) } } });
+    await bumpConfig(tx);
     await audit(tx, actorId, 'staff.created', { staffId: account.id, name: account.name, role: account.role });
     return staffDto(account);
   });
@@ -116,6 +118,7 @@ export async function updateStaff(db: Db, actorId: string, id: string, input: z.
     const after = await tx.account.update({ where: { id }, data: input });
     // Hak akses berubah atau dicabut: semua perangkatnya harus masuk ulang.
     if (!after.active || after.role !== before.role) await tx.session.deleteMany({ where: { accountId: id } });
+    await bumpConfig(tx);
     await audit(tx, actorId, 'staff.updated', { staffId: id, before: staffDto(before), after: staffDto(after) });
     return staffDto(after);
   });
@@ -193,6 +196,6 @@ export async function runSetup(db: Db, env: Env, input: z.output<typeof setupSch
     }
     const ownerId = hashed[0].id;
     await audit(tx, ownerId, 'shop.setup', { shopName, services: input.services.length, staff: input.staff.length });
-    return { token: await createSession(tx, ownerId), ownerId };
+    return { token: await createSession(tx, ownerId, 'staff'), ownerId };
   });
 }

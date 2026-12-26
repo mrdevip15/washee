@@ -6,11 +6,15 @@ import type { OrderResultDto, StatusDto } from '../shared/api';
 import type { ApiErrorBody } from '../shared/errors';
 import { PHOTO_MAX_BYTES } from '../shared/photo';
 import {
+  acceptBookingSchema,
+  buyPackageSchema,
   cancelSchema,
+  closePackageSchema,
   contactSchema,
   customerSearchSchema,
   customerUpdateSchema,
   dropSchema,
+  emptySchema,
   expenseSchema,
   expenseUpdateSchema,
   expenseVoidSchema,
@@ -22,35 +26,55 @@ import {
   photoQuerySchema,
   pinChangeSchema,
   pinResetSchema,
+  planSchema,
+  planUpdateSchema,
+  promoSchema,
+  promoUpdateSchema,
   rangeSchema,
+  reasonSchema,
+  redeemSchema,
   refundSchema,
   removePhotoSchema,
+  rulesSchema,
   serviceSchema,
   serviceUpdateSchema,
   setupCodeSchema,
   setupSchema,
   shopUpdateSchema,
   sinceSchema,
+  staffBookingSchema,
   staffCreateSchema,
   staffUpdateSchema,
   stageSchema,
+  topupSchema,
+  trackLinkSchema,
+  tripPlanSchema,
+  tripSchema,
+  tripStatusSchema,
+  withdrawSchema,
   type Meta,
 } from '../shared/schemas';
+import { closeCustomerAccess, createAccessLink } from './access';
 import { changeOwnPin, checkSetupCode, createStaff, listStaff, login, resetStaffPin, runSetup, updateStaff } from './accounts';
 import { receivablesDto } from './balances';
+import { acceptBooking, createStaffBooking, readBooking, refuseBooking, setBookingTrack } from './bookings';
 import { createService, updateService, updateShop } from './config';
 import { contextFor, type Context } from './context';
+import { customerApp } from './customer-app';
 import { customerDetail, searchCustomers, updateCustomer } from './customers';
 import { databaseIsAway, prismaCode, type Db } from './db';
 import { bootDto, changesDto, visibleBranches } from './dto';
 import type { Env } from './env';
 import { ApiError } from './errors';
 import { createExpense, listExpenses, updateExpense, voidExpense } from './expenses';
-import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, updateOrder } from './orders';
+import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, setTrackLink, updateOrder } from './orders';
 import { addPhoto, photoFile, removePhoto } from './photos';
+import { createPlan, createPromo, listPromos, updatePlan, updatePromo, updateRules } from './promos';
 import { reportDto } from './reports';
 import { actorOf, clearSessionCookie, findActor, readToken, requireRole, setSessionCookie } from './security/session';
 import { ipKey } from './security/throttle';
+import { changeTripStatus, createDelivery, planTrip } from './trips';
+import { buyPackage, closePackage, redeemPoints, topUp, withdraw } from './wallet';
 
 export interface AppOptions {
   db: Db;
@@ -121,7 +145,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   });
 
   api.post('/auth/login', async (req, res) => {
-    const token = await login(db, env, loginSchema.parse(req.body), clientIp(req));
+    const token = await login(db, env, 'staff', loginSchema.parse(req.body), clientIp(req));
     // Sesi lama di browser ini tidak ditinggalkan hidup.
     const previous = await findActor(db, readToken(req, env));
     if (previous) await db.session.deleteMany({ where: { tokenHash: previous.tokenHash } });
@@ -151,7 +175,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   });
 
   api.post('/me/pin', staffOnly, async (req, res) => {
-    const token = await changeOwnPin(db, env, actorOf(res).id, pinChangeSchema.parse(req.body));
+    const token = await changeOwnPin(db, env, 'staff', actorOf(res).id, pinChangeSchema.parse(req.body));
     setSessionCookie(res, env, token);
     res.status(204).end();
   });
@@ -182,6 +206,27 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   settings.post('/staff/:id/pin', async (req, res) => {
     await resetStaffPin(db, env, actorOf(res).id, param(req, 'id'), pinResetSchema.parse(req.body).pin);
     res.status(204).end();
+  });
+  settings.get('/promos', async (_req, res) => {
+    res.json(await listPromos(db));
+  });
+  settings.post('/promos', async (req, res) => {
+    res.status(201).json(await createPromo(db, actorOf(res).id, promoSchema.parse(req.body)));
+  });
+  settings.put('/promos/:id', async (req, res) => {
+    res.json(await updatePromo(db, actorOf(res).id, param(req, 'id'), promoUpdateSchema.parse(req.body)));
+  });
+  settings.post('/plans', async (req, res) => {
+    await createPlan(db, actorOf(res).id, planSchema.parse(req.body));
+    res.status(201).json(await bootDto(db, actorOf(res)));
+  });
+  settings.put('/plans/:id', async (req, res) => {
+    await updatePlan(db, actorOf(res).id, param(req, 'id'), planUpdateSchema.parse(req.body));
+    res.json(await bootDto(db, actorOf(res)));
+  });
+  settings.put('/rules', async (req, res) => {
+    await updateRules(db, actorOf(res).id, rulesSchema.parse(req.body));
+    res.json(await bootDto(db, actorOf(res)));
   });
   api.use('/settings', settings);
 
@@ -220,6 +265,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   orderAction('drops', dropSchema, recordDrop);
   orderAction('contacts', contactSchema, recordContact);
   orderAction('cancel', cancelSchema, cancelOrder);
+  orderAction('track', trackLinkSchema, setTrackLink);
 
   branch.put('/orders/:id/photos/:photoId', express.raw({ type: 'image/jpeg', limit: PHOTO_MAX_BYTES }), async (req, res) => {
     const { after = null, ...meta } = photoQuerySchema.parse(req.query);
@@ -244,6 +290,46 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
     res.json(await updateCustomer(db, param(req, 'branchId'), actorOf(res).id, param(req, 'id'), customerUpdateSchema.parse(req.body)));
   });
 
+  /** Saldo, poin, paket, dan akun seorang pelanggan; jawabannya selalu kartu pelanggannya yang terbaru. */
+  const customerAction = <S extends z.ZodType<object>>(name: string, schema: S, run: (ctx: Context, customerId: string, input: z.output<S>, req: Request) => Promise<object>) =>
+    branch.post(`/customers/:id/${name}`, async (req, res) => {
+      const input = schema.parse(req.body);
+      res.json(await run(await context(req, res, 'meta' in input ? (input.meta as Meta | undefined) : undefined), param(req, 'id'), input, req));
+    });
+  customerAction('topups', topupSchema, topUp);
+  customerAction('withdrawals', withdrawSchema, withdraw);
+  customerAction('redeem', redeemSchema, redeemPoints);
+  customerAction('packages', buyPackageSchema, buyPackage);
+  customerAction('packages/:packageId/close', closePackageSchema, (ctx, id, input, req) => closePackage(ctx, id, param(req, 'packageId'), input));
+  customerAction('access-link', emptySchema, createAccessLink);
+  customerAction('access/close', emptySchema, closeCustomerAccess);
+
+  branch.post('/bookings', async (req, res) => {
+    res.status(201).json(await createStaffBooking(await context(req, res), staffBookingSchema.parse(req.body)));
+  });
+  branch.get('/bookings/:id', async (req, res) => {
+    res.json(await readBooking(db, param(req, 'branchId'), param(req, 'id')));
+  });
+  branch.post('/bookings/:id/accept', async (req, res) => {
+    res.json(await acceptBooking(await context(req, res), param(req, 'id'), acceptBookingSchema.parse(req.body)));
+  });
+  branch.post('/bookings/:id/track', async (req, res) => {
+    res.json(await setBookingTrack(await context(req, res), param(req, 'id'), trackLinkSchema.parse(req.body)));
+  });
+  branch.post('/bookings/:id/close', async (req, res) => {
+    res.json(await refuseBooking(await context(req, res), param(req, 'id'), reasonSchema.parse(req.body).reason));
+  });
+  branch.post('/trips', async (req, res) => {
+    res.status(201).json(await createDelivery(await context(req, res), tripSchema.parse(req.body)));
+  });
+  branch.put('/trips/:id', async (req, res) => {
+    res.json(await planTrip(await context(req, res), param(req, 'id'), tripPlanSchema.parse(req.body)));
+  });
+  branch.post('/trips/:id/status', async (req, res) => {
+    const input = tripStatusSchema.parse(req.body);
+    res.json(await changeTripStatus(await context(req, res, input.meta), param(req, 'id'), input));
+  });
+
   // Kasir perlu tahu siapa yang masih berutang; omzet dan laba tidak.
   branch.get('/receivables', async (req, res) => {
     res.json(await receivablesDto(db, param(req, 'branchId')));
@@ -266,6 +352,8 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   });
   api.use('/branches/:branchId', branch);
 
+  api.use(customerApp(db, env));
+
   api.use(() => {
     throw new ApiError('NOT_FOUND');
   });
@@ -281,6 +369,24 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   app.use('/api', api);
 
   if (webDir) {
+    /** Aplikasi pelanggan terpasang dengan nama tokonya, bukan nama aplikasi kasir. */
+    app.get('/c/app.webmanifest', async (_req, res) => {
+      const shop = await db.shop.findUnique({ where: { id: 1 }, select: { name: true, noteLang: true } });
+      const name = shop?.name ?? 'Tag Laundry';
+      const icon = (file: string, size: number, purpose: string) => ({ src: `/icons/${file}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose });
+      res.set('Cache-Control', 'no-cache').type('application/manifest+json').json({
+        id: '/c/',
+        name,
+        short_name: name,
+        lang: shop?.noteLang ?? 'id',
+        start_url: '/c/',
+        scope: '/c/',
+        display: 'standalone',
+        theme_color: '#5b3fbf',
+        background_color: '#fbf7ef',
+        icons: [icon('icon-192', 192, 'any'), icon('icon-512', 512, 'any'), icon('maskable-512', 512, 'maskable')],
+      });
+    });
     app.use(
       express.static(webDir, {
         index: false,
@@ -290,9 +396,11 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
         },
       }),
     );
-    app.get('/', (_req, res) => {
-      res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: webDir });
-    });
+    for (const [address, file] of [['/', 'index.html'], ['/c/', 'c/index.html']]) {
+      app.get(address, (_req, res) => {
+        res.set('Cache-Control', 'no-cache').sendFile(file, { root: webDir });
+      });
+    }
     app.use((_req, res) => {
       res.status(404).type('text').send('404');
     });

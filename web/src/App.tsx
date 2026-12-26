@@ -1,12 +1,13 @@
 import Add from '@mui/icons-material/Add';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
+import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import Logout from '@mui/icons-material/Logout';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import PeopleAltOutlined from '@mui/icons-material/PeopleAltOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import TodayOutlined from '@mui/icons-material/TodayOutlined';
 import ViewKanbanOutlined from '@mui/icons-material/ViewKanbanOutlined';
-import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Badge, Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { BRAND } from '../../shared/i18n';
@@ -14,6 +15,9 @@ import { api, errorText, failedWith } from './lib/api';
 import { go, useFilling, useRoute } from './lib/router';
 import type { OrderView } from './offline/project';
 import { Board } from './screens/Board';
+import { BookingForm } from './screens/BookingForm';
+import { BookingPage, WithBooking } from './screens/BookingPage';
+import { Bookings, useBecoming } from './screens/Bookings';
 import { CustomerPage } from './screens/CustomerPage';
 import { Customers } from './screens/Customers';
 import { Login } from './screens/Login';
@@ -22,25 +26,22 @@ import { OrderDetail } from './screens/OrderDetail';
 import { OrderForm } from './screens/OrderForm';
 import { Setup } from './screens/Setup';
 import { SettingsMenu } from './screens/settings/Menu';
+import { PlanSettings } from './screens/settings/Plans';
+import { PromoSettings } from './screens/settings/Promos';
+import { RulesSettings } from './screens/settings/Rules';
 import { ServicesSettings } from './screens/settings/Services';
 import { ShopSettings } from './screens/settings/Shop';
 import { StaffSettings } from './screens/settings/Staff';
 import { Sync } from './screens/Sync';
 import { Today } from './screens/Today';
 import { Tour } from './screens/Tour';
+import { Trips } from './screens/Trips';
 import { SessionProvider, useApp, useSession } from './state/app';
 import { useT } from './state/language';
 import { useToast } from './state/toast';
 import { ConfirmDialog, IconAction, Tip } from './ui/common';
+import { Notice, Spinner, Strip, STRIP } from './ui/Screens';
 import { STATUS_HEIGHT, StatusBar, useStatus } from './ui/StatusBar';
-import { ink } from './ui/theme';
-
-/** Tinggi pita satu baris; bilah samping dikurangi sebesar ini supaya kakinya tidak terpotong. */
-const STRIP = 27;
-
-function Strip({ children }: { children: ReactNode }) {
-  return <Box sx={{ bgcolor: ink, color: '#fff', textAlign: 'center', minHeight: STRIP, lineHeight: '19px', py: 0.5, px: 1, fontSize: '0.78rem', fontWeight: 700 }}>{children}</Box>;
-}
 
 /** Versi baru tidak dipasang diam-diam, supaya isian kasir tidak hilang di tengah pesanan. */
 function UpdatePrompt() {
@@ -80,34 +81,6 @@ function UpdatePrompt() {
     >
       {t.app.updateReady}
     </Alert>
-  );
-}
-
-/** Layar yang hanya berisi satu pesan dan satu tombol. */
-function Notice({ title, body, action, onAction }: { title: string; body: string; action: string; onAction: () => void }) {
-  return (
-    <Center>
-      <Box sx={{ maxWidth: 360 }}>
-        <Typography variant="h1">{title}</Typography>
-        <Typography sx={{ my: 2 }}>{body}</Typography>
-        <Button variant="contained" size="large" onClick={onAction}>
-          {action}
-        </Button>
-      </Box>
-    </Center>
-  );
-}
-
-function Center({ children }: { children: ReactNode }) {
-  return <Box sx={{ minHeight: '70dvh', display: 'grid', placeItems: 'center', p: 3, textAlign: 'center' }}>{children}</Box>;
-}
-
-function Spinner() {
-  const t = useT();
-  return (
-    <Center>
-      <CircularProgress aria-label={t.common.loading} />
-    </Center>
   );
 }
 
@@ -173,7 +146,7 @@ function WithOrder({ id, children }: { id: string; children: (order: OrderView) 
 }
 
 function Shell() {
-  const { boot, branch, isOwner, ops, setBoot } = useSession();
+  const { boot, branch, bookings, trips, isOwner, ops, setBoot } = useSession();
   const { logout } = useApp();
   const t = useT();
   const { notifyError } = useToast();
@@ -192,18 +165,28 @@ function Shell() {
     api('POST', '/me/tour-seen').catch(() => {});
   };
 
+  const becoming = useBecoming();
+  // Yang menunggu tanggapan toko, bukan yang sekadar terjadwal.
+  const waiting = bookings.filter((b) => b.status === 'new' && !becoming.has(b.id)).length + trips.filter((x) => x.status === 'asked').length;
+  const truck = (
+    <Badge badgeContent={waiting} color="error" max={99}>
+      <LocalShippingOutlined />
+    </Badge>
+  );
   const nav = [
     { path: '/', label: t.nav.today, icon: <TodayOutlined /> },
     { path: '/board', label: wide ? t.nav.board : t.nav.boardShort, icon: <ViewKanbanOutlined /> },
+    // Di HP, lima menu bawah sudah penuh; pintunya ada di kanan atas.
+    ...(wide ? [{ path: '/bookings', label: t.nav.online, icon: truck }] : []),
     { path: '/customers', label: t.nav.customers, icon: <PeopleAltOutlined /> },
     { path: '/money', label: t.nav.money, icon: <PaymentsOutlined /> },
     { path: '/settings', label: t.nav.settings, icon: <SettingsOutlined /> },
   ];
   const [, section, id, more] = path.split('/');
-  const main = section === '' || section === 'board' || section === 'money' || ((section === 'settings' || section === 'customers') && !id);
+  const main = section === '' || section === 'board' || section === 'money' || section === 'trips' || (section === 'bookings' && !id) || ((section === 'settings' || section === 'customers') && !id);
   const form = section === 'new' || section === 'edit';
   const links = nav.map((item) => (
-    <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={path === item.path ? 'page' : section && item.path === `/${section}` ? 'true' : undefined}>
+    <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={path === item.path ? 'page' : section && item.path === `/${section === 'trips' ? 'bookings' : section}` ? 'true' : undefined}>
       {item.icon}
       {item.label}
     </a>
@@ -216,16 +199,22 @@ function Shell() {
     if (!isOwner) return <Alert severity="warning">{t.settings.ownerOnly}</Alert>;
     if (id === 'services') return <ServicesSettings />;
     if (id === 'staff') return <StaffSettings />;
+    if (id === 'rules') return <RulesSettings />;
+    if (id === 'plans') return <PlanSettings />;
+    if (id === 'promos') return <PromoSettings />;
     return <ShopSettings />;
   };
   const screen = () => {
     if (section === 'board') return <Board />;
+    if (section === 'new' && id === 'booking' && more) return <WithBooking id={more}>{(booking) => <OrderForm key={booking.id} booking={booking} />}</WithBooking>;
     if (section === 'new') return <OrderForm key={`new-${id ?? ''}`} customerId={id} />;
     if (section === 'edit' && id) return <WithOrder id={id}>{(order) => <OrderForm key={order.id} editing={order} />}</WithOrder>;
     if (section === 'order' && id) return <WithOrder id={id}>{(order) => <OrderDetail key={order.id} order={order} />}</WithOrder>;
     if (section === 'customers') return id ? <CustomerPage key={id} id={id} /> : <Customers />;
     if (section === 'money') return <Money tab={id} period={more} />;
     if (section === 'sync') return <Sync />;
+    if (section === 'trips') return <Trips />;
+    if (section === 'bookings') return id === 'new' ? <BookingForm key={more} customerId={more} /> : id ? <BookingPage key={id} id={id} /> : <Bookings />;
     if (section === 'settings') return settings();
     return <Today />;
   };
@@ -270,14 +259,19 @@ function Shell() {
 
         <Box sx={{ flex: 1, minWidth: 0 }}>
           {!wide && main && (
-            <Box component="header" sx={{ px: 2, pt: 1.5 }}>
-              <Typography noWrap sx={{ fontWeight: 800, lineHeight: 1.2 }}>
-                {branch.name}
-              </Typography>
-              <Typography noWrap variant="body2" color="text.secondary">
-                {boot.me.name} · {jobTitle}
-              </Typography>
-            </Box>
+            <Stack component="header" direction="row" spacing={1} sx={{ px: 2, pt: 1.5, alignItems: 'center' }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography noWrap sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+                  {branch.name}
+                </Typography>
+                <Typography noWrap variant="body2" color="text.secondary">
+                  {boot.me.name} · {jobTitle}
+                </Typography>
+              </Box>
+              <IconAction label={waiting ? t.nav.onlineWaiting(waiting) : t.nav.online} href="#/bookings" color={section === 'bookings' || section === 'trips' ? 'primary' : 'default'} sx={{ border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+                {truck}
+              </IconAction>
+            </Stack>
           )}
           <Box component="main" sx={{ px: 2, pt: 2, pb: !wide && main ? '168px' : form ? 0 : 3, maxWidth: section === 'board' ? 'none' : 1100, mx: 'auto' }}>
             {screen()}
@@ -309,16 +303,18 @@ function Shell() {
         {unsent ? (
           <>
             <Typography sx={{ mb: 2 }}>{t.sync.logoutBody(unsent)}</Typography>
-            <Button
-              variant="outlined"
-              startIcon={<CloudSyncOutlined />}
-              onClick={() => {
-                setLeaving(false);
-                go('/sync');
-              }}
-            >
-              {t.sync.logoutSendFirst}
-            </Button>
+            <Tip title={t.sync.logoutSendFirstTip}>
+              <Button
+                variant="outlined"
+                startIcon={<CloudSyncOutlined />}
+                onClick={() => {
+                  setLeaving(false);
+                  go('/sync');
+                }}
+              >
+                {t.sync.logoutSendFirst}
+              </Button>
+            </Tip>
           </>
         ) : (
           t.settings.logoutBody

@@ -29,3 +29,6 @@ export function databaseIsAway(error: unknown): boolean {
 export async function lockShop(tx: Tx) {
   await tx.$queryRaw`SELECT id FROM "Shop" WHERE id = 1 FOR UPDATE`;
 }
+
+/** Perangkat lain memuat ulang harga, promo, paket, dan daftar stafnya. */
+export const bumpConfig = (tx: Tx) => tx.shop.update({ where: { id: 1 }, data: { configRev: { increment: 1 } } });

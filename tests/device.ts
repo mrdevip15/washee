@@ -61,8 +61,13 @@ export class Device {
   pull = () => pull(this.db, this.call, this.branchId);
   ops = (): Promise<Op[]> => this.db.ops.orderBy('seq').toArray();
 
+  /** Semua yang terlihat di layar HP ini. */
+  async look() {
+    const { orders, customers, bookings, trips } = this.db;
+    return project({ orders: await orders.toArray(), customers: await customers.toArray(), bookings: await bookings.toArray(), trips: await trips.toArray() }, await this.ops());
+  }
   async view(id: string): Promise<OrderView> {
-    const view = project(await this.db.orders.toArray(), await this.db.customers.toArray(), await this.ops()).orders.get(id);
+    const view = (await this.look()).orders.get(id);
     if (!view) throw new Error('Pesanan tidak ada di layar.');
     return view;
   }

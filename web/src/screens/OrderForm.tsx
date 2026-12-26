@@ -1,12 +1,13 @@
-import Add from '@mui/icons-material/Add';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import CheckRounded from '@mui/icons-material/CheckRounded';
-import { Alert, Autocomplete, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
-import type { CustomerDto, CustomerPageDto, OrderDto } from '../../../shared/api';
+import { Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { useState } from 'react';
+import type { BookingDto, CustomerDto, OrderDto } from '../../../shared/api';
+import { bestCover, bookingFee, chargeOf, promoProblem } from '../../../shared/charge';
+import { dayOf } from '../../../shared/days';
 import { countPieces, EMPTY_CONTENTS, GARMENTS, PAY_METHODS, SPEEDS, type Contents, type Garment, type PayMethod, type Speed, type Unit } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
-import { isPhone, phoneKey, waNumber } from '../../../shared/phone';
+import { isPhone, phoneKey } from '../../../shared/phone';
 import { dueFrom, parseQty, priceLines, sameWork } from '../../../shared/pricing';
 import { tagText } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
@@ -16,14 +17,16 @@ import type { OpOf } from '../offline/ops';
 import { deviceDb, useSession } from '../state/app';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
+import { ChargeRows } from '../ui/ChargeRows';
 import { Block, IconAction, LeaveDialog, Tip } from '../ui/common';
+import { CustomerPicker, type Who } from '../ui/CustomerPicker';
 import { MoneyField } from '../ui/MoneyField';
 import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
 import { Stepper } from '../ui/Stepper';
 import { condensed } from '../ui/theme';
 import { MethodPicker } from './OrderDialogs';
 
-type PayChoice = 'later' | PayMethod | 'deposit';
+type PayChoice = 'later' | PayMethod | 'deposit' | 'balance';
 
 const STEP: Record<Unit, number> = { kg: 50, item: 100, m2: 100 };
 const MAX_PIECES = 999;
@@ -36,36 +39,15 @@ interface Row {
   offer: { price: number; hours: number; kept: boolean } | null;
 }
 
-/** Pelanggan yang cocok menurut server, termasuk yang lama tidak datang dan tidak tersimpan di perangkat. */
-function useCustomerSearch(query: string): CustomerDto[] {
-  const { call, branch, online } = useSession();
-  const [found, setFound] = useState<CustomerDto[]>([]);
-  useEffect(() => {
-    const q = query.trim();
-    if (!online || q.length < 2) return setFound([]);
-    let active = true;
-    const timer = setTimeout(() => {
-      call<CustomerPageDto>('GET', `/branches/${branch.id}/customers?q=${encodeURIComponent(q.slice(0, 60))}`).then(
-        ({ customers }) => active && setFound(customers.map(({ id, name, phone, lastOrderAt }) => ({ id, name, phone, lastOrderAt }))),
-        () => {},
-      );
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, online, call, branch.id]);
-  return found;
-}
-
-const matching = (customers: CustomerDto[], text: string) => {
-  const q = text.trim().toLowerCase();
-  const digits = q.replace(/\D/g, '').replace(/^(62|0)/, '');
-  return customers.filter((c) => `${c.name} · ${c.phone}`.toLowerCase().includes(q) || (digits.length >= 3 && phoneKey(c.phone).includes(digits)));
+/** Pemilik permintaan online: dari buku pelanggan bila sudah dicocokkan, atau nomornya sudah dikenal di perangkat ini. */
+const bookedBy = (booking: BookingDto, find: (id: string) => CustomerDto | undefined, nearby: CustomerDto[]): CustomerDto | undefined => {
+  const { customerId: id, name, phone, address } = booking;
+  if (!id) return nearby.find((c) => phoneKey(c.phone) === phoneKey(phone));
+  return find(id) ?? { id, name, phone, address, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
 };
 
-export function OrderForm({ editing, customerId }: { editing?: OrderDto; customerId?: string }) {
-  const { boot, customers: nearby, customer: findCustomer, f, now, save: send, refresh } = useSession();
+export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto; customerId?: string; booking?: BookingDto }) {
+  const { boot, branch, customers: nearby, customer: findCustomer, trips, f, now, save: send, refresh } = useSession();
   const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
   const decimal = lang === 'id' ? ',' : '.';
@@ -76,21 +58,21 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
   // Versi yang dibuka pertama kali; perubahan dari perangkat lain sesudahnya ditolak server, bukan ditimpa.
   const [before] = useState(editing);
 
-  const [customer, setCustomer] = useState<CustomerDto | null>(findCustomer(before?.customerId ?? customerId ?? '') ?? null);
-  const [isNew, setIsNew] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [speed, setSpeed] = useState<Speed>(before?.speed ?? 'regular');
+  const [who, setWho] = useState<Who>(() => {
+    const customer = (booking ? bookedBy(booking, findCustomer, nearby) : findCustomer(before?.customerId ?? customerId ?? '')) ?? null;
+    return { customer, isNew: !!booking && !customer, name: booking?.name ?? '', phone: booking?.phone ?? '' };
+  });
+  const { customer, isNew, name, phone } = who;
+  const [speed, setSpeed] = useState<Speed>(before?.speed ?? booking?.speed ?? 'regular');
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries((before?.lines ?? []).map((l) => [l.serviceId, showQty(l.qtyCenti)])));
   const [contents, setContents] = useState<Contents>(before?.contents ?? EMPTY_CONTENTS);
-  const [note, setNote] = useState(before?.note ?? '');
-  const [choice, setChoice] = useState<PayChoice>('later');
+  const [note, setNote] = useState(before?.note ?? booking?.note ?? '');
+  const [usePackage, setUsePackage] = useState(!before || before.cover.length > 0);
+  const [promo, setPromo] = useState(before?.promoCode ?? booking?.promoCode ?? '');
+  const [picked, setChoice] = useState<PayChoice>('later');
   const [deposit, setDeposit] = useState('');
   const [depositMethod, setDepositMethod] = useState<PayMethod>('cash');
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
-  const [query, setQuery] = useState('');
-  const found = useCustomerSearch(isNew ? phone : query);
-  const customers = found.length ? [...nearby, ...found.filter((c) => !nearby.some((n) => n.id === c.id))] : nearby;
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -121,11 +103,26 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
   // Pratinjau dengan hitungan yang sama seperti server; server tetap menghitung ulang.
   const priced = priceLines(wrongQty || noExpress ? input.filter((l) => l.serviceId !== wrongQty?.id && l.serviceId !== noExpress?.id) : input, speed, boot.services, before);
   const lines = priced.ok ? priced.lines : [];
-  const total = priced.ok ? priced.total : 0;
+  // Paket dan promo dihitung dengan rumus server, dari salinan pelanggan di perangkat ini.
+  const owner = isNew ? null : customer;
+  const best = owner ? bestCover(lines, speed, owner.packages, now, before && owner.id === before.customerId ? before.cover : []) : [];
+  const cover = usePackage ? best : [];
+  const rule = promo ? boot.promos.find((p) => p.code === promo) : undefined;
+  const worth = chargeOf(lines, { cover }).total;
+  const today = dayOf(now, branch.timezone);
+  // Promo yang sudah menempel tetap berlaku walau kemudian berakhir, asal nilai minimumnya terpenuhi.
+  const keptPromo = !!rule && promo === before?.promoCode;
+  const promoError = !promo ? null : !rule ? 'PROMO_NOT_FOUND' : keptPromo ? (worth < rule.minSpend ? 'PROMO_MIN_SPEND' : null) : promoProblem(rule, today, worth);
+  const offered = boot.promos.filter((p) => p.code === before?.promoCode || promoProblem(p, today, Infinity) === null);
+  const fee = before?.fee ?? (booking ? bookingFee(booking, trips.filter((x) => x.bookingId === booking.id)) : 0);
+  const charge = chargeOf(lines, { cover, promo: promoError ? null : rule, fee });
+  const { total } = charge;
+  const [startCover] = useState(() => JSON.stringify(cover));
+  const balance = owner?.balance ?? 0;
+  const choice = picked === 'balance' && !balance ? 'later' : picked;
   const dueAt = before && sameWork(before, { speed, lines }) ? before.dueAt : dueFrom(before ? new Date(before.receivedAt) : now, lines).toISOString();
   const depositValue = Number(deposit) || 0;
   const pieces = countPieces(contents);
-  const known = isNew && isPhone(phone) ? customers.find((c) => phoneKey(c.phone) === phoneKey(phone)) : undefined;
 
   const error =
     !customer && !isNew
@@ -140,9 +137,11 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
               ? t.orderForm.errService
               : !priced.ok
                 ? t.errors[priced.error]
-                : !before && choice === 'deposit' && (depositValue <= 0 || depositValue >= total)
-                  ? t.orderForm.errDeposit
-                  : null;
+                : promoError
+                  ? t.errors[promoError]
+                  : !before && choice === 'deposit' && (depositValue <= 0 || depositValue >= total)
+                    ? t.orderForm.errDeposit
+                    : null;
   // Total di bawah uang yang sudah dibayar boleh, asal kasir tahu kelebihannya harus dikembalikan.
   const excess = before ? Math.max(0, before.paid - total) : 0;
 
@@ -153,8 +152,8 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
   };
 
   const dirty = before
-    ? isNew || customer?.id !== before.customerId || note !== before.note || JSON.stringify(contents) !== JSON.stringify(before.contents) || !sameWork(before, { speed, lines })
-    : input.length > 0 || pieces > 0 || !!name || !!phone || !!note || photos.length > 0 || (!!customer && customer.id !== customerId);
+    ? isNew || customer?.id !== before.customerId || note !== before.note || promo !== (before.promoCode ?? '') || JSON.stringify(cover) !== startCover || JSON.stringify(contents) !== JSON.stringify(before.contents) || !sameWork(before, { speed, lines })
+    : input.length > 0 || pieces > 0 || photos.length > 0 || (!booking && (!!name || !!phone || !!note || (!!customer && customer.id !== customerId)));
   const guard = useLeaveGuard(dirty);
   const opened = async (id: string, queued: boolean) => {
     const saved = await deviceDb.orders.get(id);
@@ -169,26 +168,27 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
     // Tidak ada yang berubah, jadi tidak ada yang perlu dikirim.
     if (before && !dirty) return replace(`/order/${before.id}`);
     setBusy(true);
-    const who = isNew ? { id: ids.customer, name: name.trim(), phone: phone.trim() } : customer!;
-    const work = { customer: isNew ? who : { id: who.id }, speed, lines: input, contents, note: note.trim(), expectedTotal: total };
-    const view = { customer: { id: who.id, name: who.name, phone: who.phone }, lines, dueAt };
+    const person = isNew ? { id: ids.customer, name: name.trim(), phone: phone.trim() } : customer!;
+    const work = { customer: isNew ? person : { id: person.id }, speed, lines: input, contents, note: note.trim(), expectedTotal: total - fee };
+    const view = { customer: { id: person.id, name: person.name, phone: person.phone }, lines, dueAt, charge };
     try {
       if (before) {
-        const op: OpOf<'update'>['body'] = { baseEdit: before.editRev, ...work, ...(excess ? { allowExcess: true } : {}) };
+        const op: OpOf<'update'>['body'] = { baseEdit: before.editRev, ...work, cover, promoCode: promo || null, ...(excess ? { allowExcess: true } : {}) };
         const { queued } = await send({ orderId: before.id, op: { kind: 'update', body: op, view } });
         return await opened(before.id, queued);
       }
       // Jumlahnya selalu ditulis, supaya uang yang diterima tidak ikut berubah bila harganya ternyata sudah berganti.
-      const payment = choice === 'later' || total === 0 ? null : { id: ids.payment, ...(choice === 'deposit' ? { method: depositMethod, amount: depositValue } : { method: choice, amount: total }) };
+      const payment = choice === 'later' || total === 0 ? null : { id: ids.payment, ...(choice === 'deposit' ? { method: depositMethod, amount: depositValue } : { method: choice, amount: choice === 'balance' ? Math.min(balance, total) : total }) };
+      const extras = { ...(cover.length ? { cover } : {}), ...(promo ? { promoCode: promo } : {}), ...(booking ? { bookingId: booking.id } : {}) };
       const { queued } = await send(
-        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, payment }, view, configRev: boot.shop.configRev } },
+        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extras, payment }, view, configRev: boot.shop.configRev } },
         ...photos.map((p) => photoOp(ids.order, p)),
       );
       return await opened(ids.order, queued);
     } catch (failure) {
       if (failedWith(failure, 'STALE')) notify(t.orderForm.stale, 'error');
       else notifyError(failure);
-      if (failedWith(failure, 'PRICE_CHANGED', 'SERVICE_INACTIVE', 'SERVICE_NOT_FOUND', 'EXPRESS_NOT_AVAILABLE', 'STALE', 'ORDER_CLOSED')) await refresh().catch(() => {});
+      if (failedWith(failure, 'PRICE_CHANGED', 'SERVICE_INACTIVE', 'SERVICE_NOT_FOUND', 'EXPRESS_NOT_AVAILABLE', 'STALE', 'ORDER_CLOSED', 'PACKAGE_TOO_LOW', 'BALANCE_TOO_LOW', 'BOOKING_CLOSED', 'PROMO_NOT_ACTIVE')) await refresh().catch(() => {});
     }
     setBusy(false);
   };
@@ -196,86 +196,19 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
   return (
     <Box sx={{ maxWidth: 720, mx: 'auto' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <IconAction label={t.common.back} onClick={() => guard.leaveTo(before ? `/order/${before.id}` : '/')}>
+        <IconAction label={t.common.back} onClick={() => guard.leaveTo(before ? `/order/${before.id}` : booking ? `/bookings/${booking.id}` : '/')}>
           <ArrowBack />
         </IconAction>
         <Typography variant="h1">{before ? t.orderForm.editTitle(tagText(before)) : t.orderForm.newTitle}</Typography>
       </Stack>
 
+      {booking && (
+        <Alert severity="info" sx={{ mt: 2 }}>
+          {t.orderForm.fromBooking(booking.name)}
+        </Alert>
+      )}
       <Block title={t.orderForm.customer}>
-        {isNew ? (
-          <Stack spacing={1.5}>
-            <TextField label={t.orderForm.name} value={name} onChange={(e) => setName(e.target.value)} error={tried && !name.trim()} fullWidth slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' } }} />
-            <TextField
-              label={t.orderForm.phone}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              error={tried && !isPhone(phone)}
-              helperText={isPhone(phone) && !waNumber(phone) ? t.orderForm.phoneNotWa : tried && !isPhone(phone) ? t.profile.phoneInvalid : ' '}
-              fullWidth
-              slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24, autoComplete: 'off' } }}
-            />
-            {known && (
-              <Alert
-                severity="info"
-                action={
-                  <Button
-                    color="inherit"
-                    onClick={() => {
-                      setCustomer(known);
-                      setIsNew(false);
-                    }}
-                  >
-                    {t.orderForm.useKnown}
-                  </Button>
-                }
-              >
-                {t.orderForm.phoneKnown(known.name)}
-              </Alert>
-            )}
-            {nearby.length > 0 && (
-              <Button variant="text" onClick={() => setIsNew(false)}>
-                {t.orderForm.pickExisting}
-              </Button>
-            )}
-          </Stack>
-        ) : (
-          <Stack spacing={1}>
-            {customers.length > 0 && (
-              <Autocomplete
-                options={customers}
-                value={customer}
-                onChange={(_, v) => setCustomer(v)}
-                onInputChange={(_, text, reason) => setQuery(reason === 'input' ? text : '')}
-                getOptionLabel={(c) => `${c.name} · ${c.phone}`}
-                getOptionKey={(c) => c.id}
-                isOptionEqualToValue={(a, b) => a.id === b.id}
-                renderOption={({ key, ...props }, c) => (
-                  <li key={key} {...props}>
-                    <Box>
-                      <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        {c.phone}
-                      </Typography>
-                    </Box>
-                  </li>
-                )}
-                noOptionsText={t.orderForm.notFound}
-                // Nomornya dicari dalam bentuk penulisan apa pun: 0812, +62 812, atau 62812.
-                filterOptions={(all, { inputValue }) => matching(all, inputValue).slice(0, 50)}
-                openText={t.orderForm.openList}
-                closeText={t.orderForm.closeList}
-                clearText={t.orderForm.clear}
-                renderInput={(params) => <TextField {...params} label={t.orderForm.searchCustomer} error={tried && !customer} />}
-              />
-            )}
-            <Tip title={t.orderForm.newCustomerTip}>
-              <Button variant={customers.length ? 'text' : 'outlined'} startIcon={<Add />} onClick={() => setIsNew(true)}>
-                {t.orderForm.newCustomer}
-              </Button>
-            </Tip>
-          </Stack>
-        )}
+        <CustomerPicker value={who} onChange={setWho} tried={tried} />
       </Block>
 
       <Block title={t.orderForm.speed}>
@@ -298,6 +231,7 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
           {rows.map((r) => {
             const used = (centi(r.id) ?? 1) > 0;
             const wrong = badQty(r) || (!r.offer && used);
+            const asked = booking?.items.find((i) => i.serviceId === r.id);
             return (
               <Box
                 key={r.id}
@@ -308,6 +242,11 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
                   <Typography variant="body2" color={!r.offer && used ? 'error' : 'text.secondary'}>
                     {r.offer ? t.service.price(f.money(r.offer.price), t.units[r.unit], t.hours(r.offer.hours)) : t.orderForm.noExpress}
                   </Typography>
+                  {asked && (
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      {asked.qtyCenti ? t.orderForm.asked(`${f.qty(asked.qtyCenti)} ${t.units[r.unit]}`) : t.orderForm.askedUnknown}
+                    </Typography>
+                  )}
                   {r.offer?.kept && (
                     <Typography variant="body2" color="text.secondary">
                       {t.orderForm.keptPrice}
@@ -378,6 +317,47 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
         <TextField label={t.orderForm.noteLabel} value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
       </Block>
 
+      {(best.length > 0 || offered.length > 0 || !!promo || fee > 0) && (
+        <Block title={t.orderForm.savings}>
+          <Stack spacing={1.5}>
+            {best.length > 0 && (
+              <FormControlLabel
+                control={<Switch checked={usePackage} onChange={(_, on) => setUsePackage(on)} />}
+                label={t.orderForm.usePackage(best.map((c) => `${f.qty(c.qtyCenti)} kg ${rows.find((r) => r.id === c.serviceId)?.name ?? ''}`).join(', '))}
+                sx={{ minHeight: 48, mr: 0 }}
+              />
+            )}
+            {(offered.length > 0 || !!promo) && (
+              <TextField
+                select
+                label={t.orderForm.promo}
+                value={promo}
+                onChange={(e) => setPromo(e.target.value)}
+                error={!!promoError && lines.length > 0}
+                helperText={promoError && lines.length > 0 ? t.errors[promoError] : rule?.minSpend ? t.promo.minimum(f.money(rule.minSpend)) : undefined}
+                fullWidth
+              >
+                <MenuItem value="">{t.orderForm.noPromo}</MenuItem>
+                {[...offered.map((p) => ({ code: p.code, title: localName({ name: p.title, nameEn: p.titleEn }, lang) })), ...(promo && !offered.some((p) => p.code === promo) ? [{ code: promo, title: '' }] : [])].map((p) => (
+                  <MenuItem key={p.code} value={p.code} sx={{ whiteSpace: 'normal' }}>
+                    {[p.code, p.title].filter(Boolean).join(' · ')}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            {lines.length > 0 && (
+              <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1 }}>
+                <ChargeRows of={{ ...charge, promoCode: promo || null }} f={f} />
+                <Box className="receipt-row" sx={{ fontWeight: 800 }}>
+                  <span>{t.orderForm.total}</span>
+                  <span>{f.money(total)}</span>
+                </Box>
+              </Box>
+            )}
+          </Stack>
+        </Block>
+      )}
+
       {!before && (
         <Block title={t.orderForm.payment}>
           <ToggleButtonGroup
@@ -395,7 +375,13 @@ export function OrderForm({ editing, customerId }: { editing?: OrderDto; custome
               </ToggleButton>
             ))}
             <ToggleButton value="deposit">{t.orderForm.deposit}</ToggleButton>
+            {balance > 0 && <ToggleButton value="balance">{t.payMethods.balance}</ToggleButton>}
           </ToggleButtonGroup>
+          {choice === 'balance' && (
+            <Alert severity="info" sx={{ mt: 1.5 }}>
+              {balance >= total ? t.orderForm.balanceEnough(f.money(total), f.money(balance - total)) : t.orderForm.balanceShort(f.money(balance), f.money(total - balance))}
+            </Alert>
+          )}
           {choice === 'deposit' && (
             <Stack spacing={1.5} sx={{ mt: 1.5 }}>
               <MoneyField label={t.orderForm.depositAmount} value={deposit} onValue={setDeposit} error={tried && (depositValue <= 0 || depositValue >= total)} />

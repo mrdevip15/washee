@@ -6,7 +6,7 @@
 import { liveQuery } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BootDto, BranchDto, CustomerDto, OrderDto, OrderResultDto, StatusDto } from '../../../shared/api';
+import type { BookingDto, BootDto, BranchDto, CustomerDto, OrderDto, OrderResultDto, StatusDto, TripResultDto } from '../../../shared/api';
 import type { ContactKind, Stage } from '../../../shared/domain';
 import { formatters, type Formatters } from '../../../shared/i18n';
 import { rememberAccount } from '../lib/accounts';
@@ -15,8 +15,8 @@ import { go } from '../lib/router';
 import { DeviceDb } from '../offline/db';
 import { prune, pull, saveCopies } from '../offline/mirror';
 import type { Op } from '../offline/ops';
-import { Outbox, type NewOp } from '../offline/outbox';
-import { project, type OrderView } from '../offline/project';
+import { Outbox, tripCopies, type NewOp } from '../offline/outbox';
+import { project, type Copies, type OrderView, type TripView } from '../offline/project';
 import { useLanguage } from './language';
 
 export const deviceDb = new DeviceDb();
@@ -180,6 +180,8 @@ interface Session {
   unpaid: number;
   orders: OrderView[];
   customers: CustomerDto[];
+  bookings: BookingDto[];
+  trips: TripView[];
   order: (id: string) => OrderView | undefined;
   customer: (id: string) => CustomerDto | undefined;
   /** Mengambil pesanan lama yang tidak ikut tersimpan di perangkat. */
@@ -187,6 +189,10 @@ interface Session {
   /** Semua perubahan di perangkat ini yang belum diterima server, siapa pun pembuatnya. */
   ops: Op[];
   outbox: Outbox;
+  /** Menyimpan jawaban server untuk pesanan online dan antar-jemput, lalu menyusulkan yang ikut berubah. */
+  keepTrips: (result: TripResultDto) => Promise<void>;
+  /** Menyimpan jawaban server lainnya sebagai salinan di perangkat. */
+  keep: (copies: Partial<Copies>) => Promise<void>;
   save: (...items: NewOp[]) => Promise<Saved>;
   moveTo: (order: OrderDto, to: Stage) => Promise<Saved>;
   contacted: (order: OrderDto, about: ContactKind) => void;
@@ -241,8 +247,10 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
   useEffect(() => void prune(deviceDb).catch(() => {}), []);
   useEffect(() => {
     let busy = false;
+    let again = false;
+    let closed = false;
     const tick = async () => {
-      if (busy) return;
+      if (busy || closed) return;
       busy = true;
       try {
         // Kegagalan sudah tercermin di `online` atau di layar masuk; putaran berikutnya mencoba lagi.
@@ -253,16 +261,25 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
       } finally {
         setClock(Date.now());
         busy = false;
+        if (again) {
+          again = false;
+          void tick();
+        }
       }
     };
     void tick();
     const timer = setInterval(tick, POLL_MS);
-    const wake = () => void tick();
+    // Sambungan yang kembali di tengah putaran lama tidak boleh terlewat: putaran itu mungkin sudah telanjur gagal.
+    const wake = () => {
+      again = busy || outbox.sending;
+      void tick();
+    };
     const lost = () => setOnline(false);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     window.addEventListener('offline', lost);
     return () => {
+      closed = true;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
@@ -271,12 +288,19 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
   }, [outbox, update]);
 
   const local = useLiveQuery(async () => {
-    const [orders, customers, ops, cursor] = await Promise.all([deviceDb.orders.toArray(), deviceDb.customers.toArray(), deviceDb.ops.orderBy('seq').toArray(), deviceDb.recall('cursor')]);
-    return { orders, customers, ops, cursor: cursor?.branchId === branch.id ? cursor : undefined };
+    const [orders, customers, bookings, trips, ops, cursor] = await Promise.all([
+      deviceDb.orders.toArray(),
+      deviceDb.customers.toArray(),
+      deviceDb.bookings.toArray(),
+      deviceDb.trips.toArray(),
+      deviceDb.ops.orderBy('seq').toArray(),
+      deviceDb.recall('cursor'),
+    ]);
+    return { orders, customers, bookings, trips, ops, cursor: cursor?.branchId === branch.id ? cursor : undefined };
   }, [branch.id]);
   const view = useMemo(() => {
     const ops = (local?.ops ?? []).filter((op) => op.branchId === branch.id);
-    return project(local?.orders ?? [], local?.customers ?? [], ops);
+    return project(local ?? { orders: [], customers: [], bookings: [], trips: [] }, ops);
   }, [local, branch.id]);
 
   const offset = local?.cursor?.offset ?? 0;
@@ -291,6 +315,10 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
       if (!saved.queued) void update().catch(() => {});
       return saved;
     };
+    const keep = async (copies: Partial<Copies>) => {
+      await saveCopies(deviceDb, copies);
+      void update().catch(() => {});
+    };
     return {
       boot,
       branch,
@@ -302,15 +330,19 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
       unpaid: (local?.cursor?.unpaid ?? 0) + view.unpaidDelta,
       orders: [...view.orders.values()],
       customers: [...view.customers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      bookings: [...view.bookings.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      trips: [...view.trips.values()],
       order: (id) => view.orders.get(id),
       customer: (id) => view.customers.get(id),
       fetchOrder: async (id) => {
         const { order, customer } = await call<OrderResultDto>('GET', `/branches/${branch.id}/orders/${encodeURIComponent(id)}`);
-        await saveCopies(deviceDb, [order], [customer]);
+        await saveCopies(deviceDb, { orders: [order], customers: [customer] });
         return order;
       },
       ops: local?.ops ?? [],
       outbox,
+      keep,
+      keepTrips: (result) => keep(tripCopies(result)),
       save,
       moveTo: (order, to) => save({ orderId: order.id, op: { kind: 'stage', body: { from: order.stage, to } } }),
       contacted: (order, about) => void save({ orderId: order.id, op: { kind: 'contact', body: { about } } }).catch(() => {}),

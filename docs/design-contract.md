@@ -1,6 +1,7 @@
 # Design Contract: Tag Klaim
 
-**Pemakai:** kasir dan petugas cuci di HP, satu tangan, sambil melayani. Owner juga memakai desktop.
+**Pemakai:** kasir, petugas cuci, dan kurir di HP, satu tangan, sambil melayani. Owner juga memakai desktop.
+Pelanggan memakai aplikasinya sendiri di HP mereka.
 **Tugas utama:** terima pesanan cepat, lihat yang jatuh tempo, geser tahap, terima bayar.
 
 **Ciri khas:** tiap pesanan adalah tag klaim kertas: nomor besar, lubang tali, garis sobek, warna tahap.
@@ -24,11 +25,17 @@
 | Cetak | 58 atau 80 mm, hitam putih, nomor tag paling besar, selebar kertas tanpa terpotong |
 | Pasang aplikasi | kartu di Pengaturan; bila browser tidak mengizinkan, kartunya menjelaskan sebabnya |
 | Kolom uang | pemisah ribuan saat mengetik, awalan Rp: Rp34.000 (Indonesia), Rp34,000 (Inggris) |
+| Online & antar | dua subtab: Permintaan dan Antar-jemput. Di HP dibuka dari ikon truk berangka di pojok atas, di desktop dari sidebar |
+| Kartu kurir | jam paling tebal, lalu nama, alamat, dan uang yang harus ditagih. Chat dan Peta berdampingan, satu tombol besar untuk langkah berikutnya |
+| Saldo dan paket | satu kartu di halaman pelanggan: saldo dan poin besar, paket sebagai batang sisa kg, buku saldo di bawahnya |
+| Aplikasi pelanggan | empat menu di bawah (Beranda, Pesan, Saldo, Akun). Pesanan memakai tag yang sama dengan yang ditempel di tas cuciannya; perjalanannya digambar sebagai tali dengan simpul berwarna tahap |
+| Halaman lacak | satu kolom tanpa login: keadaan cucian paling atas, lalu perjalanan, antar-jemput, dan nota |
+| Bahasa pelanggan | kata yang dipakai pemilik cucian ("Sedang dicuci"), bukan istilah toko ("Tahap Cuci") |
 | Setup awal | enam langkah, tiap langkah digambar sebagai tag klaim bernomor; tombol Kembali dan Lanjut tetap di bawah |
 | Bahasa | pilihan ID / EN di layar awal, login, setup, dan Pengaturan; tata letak harus muat untuk teks Inggris yang lebih panjang |
 | Ilustrasi | hanya di layar awal, tur, dan keadaan kosong. Gambar mengisi kartu kertas sampai tepi, WebP, alt kosong karena maknanya sudah ada di teks. Ikon aplikasi satu keluarga: gambar asli untuk "any", versi 72% di atas ungu `#5831b8` untuk "maskable" |
 | Gerak | hanya cap "SIAP"; mati bila `prefers-reduced-motion` |
-| Aman | aksi berbahaya dan isian yang belum disimpan lewat modal, fokus awal di Batal, Esc menutup. Bila yang ditanyakan sendiri sebuah pembatalan, tombol amannya "Tidak jadi"; tema terang saja |
+| Aman | aksi berbahaya dan isian yang belum disimpan lewat modal, fokus awal di Batal, Esc menutup. Bila yang ditanyakan sendiri sebuah pembatalan, tombol amannya "Tidak jadi". Isian yang mengeluarkan uang atau menghanguskan paket bertanya sekali lagi sebelum disimpan; tema terang saja |
 | Tombol berikon | ikon SVG + tooltip saat hover dan fokus keyboard + nama yang terbaca pembaca layar |
 
 **Rujukan (ide saja, tidak menyalin tampilan):** Airi (tombol plus/minus dan total berjalan), Resik Wash

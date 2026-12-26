@@ -1,19 +1,20 @@
 /** Pemasangan PWA, dan versi baru yang tidak boleh mengganggu formulir atau menghilangkan antrean. */
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { finish, startSite, step } from './site';
+import { arrived, finish, startSite, step, temp } from './site';
 
 const site = await startSite(5413);
 const { db, webDir } = site;
-const hp = await site.device();
+const hp = await site.device({ folder: temp('hp') });
 const { t } = hp;
 
 /** Meniru hasil build berikutnya: berkas JavaScript bernama baru, dan service worker yang isinya berubah. */
 function release(version: number) {
   const assets = path.join(webDir, 'assets');
-  const old = readdirSync(assets).find((f) => /^index-.*\.js$/.test(f))!;
-  const next = `index-Versi${version}.js`;
+  // Berkas pintu masuk aplikasi toko, apa pun nama yang diberikan alat build.
+  const old = /src="\/assets\/([^"]+\.js)"/.exec(readFileSync(path.join(webDir, 'index.html'), 'utf8'))![1];
+  const next = `main-Versi${version}.js`;
   writeFileSync(path.join(assets, old), `${readFileSync(path.join(assets, old), 'utf8')}\n;window.appVersion=${version};`);
   renameSync(path.join(assets, old), path.join(assets, next));
   for (const file of ['index.html', 'sw.js']) {
@@ -114,8 +115,7 @@ await step('antrean yang dibuat versi lama tetap diterima setelah aplikasi dan s
   await page.close();
   await hp.open(`/order/${order.id}`);
   await hp.page.getByText(t.events.stageChanged(t.stages.drying)).waitFor();
-  for (let i = 0; i < 40 && (await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage !== 'drying'; i++) await hp.page.waitForTimeout(250);
-  assert.equal((await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage, 'drying');
+  await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage === 'drying');
   await findUpdate();
   await hp.page.getByRole('button', { name: t.app.updateNow }).click();
   await hp.page.waitForFunction(() => (window as { appVersion?: number }).appVersion === 4);

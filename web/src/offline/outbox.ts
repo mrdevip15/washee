@@ -2,13 +2,14 @@
  * Antrean perubahan. Semua perubahan pesanan lewat sini, juga saat tersambung: disimpan di perangkat dulu, lalu dikirim
  * berurutan. Yang ditolak server tidak dibuang, tetapi menunggu keputusan orang (state `check`).
  */
-import type { BootDto, OrderResultDto } from '../../../shared/api';
+import type { BootDto, CustomerDetailDto, OrderResultDto, TripResultDto } from '../../../shared/api';
 import { ApiFailure, type Call, type FailureCode } from '../lib/api';
 import { newId } from '../lib/id';
 import { keepStorage } from '../lib/storage';
 import type { DeviceDb, PhotoBlob } from './db';
-import { saveCopies } from './mirror';
-import { requestOf, type Op, type OpBody, type OpKind, type OpOf, type WorkView } from './ops';
+import { customerCopy, saveCopies } from './mirror';
+import type { Copies } from './project';
+import { isOrderOp, requestOf, type Op, type OpBody, type OpKind, type OpOf, type WorkView } from './ops';
 
 /** Gagal yang bukan salah isinya: coba lagi nanti. */
 const LATER: FailureCode[] = ['NETWORK', 'UNAVAILABLE'];
@@ -16,6 +17,10 @@ const LATER: FailureCode[] = ['NETWORK', 'UNAVAILABLE'];
 const MAX_TRIES = 5;
 const LEASE_MS = 20_000;
 const PHOTO_LEASE_MS = 65_000;
+/** Tempat tab-tab aplikasi ini saling menyapa. Berbeda dari Web Locks, ini juga ada di alamat http biasa. */
+const TABS = 'tl-tabs';
+/** Tab yang terbuka menjawab dalam hitungan milidetik, juga saat sedang di belakang. */
+const REPLY_MS = 800;
 
 /** Kenapa pengiriman berhenti. `busy`: tab lain sedang mengirim. */
 export type FlushResult = 'done' | 'offline' | 'ended' | 'busy';
@@ -38,11 +43,42 @@ export interface OutboxHooks {
   onAccessLost: () => void;
 }
 
+/** Bagian jawaban server yang disimpan sebagai salinan di perangkat. */
+function copiesOf(kind: OpKind, reply: unknown): Partial<Copies> {
+  if (kind === 'expense') return {};
+  if (kind === 'topup') return { customers: [customerCopy((reply as CustomerDetailDto).customer)] };
+  if (kind === 'trip') return tripCopies(reply as TripResultDto);
+  const { order, customer } = reply as OrderResultDto;
+  return { orders: [order], customers: [customer] };
+}
+export const tripCopies = ({ trips, booking, order, customer }: TripResultDto): Partial<Copies> => ({
+  trips,
+  bookings: booking ? [booking] : [],
+  orders: order ? [order] : [],
+  customers: customer ? [customer] : [],
+});
+
+function isOpen(tabId: string): Promise<boolean> {
+  if (typeof BroadcastChannel === 'undefined') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const tabs = new BroadcastChannel(TABS);
+    const answer = (open: boolean) => {
+      clearTimeout(timer);
+      tabs.close();
+      resolve(open);
+    };
+    const timer = setTimeout(answer, REPLY_MS, false);
+    tabs.onmessage = ({ data }) => data.here === tabId && answer(true);
+    tabs.postMessage({ ask: tabId });
+  });
+}
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class Outbox {
   private readonly tabId = newId();
   private running: Promise<FlushResult> | null = null;
+  private again = false;
 
   constructor(
     private readonly db: DeviceDb,
@@ -50,7 +86,23 @@ export class Outbox {
     private readonly me: Sender,
     private readonly branchId: string,
     private readonly hooks: OutboxHooks,
-  ) {}
+  ) {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const tabs = new BroadcastChannel(TABS);
+    tabs.onmessage = ({ data }) => data.ask === this.tabId && tabs.postMessage({ here: this.tabId });
+  }
+
+  /**
+   * Giliran mengirim. Aplikasi yang ditutup di tengah kiriman tidak sempat melepas gilirannya, jadi pemegangnya disapa
+   * dulu; yang tidak menjawab dianggap sudah tertutup. Bila ternyata salah, kiriman ganda tetap dikenali server.
+   */
+  private async takeTurn(ms: number): Promise<boolean> {
+    if (await this.db.takeLease(this.tabId, ms)) return true;
+    const holder = (await this.db.recall('lease'))?.owner;
+    if (holder && (await isOpen(holder))) return false;
+    if (holder) await this.db.dropLease(holder);
+    return this.db.takeLease(this.tabId, ms);
+  }
 
   /** Menyimpan perubahan di perangkat. Setelah ini selesai, perubahannya aman walau aplikasi ditutup. */
   async add(...items: NewOp[]): Promise<string[]> {
@@ -106,12 +158,29 @@ export class Outbox {
     }
   }
 
+  get sending(): boolean {
+    return this.running !== null;
+  }
+
   /** Mengirim semua yang boleh dikirim oleh orang yang sedang masuk. */
   flush(): Promise<FlushResult> {
-    this.running ??= this.run().finally(() => {
-      this.running = null;
-    });
+    this.again = true;
+    this.running ??= this.rounds();
     return this.running;
+  }
+
+  /** Yang diminta saat sebuah putaran berjalan mungkin masuk sesudah antreannya dilihat kosong, jadi diperiksa sekali lagi. */
+  private async rounds(): Promise<FlushResult> {
+    try {
+      let result: FlushResult;
+      do {
+        this.again = false;
+        result = await this.run();
+      } while (this.again && result === 'done');
+      return result;
+    } finally {
+      this.running = null;
+    }
   }
 
   private async run(): Promise<FlushResult> {
@@ -120,7 +189,7 @@ export class Outbox {
       for (;;) {
         const op = await this.next(skip);
         if (!op) return 'done';
-        if (!(await this.db.takeLease(this.tabId, op.kind === 'photo' ? PHOTO_LEASE_MS : LEASE_MS))) return 'busy';
+        if (!(await this.takeTurn(op.kind === 'photo' ? PHOTO_LEASE_MS : LEASE_MS))) return 'busy';
         // Tab lain bisa saja menyelesaikannya tepat sebelum giliran ini didapat.
         const fresh = await this.db.ops.get(op.seq);
         if (fresh?.state !== 'waiting') continue;
@@ -150,25 +219,24 @@ export class Outbox {
 
   private async send(op: Op, skip: Set<number>): Promise<FlushResult | null> {
     const { method, path, body } = requestOf(op, this.me.id, new Date().toISOString());
-    let result: OrderResultDto | null;
+    let reply: unknown;
     try {
+      let content: object | undefined = body;
       if (op.kind === 'photo') {
         const blob = await this.db.blobs.get(op.id);
         if (!blob) throw new ApiFailure('PHOTO_INVALID');
-        result = await this.call<OrderResultDto>(method, path, new Blob([blob.data], { type: 'image/jpeg' }));
-      } else {
-        const reply = await this.call<unknown>(method, path, body);
-        result = op.kind === 'expense' ? null : (reply as OrderResultDto);
+        content = new Blob([blob.data], { type: 'image/jpeg' });
       }
+      reply = await this.call<unknown>(method, path, content);
     } catch (error) {
       return this.failed(op, error instanceof ApiFailure ? error.code : 'INTERNAL', skip);
     }
-    await this.db.transaction('rw', this.db.ops, this.db.blobs, this.db.orders, this.db.customers, this.db.kv, async () => {
-      if (result) await saveCopies(this.db, [result.order], [result.customer]);
+    await this.db.transaction('rw', [this.db.ops, this.db.blobs, ...this.db.copies], async () => {
+      await saveCopies(this.db, copiesOf(op.kind, reply));
       await this.db.ops.delete(op.seq);
       await this.db.blobs.delete(op.id);
       // Pemindahan lama yang bentrok sudah tidak berarti setelah pemindahan berikutnya diterima.
-      if (op.kind === 'stage') await this.db.ops.where('orderId').equals(op.orderId).filter((x) => x.kind === 'stage' && x.state === 'check' && x.seq < op.seq).delete();
+      if (op.kind === 'stage' || op.kind === 'trip') await this.db.ops.where('orderId').equals(op.orderId).filter((x) => x.kind === op.kind && x.state === 'check' && x.seq < op.seq).delete();
     });
     return null;
   }
@@ -207,15 +275,15 @@ export class Outbox {
     await this.db.transaction('rw', this.db.ops, async () => {
       const later = (await this.db.ops.where('orderId').equals(op.orderId).toArray()).filter((x) => x.seq > op.seq && x.kind === op.kind && x.state === 'waiting');
       // Catatan "chat dibuka" tidak perlu keputusan siapa pun, dan tahap terakhir yang dipilih sudah mewakili yang sebelumnya.
-      if (op.kind === 'contact' || (op.kind === 'stage' && later.length)) return void (await this.db.ops.delete(op.seq));
+      if (op.kind === 'contact' || ((op.kind === 'stage' || op.kind === 'trip') && later.length)) return void (await this.db.ops.delete(op.seq));
       await this.db.ops.update(op.seq, { state: 'check', code, tries: 0 });
       // Ubahan sesudahnya dibuat di atas ubahan yang ditolak, jadi tidak boleh lolos sendiri dan menimpa milik orang lain.
       if (op.kind === 'update') for (const x of later) await this.db.ops.update(x.seq, { state: 'check', code: 'STALE', tries: 0 });
     });
-    if (op.kind === 'create' || op.kind === 'expense') return;
+    if (op.kind === 'create' || !isOrderOp(op)) return;
     // Versi server terbaru, untuk ditampilkan berdampingan.
     const latest = await this.call<OrderResultDto>('GET', `/branches/${op.branchId}/orders/${op.orderId}`).catch(() => null);
-    if (latest) await saveCopies(this.db, [latest.order], [latest.customer]);
+    if (latest) await saveCopies(this.db, { orders: [latest.order], customers: [latest.customer] });
   }
 
   /** Mengirim lagi, bila perlu dengan isi yang sudah diputuskan. */
@@ -225,13 +293,16 @@ export class Outbox {
   }
 
   /** Pesanan offline dengan harga baru: uang yang telanjur diterima dicatat sendiri bila melebihi total barunya. */
-  async retryCreate(op: OpOf<'create'>, body: OpOf<'create'>['body'], lines: OpOf<'create'>['view']['lines']): Promise<void> {
-    const paid = body.payment && (body.payment.amount ?? op.body.expectedTotal);
-    const excess = paid !== null && paid > body.expectedTotal;
+  async retryCreate(op: OpOf<'create'>, body: OpOf<'create'>['body'], view: Partial<WorkView>): Promise<void> {
+    const total = body.expectedTotal + (view.charge?.fee ?? op.view.charge?.fee ?? 0);
+    const received = body.payment && (body.payment.amount ?? op.body.expectedTotal);
+    // Saldo tidak pernah berpindah tangan, jadi cukup diambil sebanyak tagihannya.
+    const paid = received !== null && body.payment?.method === 'balance' ? Math.min(received, total) : received;
+    const excess = paid !== null && paid > total;
     await this.db.transaction('rw', this.db.ops, async () => {
-      const next = { ...body, payment: excess || !body.payment ? null : { ...body.payment, amount: paid } };
-      await this.db.ops.update(op.seq, { body: next, view: { ...op.view, lines }, state: 'waiting', code: null, tries: 0 } as object);
-      if (!excess || !body.payment) return;
+      const next = { ...body, payment: excess || !body.payment || !paid ? null : { ...body.payment, amount: paid } };
+      await this.db.ops.update(op.seq, { body: next, view: { ...op.view, ...view }, state: 'waiting', code: null, tries: 0 } as object);
+      if (!excess || !body.payment || paid === null) return;
       const { seq: _, view: __, configRev: ___, ...head } = op;
       await this.db.ops.add({ ...head, id: body.payment.id, kind: 'pay', body: { method: body.payment.method, amount: paid, allowExcess: true }, state: 'waiting', code: null, tries: 0 });
     });

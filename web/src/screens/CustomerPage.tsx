@@ -1,15 +1,16 @@
 import Add from '@mui/icons-material/Add';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { CustomerDetailDto, CustomerDto } from '../../../shared/api';
-import { isPhone, waLink, waNumber } from '../../../shared/phone';
+import { isPhone, phoneKey, waLink, waNumber } from '../../../shared/phone';
 import { errorText, failedWith } from '../lib/api';
 import { useRemote } from '../lib/remote';
 import { go } from '../lib/router';
-import { saveCopies } from '../offline/mirror';
+import { customerCopy, saveCopies } from '../offline/mirror';
 import type { OrderView } from '../offline/project';
 import { deviceDb, useSession } from '../state/app';
 import { useT } from '../state/language';
@@ -17,6 +18,7 @@ import { useToast } from '../state/toast';
 import { ClaimTag } from '../ui/ClaimTag';
 import { Block, IconAction, Sheet, Tip } from '../ui/common';
 import { condensed } from '../ui/theme';
+import { CustomerAccess, CustomerWallet } from './CustomerWallet';
 
 function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; onClose: () => void; onSaved: (detail: CustomerDetailDto) => void }) {
   const { call, branch } = useSession();
@@ -24,6 +26,7 @@ function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; o
   const { notify } = useToast();
   const [name, setName] = useState(customer.name);
   const [phone, setPhone] = useState(customer.phone);
+  const [address, setAddress] = useState(customer.address);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
@@ -34,7 +37,7 @@ function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; o
     setBusy(true);
     setFailure(null);
     try {
-      onSaved(await call<CustomerDetailDto>('PUT', `/branches/${branch.id}/customers/${customer.id}`, { name: name.trim(), phone: phone.trim() }));
+      onSaved(await call<CustomerDetailDto>('PUT', `/branches/${branch.id}/customers/${customer.id}`, { name: name.trim(), phone: phone.trim(), address: address.trim() }));
       notify(t.customers.saved);
       onClose();
     } catch (error) {
@@ -65,6 +68,8 @@ function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; o
           fullWidth
           slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24, autoComplete: 'off' } }}
         />
+        <TextField label={t.customers.address} value={address} onChange={(e) => setAddress(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 200, autoComplete: 'off' } }} />
+        {phoneKey(phone) !== phoneKey(customer.phone) && <Alert severity="info">{t.customers.phoneCloses}</Alert>}
         {failure !== null && <Alert severity="error">{errorText(t, failure)}</Alert>}
       </Stack>
     </Sheet>
@@ -80,11 +85,11 @@ export function CustomerPage({ id }: { id: string }) {
   // Ikut disimpan supaya formulir pesanan mengenalinya, juga bila sambungan putus sesudahnya.
   useEffect(() => {
     if (!loadedCustomer) return;
-    const { name, phone, lastOrderAt } = loadedCustomer;
-    void saveCopies(deviceDb, [], [{ id, name, phone, lastOrderAt }]).catch(() => {});
-  }, [id, loadedCustomer]);
+    void saveCopies(deviceDb, { customers: [customerCopy(loadedCustomer)] }).catch(() => {});
+  }, [loadedCustomer]);
 
-  const customer: CustomerDto | undefined = data?.customer ?? find(id);
+  // Salinan di perangkat memuat isi saldo dan pembayaran yang belum terkirim, jadi didahulukan.
+  const customer: CustomerDto | undefined = find(id) ?? data?.customer;
   // Yang ada di perangkat lebih baru (memuat perubahan yang belum terkirim); sisanya riwayat dari server.
   const local = orders.filter((o) => o.customerId === id);
   const past: OrderView[] = [...local, ...(data?.orders ?? []).filter((o) => !findOrder(o.id)).map((o) => ({ ...o, waiting: 0, check: 0 }))].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
@@ -114,6 +119,11 @@ export function CustomerPage({ id }: { id: string }) {
       {customer && (
         <>
           <Typography color="text.secondary">{customer.phone}</Typography>
+          {customer.address && (
+            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              {customer.address}
+            </Typography>
+          )}
           {data && (
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, mt: 2 }}>
               {[
@@ -158,6 +168,13 @@ export function CustomerPage({ id }: { id: string }) {
               </Box>
             </Alert>
           )}
+          <Tip title={t.booking.addTip}>
+            <Button variant="outlined" startIcon={<LocalShippingOutlined />} disabled={!online} onClick={() => go(`/bookings/new/${id}`)} sx={{ mt: 1 }}>
+              {t.customers.askPickup}
+            </Button>
+          </Tip>
+          <CustomerWallet customer={customer} detail={data} onChange={put} />
+          {data && <CustomerAccess customer={customer} detail={data} onChange={put} />}
           <Block title={t.customers.history}>
             {past.length === 0 ? (
               <Typography color="text.secondary">{t.customers.noHistory}</Typography>

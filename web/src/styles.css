@@ -385,3 +385,59 @@ a.menu-row:hover {
   outline: 3px solid #5b3fbf;
   outline-offset: -3px;
 }
+
+/* Perjalanan cucian: tali tag dengan satu simpul per tahap. */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  min-height: 46px;
+}
+
+.steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 22px;
+  bottom: -4px;
+  border-left: 2px dashed #cfc5b2;
+}
+
+.steps li.passed::before {
+  border-left: 2px solid #221d2e;
+}
+
+.step-knot {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 2px solid #cfc5b2;
+  border-radius: 50%;
+  background: #fffdf8;
+}
+
+.steps li.passed .step-knot,
+.steps li[aria-current] .step-knot {
+  border-color: #221d2e;
+}
+
+.steps li[aria-current] .step-knot {
+  box-shadow: 0 0 0 4px #ece6fb;
+}
+
+/* Link di tengah kalimat: tetap setinggi jari walau tulisannya kecil. */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  color: #5b3fbf;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

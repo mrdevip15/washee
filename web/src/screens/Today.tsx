@@ -1,7 +1,10 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
+import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
+import MoveToInboxOutlined from '@mui/icons-material/MoveToInboxOutlined';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import type { ReportDto } from '../../../shared/api';
+import { isOpenTrip } from '../../../shared/domain';
 import { dayKey } from '../../../shared/i18n';
 import { profitOf } from '../../../shared/money';
 import { isLate } from '../../../shared/nota';
@@ -13,6 +16,7 @@ import { ClaimTag } from '../ui/ClaimTag';
 import { Art, Block } from '../ui/common';
 import { ReadyTag } from '../ui/ReadyContact';
 import { condensed, stageColor } from '../ui/theme';
+import { useBecoming } from './Bookings';
 
 /** Khusus Owner: uang hari ini, dengan tautan ke laporan lengkap. */
 function MoneyToday({ today }: { today: string }) {
@@ -42,6 +46,34 @@ function MoneyToday({ today }: { today: string }) {
   );
 }
 
+/** Permintaan yang menunggu jawaban toko, dan perjalanan kurir hari ini. */
+function OnlineToday({ today }: { today: string }) {
+  const { boot, bookings, trips, order } = useSession();
+  const t = useT();
+  const becoming = useBecoming();
+  const fresh = bookings.filter((b) => b.status === 'new' && !becoming.has(b.id)).length + trips.filter((x) => x.status === 'asked').length;
+  const due = trips.filter((x) => isOpenTrip(x.status) && x.status !== 'asked' && x.day !== null && x.day <= today && (x.kind === 'pickup' || (x.orderId && order(x.orderId)?.stage === 'ready')));
+  const mine = due.filter((x) => x.courierId === boot.me.id).length;
+  const rows = [
+    ...(fresh ? [{ href: '#/bookings', icon: <MoveToInboxOutlined color="error" />, title: t.today.requests(fresh), hint: t.today.requestsHint }] : []),
+    ...(due.length ? [{ href: '#/trips', icon: <LocalShippingOutlined color="primary" />, title: t.today.trips(due.length), hint: mine ? t.today.tripsMine(mine) : t.today.tripsHint }] : []),
+  ];
+  return rows.map((r) => (
+    <a key={r.href} className="menu-row" href={r.href} style={{ maxWidth: 560, marginTop: 12 }}>
+      {r.icon}
+      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+        <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
+          {r.title}
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+          {r.hint}
+        </Typography>
+      </Box>
+      <ChevronRight />
+    </a>
+  ));
+}
+
 function Section({ title, orders, empty, tag }: { title: string; orders: OrderView[]; empty: string; tag?: (order: OrderView) => ReactNode }) {
   const t = useT();
   return (
@@ -60,7 +92,7 @@ function Section({ title, orders, empty, tag }: { title: string; orders: OrderVi
 }
 
 export function Today() {
-  const { orders, customers, unpaid, boot, branch, isOwner, f, now, loaded, online, refresh } = useSession();
+  const { orders, customers, bookings, unpaid, boot, branch, isOwner, f, now, loaded, online, refresh } = useSession();
   const t = useT();
   const open = orders.filter((o) => !o.cancelledAt && o.stage !== 'picked_up').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const today = dayKey(now, branch.timezone);
@@ -89,7 +121,7 @@ export function Today() {
         <Box sx={{ py: 6, textAlign: 'center' }}>
           <CircularProgress aria-label={t.common.loading} />
         </Box>
-      ) : orders.length + customers.length === 0 ? (
+      ) : orders.length + customers.length + bookings.length === 0 ? (
         <Box sx={{ py: 3, textAlign: 'center' }}>
           <Art name="empty" width={320} />
           <Typography variant="h2" sx={{ mt: 2 }}>
@@ -112,6 +144,7 @@ export function Today() {
           <Typography variant="body2" sx={{ mt: 1 }}>
             {t.today.unpaid} <b>{f.money(unpaid)}</b>
           </Typography>
+          <OnlineToday today={today} />
           {isOwner && <MoneyToday today={today} />}
 
           <Section title={t.today.late} orders={late} empty={t.today.noLate} />

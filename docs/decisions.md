@@ -2,12 +2,15 @@
 
 Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 
-**Menunggu Dayat.** Empat bawaan ini menyangkut cara toko bekerja, jadi perlu jawaban sebelum dipakai sungguhan:
+**Menunggu Dayat.** Bawaan ini menyangkut cara toko bekerja, jadi perlu jawaban sebelum dipakai sungguhan:
 
 1. Nota pesanan terlambat menulis "masih dikerjakan, kami kabari saat siap", tanpa perkiraan jam baru.
 2. Admin boleh mencatat pengeluaran dan pengembalian uang. Omzet dan laba tetap hanya untuk Owner.
 3. Perangkat berhenti menampilkan data setelah 7 hari tanpa bertemu server.
 4. Foto cucian disimpan tanpa batas waktu; belum ada penghapusan otomatis.
+5. Pesan online, formulir tanpa akun, dan poin semuanya **mati** sampai Owner menyalakannya dan mengisi angkanya.
+6. Kurir memakai akun Admin biasa, jadi ia juga bisa membuka pesanan dan pelanggan cabangnya.
+7. Uang yang kembali saat paket ditutup diisi tangan, bukan dihitung otomatis dari sisa kg.
 
 ## Data
 
@@ -36,6 +39,50 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Piutang dihitung per pesanan | Kelebihan bayar di satu pesanan tidak menutupi utang di pesanan lain |
 | Pengeluaran baru bisa dicatat saat offline; mengoreksi, membatalkan, dan membuka laporan butuh sambungan | Beli plastik terjadi kapan saja, sedangkan laporan dari data setengah lengkap menyesatkan |
 
+## Akun pelanggan dan link
+
+| Keputusan | Alasan |
+| --- | --- |
+| Aplikasi pelanggan punya alamat sendiri, `/c/`, dan cookie sendiri | Berkasnya kecil dan tidak memuat apa pun dari sisi toko. Owner bisa mencobanya tanpa keluar dari tokonya |
+| Masuk dengan nomor HP dan PIN 6 angka. Akun hanya bisa aktif lewat link sekali pakai yang dikirim toko ke WhatsApp nomor itu | Tidak ada OTP berbayar, dan yang bisa mengaktifkan hanya pemegang nomornya. Lupa PIN memakai jalan yang sama |
+| Link aktivasi berlaku 72 jam, sekali pakai. Link baru, nomor yang diganti, dan tombol "Batalkan link" mematikan yang lama | Link yang salah kirim bisa ditarik. Yang disimpan di database hanya sidik linknya |
+| Link lacak berlaku 90 hari, atau 30 hari setelah pesanan selesai atau batal. Bisa dimatikan dan dibuat ulang | Pemegang link hanya melihat satu pesanan itu: tahap, isi, dan tagihan, tanpa alamat dan nomor HP |
+| Kunci link 128 bit atau lebih dan ditaruh sesudah tanda `#` | Tidak bisa ditebak, dan tidak ikut tercatat di log server atau pembuat pratinjau WhatsApp. Tebakan yang salah tetap dibatasi |
+| Sesi pelanggan berakhir setelah 30 hari tidak dipakai, paling lama 90 hari | HP-nya milik sendiri dan jarang dibuka. Ganti PIN, aktivasi ulang, dan "Tutup akun" mengeluarkan semua HP saat itu juga |
+| Nomor yang diubah staf menutup akunnya sampai diaktifkan lagi | Nomor lama bisa saja sudah dipakai orang lain |
+| Pelanggan tidak bisa mengubah nama dan nomornya sendiri | Nomor itu sekaligus nama masuknya. Toko yang memperbaruinya |
+| Aplikasi pelanggan selalu mengambil data dari server; saat putus yang tampil hanya keadaan terakhir | Saldo dan promo tidak boleh dijanjikan tanpa server |
+
+## Pesan online dan antar-jemput
+
+| Keputusan | Alasan |
+| --- | --- |
+| Permintaan dari rumah bukan pesanan. Pesanan baru dibuat saat cuciannya ditimbang di toko | Berat dan harga pasti belum diketahui. Permintaan palsu tidak mengotori papan tahap dan laporan |
+| Dua pintu: lewat akun, atau formulir umum tanpa akun. Keduanya bisa dimatikan sendiri-sendiri | Pelanggan baru tidak dipaksa punya akun. Staf diingatkan bahwa nomor dari formulir umum belum pasti benar |
+| Batas permintaan: 3 yang masih terbuka per nomor, 10 per jam per alamat internet, 40 per jam per cabang, dan 60 yang belum ditanggapi per cabang. Akun: 20 per jam | Kiriman sampah berhenti sebelum menenggelamkan yang asli |
+| Pelanggan bisa membatalkan sendiri selama kurir belum berangkat. Permintaan formulir umum hanya selama belum diterima toko | Sesudah itu ada orang yang sudah di jalan, jadi harus lewat toko |
+| Empat rentang jam (08-11, 11-14, 14-17, 17-20), paling jauh 14 hari ke depan | Cukup untuk satu kurir. Belum ada batas jumlah jemputan per rentang |
+| Ongkos per sekali jalan, terisi dari aturan dan bisa diubah per perjalanan. Yang batal atau belum disetujui tidak ditagih | Jarak rumah berbeda-beda. Jemputan gagal tidak ditagih; antaran gagal tetap ditagih sampai dibatalkan |
+| Total yang dicocokkan dengan perangkat tidak memuat ongkos | Kurir bisa mengubah jadwal sambil kasir mengedit pesanan, tanpa keduanya saling menolak |
+| Status kurir ikut antrean offline; menjadwalkan dan menyetujui butuh sambungan | Kurir sering di tempat tanpa sinyal, sedangkan jadwal dipakai bersama |
+| Layar "Online & antar" dibuka dari ikon truk di atas (HP) atau menu samping (desktop) | Lima tab bawah sudah penuh di layar 360 px |
+
+## Saldo, paket, poin, dan promo
+
+| Keputusan | Alasan |
+| --- | --- |
+| Setiap perubahan saldo, poin, dan kg paket adalah satu baris buku yang tidak pernah diubah atau dihapus | Asal setiap rupiah bisa ditelusuri. Database sendiri menolak saldo, poin, dan kg di bawah nol |
+| Isi saldo dan penjualan paket dihitung sebagai uang masuk saat diterima. Membayar pesanan dari saldo tidak dihitung lagi | Sama dengan isi laci; uang yang sama tidak masuk laporan dua kali |
+| Isi saldo boleh dicatat offline, tetapi baru bisa dipakai setelah sampai di server | Uangnya sudah diterima kasir. Memakainya di dua HP sekaligus tidak boleh terjadi |
+| Yang terakhir memakai saldo, paket, atau kode yang habis masuk "Perlu dicek" dengan pilihan "tanpa paket" atau "tanpa promo" | Cuciannya tetap tercatat, kasir yang memutuskan |
+| Paket hanya untuk layanan per kg dengan kecepatan reguler | Harga express berbeda; kg-nya tidak sebanding |
+| Pesanan batal mengembalikan kg, promo, dan saldo. Paket yang habis masa berlakunya selama cucian dikerjakan diberi 14 hari lagi | Pelanggan tidak rugi karena pembatalan toko |
+| Poin diberikan saat cucian diambil, dari uang yang benar-benar dibayar | Pesanan batal atau belum lunas tidak menghasilkan poin |
+| Uang yang dikembalikan ikut menarik poinnya. Bila poinnya sudah ditukar, kekurangannya dipotong dari perolehan berikutnya | Poin tidak pernah minus, dan tidak bisa dipanen dengan bayar lalu minta kembali |
+| Satu kode promo per pesanan, dihitung dari nilai setelah paket dan sebelum ongkos | Potongannya mudah dijelaskan. Kode yang sudah pernah dipakai tidak bisa diubah nilainya |
+| Kuota promo dan batas per pelanggan dihitung dari pesanan yang tidak batal, dikunci di server | Dua kasir tidak bisa memakai kuota terakhir bersamaan |
+| Tarik saldo dan tutup paket ditanyakan dua kali: isian, lalu konfirmasi | Uangnya keluar dan kg-nya hangus |
+
 ## Offline dan sinkronisasi
 
 | Keputusan | Alasan |
@@ -44,6 +91,7 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Antrean dikirim berurutan. ID perubahan dipakai sebagai ID di server | Kiriman ulang karena jawaban hilang atau aplikasi ditutup tidak membuat pesanan atau uang ganda |
 | Pesanan offline memakai kode sementara empat huruf/angka (misalnya JFQ9), lalu nomor tag dari server | Nomor tidak bisa dijanjikan tanpa server. Kode itu tertulis "sementara" di layar, nota, cetakan, dan teks WhatsApp, lalu tetap terlihat di pesanan supaya tag kertasnya bisa dicocokkan |
 | Yang ditolak server masuk daftar "Perlu dicek" dengan dua versi dan pilihan yang jelas | Tidak ada perubahan yang hilang diam-diam. Uang yang sudah diterima selalu bisa dicatat, atau dilepas dengan jejak |
+| Sambungan yang kembali saat putaran kirim masih berjalan langsung memicu satu putaran lagi | Tanpa itu antreannya menunggu sampai 15 detik berikutnya |
 | Ubahan rincian hanya bentrok dengan ubahan rincian lain (`editRev`), bukan dengan tahap atau pembayaran | Dua orang yang mengerjakan hal berbeda pada satu pesanan tidak perlu ditanyai |
 | Harga yang pernah berlaku diterima untuk pesanan offline (`ServicePrice`) | Pelanggan sudah diberi harga itu. Harga karangan tetap ditolak |
 | Jam kejadian = jam server dikurangi lama menunggu, dijepit paling lama 45 hari dan tidak sebelum perangkat itu terakhir bertemu server | Jam HP yang salah tidak merusak laporan. Yang dijepit ditandai "jam perangkat meragukan" di jejaknya |
@@ -51,7 +99,7 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Sesi habis, keluar, atau akun dinonaktifkan tidak menghapus antrean; salinan data pelanggan dihapus | Keluar dengan antrean lewat peringatan dulu. Akun yang dinonaktifkan tidak bisa membaca data toko lagi, tetapi uang yang belum terkirim tetap terlihat di perangkat itu |
 | Salinan di perangkat dibatasi: pesanan berjalan, yang selesai 3 hari terakhir, dan pelanggan yang memesan dalam 180 hari (paling banyak 1.000) | Cukup untuk melayani tanpa sambungan, tanpa memindahkan seluruh buku pelanggan ke setiap HP |
 | Data di perangkat tidak dienkripsi | Kuncinya harus ikut tersimpan di perangkat yang sama, jadi tidak menambah pengaman. Pengamannya kunci layar HP, keluar dari aplikasi, dan batas 7 hari |
-| Dua tab dijaga lewat satu baris sewa di IndexedDB, bukan Web Locks | Web Locks tidak ada di alamat http biasa. `storage.persist` juga hanya diminta bila tersedia |
+| Dua tab dijaga lewat satu baris sewa di IndexedDB, bukan Web Locks. Pemegang sewa yang tidak menjawab sapaan (`BroadcastChannel`) dianggap sudah tertutup | Aplikasi yang ditutup di tengah kiriman tidak menahan antrean saat dibuka lagi. Web Locks tidak ada di alamat http biasa. `storage.persist` juga hanya diminta bila tersedia |
 | Versi baru menunggu selama ada formulir terbuka | Isian tidak hilang. Isi antrean bernomor versi, dan server baru tetap menerima bentuk lama |
 
 ## Foto
@@ -92,7 +140,7 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Kamus sendiri di TypeScript, tanpa pustaka i18n | Hanya dua bahasa. Kunci atau parameter yang hilang langsung gagal di typecheck, dan ada tes yang mencari teks yang ditulis langsung di layar |
 | Layanan punya nama Inggris opsional | Bila kosong, nama aslinya dipakai |
 | Nota pesanan terlambat menulis "masih dikerjakan, kami kabari saat siap" | Pilihan bawaan Einstein, **belum dikonfirmasi Dayat**. Alasannya: perkiraan yang sudah lewat membingungkan pelanggan |
-| Lima tab: Hari Ini, Papan, Pelanggan, Uang, Pengaturan | Uang di Hari Ini dan laporan hanya muncul untuk Owner; Admin melihat pekerjaan dan piutang |
+| Lima tab di HP: Hari Ini, Papan, Pelanggan, Uang, Pengaturan | Uang di Hari Ini dan laporan hanya muncul untuk Owner; Admin melihat pekerjaan dan piutang |
 | Isian yang belum disimpan ditahan dengan pertanyaan saat pindah halaman | Pesanan setengah jadi tidak hilang karena salah tekan |
 
 ## Teknis

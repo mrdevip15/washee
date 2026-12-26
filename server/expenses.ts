@@ -19,7 +19,7 @@ const expenseDto = (e: Row): ExpenseDto => {
   return {
     id: e.id,
     category: e.category,
-    method: e.method,
+    method: e.method as ExpenseDto['method'],
     amount: e.amount,
     note: e.note,
     spentAt: e.spentAt.toISOString(),

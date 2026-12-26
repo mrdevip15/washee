@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { DICTIONARIES } from '../../shared/i18n';
 import type { Lang } from '../../shared/domain';
-import { DESKTOP, finish, PHONE, startSite, step, type Device, type Who } from './site';
+import { audit, press, visit, type Shot } from './gallery';
+import { DESKTOP, finish, PHONE, startSite, step } from './site';
 
 const site = await startSite(5414);
 const { db } = site;
@@ -15,42 +16,6 @@ const photo = await find('Mbak Tiara', 'washing');
 const cancelled = await db.order.findFirstOrThrow({ where: { cancelledAt: { not: null }, refunds: { none: {} } } });
 const offlineBorn = await find('Pak Surya', 'received');
 
-/** Yang dilihat orang di layar ini: tombol tanpa nama, target terlalu kecil, dan isi yang keluar dari layar. */
-const audit = (device: Device, touch: boolean) =>
-  device.page.evaluate(({ touch, width }) => {
-    const top = document.querySelector('.MuiDialog-root:last-of-type') ?? document.body;
-    const shown = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-    };
-    const nameOf = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.querySelector('img')?.alt || (el as HTMLInputElement).labels?.[0]?.textContent || el.getAttribute('aria-labelledby') || '').trim();
-    const found: string[] = [];
-    // Bukan window.innerWidth: di HP angka itu ikut melebar bersama isi yang kelebaran.
-    if (document.documentElement.scrollWidth > width) found.push(`geser samping ${document.documentElement.scrollWidth} > ${width}`);
-    for (const el of top.querySelectorAll('button, a, [role=button], [role=combobox]')) {
-      if (!shown(el)) continue;
-      if (!nameOf(el)) found.push(`tanpa nama: ${el.outerHTML.slice(0, 120)}`);
-      const r = el.getBoundingClientRect();
-      // Tombol kecil di dalam kolom isian (buka daftar, kosongkan) menempel pada kolom yang tingginya sendiri cukup.
-      if (touch && !el.closest('.MuiInputBase-root, .MuiAlert-action') && (r.height < 47.5 || r.width < 44)) found.push(`target kecil ${Math.round(r.width)}x${Math.round(r.height)}: ${nameOf(el).slice(0, 40)}`);
-      if (r.right > width + 1 && !el.closest('[style*="overflow"], .MuiChip-root') && touch) found.push(`keluar layar: ${nameOf(el).slice(0, 40)}`);
-    }
-    for (const img of top.querySelectorAll('img')) if (!img.hasAttribute('alt')) found.push(`gambar tanpa alt: ${img.src}`);
-    return found;
-  }, { touch, width: device.page.viewportSize()!.width });
-
-interface Shot {
-  name: string;
-  route: string;
-  /** Membuka lembar atau dialog sebelum diperiksa. */
-  act?: (device: Device) => Promise<void>;
-  who?: Who;
-}
-const press = (name: (d: Device) => string) => async (d: Device) => {
-  await d.page.getByRole('button', { name: name(d) }).first().click();
-  await d.page.getByRole('dialog').waitFor();
-  await d.page.waitForTimeout(250);
-};
 const month = new Date().toISOString().slice(0, 7);
 const shared: Shot[] = [
   { name: 'hari-ini', route: '/' },
@@ -58,7 +23,7 @@ const shared: Shot[] = [
   { name: 'papan-cari', route: '/board', act: async (d) => (await d.page.getByLabel(d.t.board.search).fill('bima'), await d.page.locator('a.tag').first().waitFor()) },
   { name: 'pelanggan', route: '/customers' },
   { name: 'pelanggan-riwayat', route: `/customers/${ready.customerId}` },
-  { name: 'pesanan-baru', route: '/new', act: async (d) => void (await d.page.getByRole('button', { name: d.t.orderForm.more(d.lang === 'id' ? 'Cuci setrika' : 'Wash & iron') }).click()) },
+  { name: 'pesanan-baru', route: '/new', act: async (d) => void (await d.page.getByRole('button', { name: d.t.orderForm.more(d.lang === 'id' ? 'Cuci setrika' : 'Wash & iron') }).click()), after: async (d) => (await d.go('/'), await d.page.getByRole('button', { name: d.t.leave.confirm }).click()) },
   { name: 'pesanan-siap', route: `/order/${ready.id}` },
   { name: 'pesanan-foto', route: `/order/${photo.id}`, act: async (d) => d.page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.photo-button img')?.naturalWidth ?? 0) > 0).then(() => {}) },
   { name: 'foto-besar', route: `/order/${photo.id}`, act: async (d) => (await d.page.locator('.photo-button').click(), await d.page.getByRole('dialog').waitFor(), await d.page.waitForTimeout(400)) },
@@ -84,32 +49,6 @@ const ownerOnly: Shot[] = [
   { name: 'pengaturan-staf', route: '/settings/staff' },
 ];
 
-async function visit(device: Device, who: Who, prefix: string, touch: boolean) {
-  await device.open();
-  await step(`${prefix}: layar masuk`, async () => assert.deepEqual(await audit(device, touch), []));
-  await device.signIn(who);
-  for (const shot of [...shared, ...(who === 'sari' ? ownerOnly : [])]) {
-    await step(`${prefix}: ${shot.name}`, async () => {
-      // Lembar yang masih terbuka ditutup dengan memuat ulang alamatnya.
-      if (await device.page.getByRole('dialog').count()) await device.page.keyboard.press('Escape');
-      await device.go('/_');
-      await device.go(shot.route);
-      await device.page.getByRole('heading', { level: 1 }).first().waitFor();
-      await device.page.waitForFunction(() => !document.querySelector('.MuiCircularProgress-root'));
-      await shot.act?.(device);
-      await device.page.waitForTimeout(150);
-      const found = await audit(device, touch);
-      await device.shoot(`${prefix}-${shot.name}`);
-      const leave = device.page.getByRole('button', { name: device.t.leave.confirm });
-      if (shot.name === 'pesanan-baru') {
-        await device.go('/');
-        await leave.click();
-      }
-      assert.deepEqual(found, []);
-    });
-  }
-}
-
 const make = (lang: Lang, phone: boolean) => site.device({ lang, viewport: phone ? PHONE : DESKTOP });
 const probe = await make('id', true);
 await probe.open();
@@ -123,10 +62,10 @@ await probe.context.close();
 
 const devices = await Promise.all([make('id', true), make('en', true), make('id', false), make('en', false)]);
 await Promise.all([
-  visit(devices[0], 'sari', '360-id-owner', true),
-  visit(devices[1], 'dedi', '360-en-admin', true),
-  visit(devices[2], 'dedi', 'desktop-id-admin', false),
-  visit(devices[3], 'sari', 'desktop-en-owner', false),
+  visit(devices[0], 'sari', [...shared, ...ownerOnly], '360-id-owner', true),
+  visit(devices[1], 'dedi', shared, '360-en-admin', true),
+  visit(devices[2], 'dedi', shared, 'desktop-id-admin', false),
+  visit(devices[3], 'sari', [...shared, ...ownerOnly], 'desktop-en-owner', false),
 ]);
 
 await step('Admin: tidak ada laporan, laba, maupun pengaturan toko; alamatnya pun ditolak', async () => {

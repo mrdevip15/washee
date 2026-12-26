@@ -4,3 +4,6 @@ export const DEMO_ACCOUNTS = [
   { username: 'dedi', name: 'Dedi', role: 'ADMIN', jobTitle: 'Kasir', pin: '246801' },
   { username: 'yoga', name: 'Yoga', role: 'ADMIN', jobTitle: 'Kurir', pin: '975310' },
 ] as const;
+
+/** Pelanggan demo yang akunnya sudah aktif; masuk di /c/ dengan nomor ini. */
+export const DEMO_CUSTOMER = { phone: '0800-0000-0001', pin: '864209' } as const;

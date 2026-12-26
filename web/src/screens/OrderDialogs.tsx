@@ -1,9 +1,9 @@
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { CustomerDto, OrderDto } from '../../../shared/api';
-import { PAY_METHODS, type Lang, type PayMethod } from '../../../shared/domain';
+import { PAY_METHODS, type Lang, type OrderPayMethod, type PayMethod } from '../../../shared/domain';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { buildNota, contactKind, notaText, readyText } from '../../../shared/nota';
 import { waLink, waNumber } from '../../../shared/phone';
@@ -11,19 +11,28 @@ import { tagText } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
 import { newId } from '../lib/id';
 import { device } from '../lib/storage';
+import { linksAreLocal, sharedTrackLink } from '../lib/links';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { LanguagePicker, Sheet, Tip } from '../ui/common';
 import { MoneyField } from '../ui/MoneyField';
 import { PAPER_WIDTHS, usePrintNota, type PaperWidth } from '../ui/PrintNota';
-import { condensed } from '../ui/theme';
+import { Receipt } from '../ui/Receipt';
 
-export function MethodPicker({ value, onChange, label }: { value: PayMethod; onChange: (method: PayMethod) => void; label: string }) {
+interface MethodPickerProps<M extends OrderPayMethod> {
+  value: M;
+  onChange: (method: M) => void;
+  label: string;
+  /** Saldo pelanggan, bila boleh dipakai di sini. */
+  extra?: Exclude<M, PayMethod>[];
+}
+
+export function MethodPicker<M extends OrderPayMethod = PayMethod>({ value, onChange, label, extra = [] }: MethodPickerProps<M>) {
   const t = useT();
   return (
-    <ToggleButtonGroup exclusive fullWidth color="primary" value={value} onChange={(_, v: PayMethod | null) => v && onChange(v)} aria-label={label}>
-      {PAY_METHODS.map((m) => (
+    <ToggleButtonGroup exclusive fullWidth color="primary" value={value} onChange={(_, v: M | null) => v && onChange(v)} aria-label={label} sx={{ '& .MuiToggleButton-root': { px: 0.5 } }}>
+      {([...PAY_METHODS, ...extra] as M[]).map((m) => (
         <ToggleButton key={m} value={m}>
           {t.payMethods[m]}
         </ToggleButton>
@@ -32,7 +41,17 @@ export function MethodPicker({ value, onChange, label }: { value: PayMethod; onC
   );
 }
 
-/** Menyimpan catatan uang; bila server menolak, tampilkan keadaan terbaru sebelum mencatat lagi. */
+/** Selama `hold`, tetap memakai isi sebelumnya. */
+function useHeld<T>(live: T, hold: boolean): T {
+  const [held, setHeld] = useState(live);
+  if (!hold && held !== live) setHeld(live);
+  return hold ? held : live;
+}
+
+/**
+ * Menyimpan catatan uang. Yang baru dicatat langsung ikut terhitung di layar, padahal server masih bisa menolaknya; jadi
+ * selama `busy` lembarnya tetap terbuka dengan angka sebelumnya. Bila ditolak, keadaan terbaru diambil sebelum ditutup.
+ */
 function useMoneySave(onClose: () => void) {
   const { save, refresh } = useSession();
   const t = useT();
@@ -46,30 +65,44 @@ function useMoneySave(onClose: () => void) {
       onClose();
     } catch (error) {
       notifyError(error);
-      setBusy(false);
-      if (failedWith(error, 'PAYMENT_TOO_LARGE', 'REFUND_TOO_LARGE', 'ORDER_CLOSED')) {
+      if (failedWith(error, 'PAYMENT_TOO_LARGE', 'REFUND_TOO_LARGE', 'ORDER_CLOSED', 'BALANCE_TOO_LOW')) {
         await refresh().catch(() => {});
         onClose();
-      }
+      } else setBusy(false);
     }
   };
   return { run, busy };
 }
 
-export function PayDialog({ order, onClose }: { order: OrderDto; onClose: () => void }) {
+/** Uangnya sudah diurus dari perangkat lain, jadi tidak ada lagi yang bisa dicatat di lembar ini. */
+function useCloseWhen(settled: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (settled) onClose();
+  }, [settled, onClose]);
+}
+
+export function PayDialog({ order: live, balance: liveBalance, onClose }: { order: OrderDto; balance: number; onClose: () => void }) {
   const { f } = useSession();
   const t = useT();
   const { run, busy } = useMoneySave(onClose);
+  const order = useHeld(live, busy);
+  const balance = useHeld(liveBalance, busy);
   const due = dueOf(order);
+  useCloseWhen(due === 0, onClose);
   const [id] = useState(newId);
-  const [method, setMethod] = useState<PayMethod>('cash');
+  const [method, setMethod] = useState<OrderPayMethod>('cash');
   const [amount, setAmount] = useState(String(due));
   const [cash, setCash] = useState('');
 
   const value = Number(amount) || 0;
   const received = Number(cash) || 0;
   const short = method === 'cash' && !!cash && received < value;
-  const valid = value > 0 && value <= due && !short;
+  const over = value > due ? t.pay.tooMuch : method === 'balance' && value > balance ? t.errors.BALANCE_TOO_LOW : null;
+  const valid = value > 0 && !over && !short;
+  const pick = (next: OrderPayMethod) => {
+    setMethod(next);
+    if (next === 'balance') setAmount(String(Math.min(due, balance)));
+  };
   // Uang pas dan pembulatan ke lembaran yang biasa dipakai.
   const quick = [...new Set([value, Math.ceil(value / 50_000) * 50_000, Math.ceil(value / 100_000) * 100_000])].filter(Boolean);
 
@@ -85,7 +118,7 @@ export function PayDialog({ order, onClose }: { order: OrderDto; onClose: () => 
           size="large"
           disabled={!valid}
           loading={busy}
-          onClick={() => void run({ orderId: order.id, id, op: { kind: 'pay', body: { method, amount: value } } }, t.pay.recorded(f.money(value)))}
+          onClick={() => void run({ orderId: order.id, id, op: { kind: 'pay', body: { method, customerId: order.customerId, amount: value } } }, t.pay.recorded(f.money(value)))}
           sx={{ minHeight: 56 }}
         >
           {t.pay.record(f.money(value))}
@@ -96,8 +129,8 @@ export function PayDialog({ order, onClose }: { order: OrderDto; onClose: () => 
         <Typography>
           {t.pay.due} <b>{f.money(due)}</b>
         </Typography>
-        <MethodPicker value={method} onChange={setMethod} label={t.pay.method} />
-        <MoneyField label={t.pay.amount} value={amount} onValue={setAmount} error={value > due} helperText={value > due ? t.pay.tooMuch : ' '} />
+        <MethodPicker value={method} onChange={pick} label={t.pay.method} extra={balance > 0 ? ['balance'] : []} />
+        <MoneyField label={t.pay.amount} value={amount} onValue={setAmount} error={!!over} helperText={over ?? ' '} />
         {method === 'cash' && (
           <>
             <MoneyField label={t.pay.cashReceived} value={cash} onValue={setCash} error={short} helperText={short ? t.pay.cashShort : ' '} />
@@ -115,20 +148,23 @@ export function PayDialog({ order, onClose }: { order: OrderDto; onClose: () => 
             )}
           </>
         )}
-        {method !== 'cash' && <Alert severity="info">{method === 'qris' ? t.pay.qrisHint : t.pay.transferHint}</Alert>}
+        {method !== 'cash' && <Alert severity="info">{method === 'balance' ? t.pay.balanceHint(f.money(balance), f.money(Math.max(0, balance - value))) : method === 'qris' ? t.pay.qrisHint : t.pay.transferHint}</Alert>}
       </Stack>
     </Sheet>
   );
 }
 
 /** Pengembalian uang: catatan baru, pembayaran lamanya tidak disentuh. */
-export function RefundDialog({ order, onClose }: { order: OrderDto; onClose: () => void }) {
+export function RefundDialog({ order: live, onClose }: { order: OrderDto; onClose: () => void }) {
   const { f } = useSession();
   const t = useT();
   const { run, busy } = useMoneySave(onClose);
+  const order = useHeld(live, busy);
+  useCloseWhen(order.paid === 0, onClose);
   const back = owedBackOf(order);
   const [id] = useState(newId);
-  const [method, setMethod] = useState<PayMethod>('cash');
+  // Yang tadinya dibayar dari saldo paling wajar kembali ke saldo.
+  const [method, setMethod] = useState<OrderPayMethod>(order.paidByBalance > 0 ? 'balance' : 'cash');
   const [amount, setAmount] = useState(back ? String(back) : '');
   const [reason, setReason] = useState('');
   const value = Number(amount) || 0;
@@ -146,7 +182,7 @@ export function RefundDialog({ order, onClose }: { order: OrderDto; onClose: () 
           size="large"
           disabled={!value || tooMuch}
           loading={busy}
-          onClick={() => void run({ orderId: order.id, id, op: { kind: 'refund', body: { method, amount: value, reason: reason.trim() } } }, t.refund.recorded(f.money(value)))}
+          onClick={() => void run({ orderId: order.id, id, op: { kind: 'refund', body: { method, customerId: order.customerId, amount: value, reason: reason.trim() } } }, t.refund.recorded(f.money(value)))}
           sx={{ minHeight: 56 }}
         >
           {t.refund.record(f.money(value))}
@@ -163,21 +199,13 @@ export function RefundDialog({ order, onClose }: { order: OrderDto; onClose: () 
             </>
           )}
         </Typography>
-        <MethodPicker value={method} onChange={setMethod} label={t.refund.method} />
+        <MethodPicker value={method} onChange={setMethod} label={t.refund.method} extra={['balance']} />
         <MoneyField label={t.refund.amount} value={amount} onValue={setAmount} error={tooMuch} helperText={tooMuch ? t.errors.REFUND_TOO_LARGE : ' '} />
         <TextField label={t.refund.reason} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
+        {method === 'balance' && <Alert severity="info">{t.refund.toBalance}</Alert>}
         {!back && value > 0 && !tooMuch && <Alert severity="info">{t.refund.reopens(f.money(value))}</Alert>}
       </Stack>
     </Sheet>
-  );
-}
-
-function Row({ label, value, strong }: { label: ReactNode; value: ReactNode; strong?: boolean }) {
-  return (
-    <div className="receipt-row" style={strong ? { fontWeight: 800 } : undefined}>
-      <span>{label}</span>
-      <span>{value}</span>
-    </div>
   );
 }
 
@@ -226,7 +254,7 @@ export function MessageDialog({ order, customer, onClose }: { order: OrderDto; c
   const [lang, setLang] = useState<Lang>(boot.shop.noteLang);
   // Jenis pesannya tidak berganti di tengah jalan hanya karena chat-nya baru dibuka.
   const [about] = useState(() => contactKind(order));
-  const text = readyText({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang }, about);
+  const text = readyText({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang, track: sharedTrackLink(order.track) }, about);
   return (
     <Sheet
       title={t.contact.title[about]}
@@ -247,7 +275,7 @@ export function NotaDialog({ order, customer, onClose }: { order: OrderDto; cust
   const { t } = useLanguage();
   const [lang, setLang] = useState<Lang>(boot.shop.noteLang);
   const [paper, setPaper] = useState<PaperWidth>(() => PAPER_WIDTHS.find((w) => w === device.get('paper')) ?? 58);
-  const nota = buildNota({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang, now });
+  const nota = buildNota({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang, now, track: sharedTrackLink(order.track) });
   const { print, content } = usePrintNota(nota, lang, paper);
 
   return (
@@ -257,63 +285,15 @@ export function NotaDialog({ order, customer, onClose }: { order: OrderDto; cust
       footer={<WhatsAppButton customer={customer} text={notaText(nota, lang)} tip={t.nota.sendTip} onOpen={() => contacted(order, 'nota')} canFix={order.stage !== 'picked_up' && !order.cancelledAt} />}
     >
       <LanguageChoice lang={lang} onChange={setLang} label={t.nota.language} />
-      <div className="receipt" lang={lang}>
-        <Box sx={{ textAlign: 'center' }}>
-          <Typography variant="h2">{nota.shopName}</Typography>
-          <Typography variant="body2">{nota.address}</Typography>
-          {nota.demoMark && (
-            <Typography variant="body2" sx={{ fontWeight: 800, color: 'error.main' }}>
-              {nota.demoMark}
-            </Typography>
-          )}
-          <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '3.2rem', lineHeight: 1.1, mt: 0.5 }}>{nota.tag}</Typography>
-          {nota.tagPending && <Typography variant="body2">{nota.tagPending}</Typography>}
-        </Box>
-        <Typography sx={{ textAlign: 'center', fontWeight: 700, overflowWrap: 'anywhere' }}>{nota.greeting}</Typography>
-        <hr />
-        <Box sx={{ fontSize: '0.875rem' }}>
-          {nota.dates.map((d) => (
-            <Row key={d.label} label={d.label} value={d.value} />
-          ))}
-        </Box>
-        <hr />
-        <b>{nota.servicesTitle}</b>
-        {nota.services.map((s, i) => (
-          <Row
-            key={i}
-            label={
-              <>
-                {s.label}
-                <br />
-                <small>{s.detail}</small>
-              </>
-            }
-            value={s.amount}
-          />
-        ))}
-        {nota.contents && (
-          <>
-            <hr />
-            <Row strong label={nota.contents.title} value={nota.contents.total} />
-            {nota.contents.rows.map((c) => (
-              <Row key={c.label} label={c.label} value={c.qty} />
-            ))}
-          </>
-        )}
-        <hr />
-        <Row strong label={nota.total.label} value={nota.total.value} />
-        {nota.paid.map((p) => (
-          <Row key={p.label} label={p.label} value={p.value} />
-        ))}
-        <Row strong label={nota.balance.label} value={nota.balance.value} />
-        <hr />
-        <Typography variant="body2" sx={{ textAlign: 'center' }}>
-          {nota.thanks}
-        </Typography>
-      </div>
+      <Receipt nota={nota} lang={lang} />
       {!nota.contents && (
         <Alert severity="info" sx={{ mt: 2 }}>
           {t.nota.notCounted}
+        </Alert>
+      )}
+      {linksAreLocal && order.track && (
+        <Alert severity="info" sx={{ mt: 2 }}>
+          {t.track.leftOut}
         </Alert>
       )}
 

@@ -1,6 +1,26 @@
 /** Bentuk jawaban API. */
-import type { ContactKind, Contents, ExpenseCategory, Lang, PayMethod, Role, Speed, Stage, StaffRole, Timezone } from './domain';
+import type { Cover, OwnedPackage, PromoRule } from './charge';
+import type {
+  BookingSource,
+  BookingStatus,
+  ContactKind,
+  Contents,
+  ExpenseCategory,
+  Lang,
+  OrderPayMethod,
+  PayMethod,
+  Role,
+  Speed,
+  Stage,
+  StaffRole,
+  Timezone,
+  TripKind,
+  TripStatus,
+  Unit,
+  WalletKind,
+} from './domain';
 import type { PricedLine, PricedService } from './pricing';
+import type { Slot } from './slots';
 
 export interface StatusDto {
   needsSetup: boolean;
@@ -27,24 +47,85 @@ export interface BranchDto {
 
 export type ServiceDto = PricedService & { position: number };
 
+/** Aturan yang diatur Owner untuk sisi pelanggan. */
+export interface RulesDto {
+  /** Null = poin tidak dipakai. */
+  pointsEvery: number | null;
+  pointValue: number;
+  redeemMin: number;
+  bookingOpen: boolean;
+  bookingPublic: boolean;
+  tripFee: number;
+}
+
+export interface PromoDto extends PromoRule {
+  id: string;
+  title: string;
+  titleEn: string;
+  quota: number | null;
+  perCustomer: number | null;
+  listed: boolean;
+}
+/** Untuk Owner. `used` tidak menghitung pesanan batal. */
+export interface PromoRowDto extends PromoDto {
+  used: number;
+  given: number;
+}
+
+export interface PlanDto {
+  id: string;
+  serviceId: string;
+  name: string;
+  nameEn: string;
+  qtyCenti: number;
+  price: number;
+  validDays: number | null;
+  active: boolean;
+}
+
+export interface PersonDto {
+  id: string;
+  name: string;
+  jobTitle: string;
+}
+
 export interface BootDto {
   me: MeDto;
   shop: { name: string; noteLang: Lang; demo: boolean; configRev: number };
   branches: BranchDto[];
   services: ServiceDto[];
+  rules: RulesDto;
+  /** Yang masih bisa dipakai hari ini atau nanti, dan yang masih menempel di pesanan berjalan. */
+  promos: PromoDto[];
+  plans: PlanDto[];
+  /** Staf aktif, untuk memilih kurir. */
+  people: PersonDto[];
+}
+
+export interface PackageDto extends OwnedPackage {
+  name: string;
+  nameEn: string;
+  qtyCenti: number;
 }
 
 export interface CustomerDto {
   id: string;
   name: string;
   phone: string;
+  address: string;
+  /** Uang titipan. */
+  balance: number;
+  points: number;
+  pointHold: number;
+  /** Paket yang masih ada isinya. */
+  packages: PackageDto[];
   /** Pesanan terakhir; null = belum pernah. Perangkat hanya menyimpan pelanggan yang masih aktif. */
   lastOrderAt: string | null;
 }
 
 export interface PaymentDto {
   id: string;
-  method: PayMethod;
+  method: OrderPayMethod;
   amount: number;
   at: string;
   by: string;
@@ -79,13 +160,14 @@ export type OrderEventDto = TraceDto & (
   | { kind: 'details_edited'; data: { total: [number, number] } }
   | { kind: 'contents_edited'; data: ContentsDiff }
   | { kind: 'stage_changed'; data: { from: Stage; to: Stage } }
-  | { kind: 'paid'; data: { method: PayMethod; amount: number } }
+  | { kind: 'paid'; data: { method: OrderPayMethod; amount: number } }
   | { kind: 'cancelled'; data: { reason: string } }
-  | { kind: 'refunded'; data: { method: PayMethod; amount: number; reason: string } }
+  | { kind: 'refunded'; data: { method: OrderPayMethod; amount: number; reason: string } }
   | { kind: 'photo_added'; data: { photoId: string } }
   | { kind: 'photo_removed'; data: { photoId: string } }
   | { kind: 'contacted'; data: { about: ContactKind } }
-  | { kind: 'money_dropped'; data: { what: 'payment' | 'refund'; method: PayMethod; amount: number } }
+  | { kind: 'money_dropped'; data: { what: 'payment' | 'refund'; method: OrderPayMethod; amount: number } }
+  | { kind: 'track_link'; data: { on: boolean } }
 );
 
 export interface OrderDto {
@@ -97,10 +179,22 @@ export interface OrderDto {
   stage: Stage;
   lines: PricedLine[];
   contents: Contents;
+  /** total = subtotal - covered - discount + fee */
+  subtotal: number;
+  covered: number;
+  discount: number;
+  fee: number;
   total: number;
+  promoCode: string | null;
+  /** Kg yang dibayar paket, per layanan. Kosong lagi setelah pesanannya batal. */
+  cover: Cover[];
   /** Uang yang benar-benar dipegang toko: pembayaran dikurangi pengembalian. */
   paid: number;
   refunded: number;
+  /** Bagian dari `paid` yang berasal dari saldo pelanggan. */
+  paidByBalance: number;
+  /** Kunci link lacak untuk pelanggan. Null = dimatikan, atau pesanannya belum sampai ke server. */
+  track: string | null;
   note: string;
   receivedAt: string;
   dueAt: string;
@@ -124,6 +218,69 @@ export interface ChangesDto {
   unpaid: number | null;
   orders: OrderDto[];
   customers: CustomerDto[];
+  bookings: BookingDto[];
+  trips: TripDto[];
+}
+
+/** Permintaan dari rumah. */
+export interface BookingDto {
+  id: string;
+  source: BookingSource;
+  status: BookingStatus;
+  /** Null = nomornya belum dicocokkan dengan buku pelanggan. */
+  customerId: string | null;
+  name: string;
+  phone: string;
+  address: string;
+  speed: Speed;
+  items: { serviceId: string; qtyCenti: number | null }[];
+  note: string;
+  promoCode: string | null;
+  pickup: boolean;
+  delivery: boolean;
+  day: string | null;
+  slot: Slot | null;
+  tripFee: number;
+  reason: string;
+  orderId: string | null;
+  handledBy: string | null;
+  handledAt: string | null;
+  createdAt: string;
+  track: string | null;
+  version: number;
+}
+
+export interface TripEventDto extends TraceDto {
+  status: TripStatus;
+  note: string;
+}
+
+export interface TripDto {
+  id: string;
+  kind: TripKind;
+  status: TripStatus;
+  bookingId: string | null;
+  orderId: string | null;
+  customerId: string | null;
+  name: string;
+  phone: string;
+  address: string;
+  day: string | null;
+  slot: Slot | null;
+  fee: number;
+  note: string;
+  courierId: string | null;
+  statusAt: string;
+  events: TripEventDto[];
+  version: number;
+}
+
+/** Jawaban untuk perubahan antar-jemput; pesanannya ikut bila ongkos atau tahapnya berubah. */
+export interface TripResultDto {
+  trips: TripDto[];
+  booking: BookingDto | null;
+  order: OrderDto | null;
+  customer: CustomerDto | null;
 }
 
 /** Jawaban untuk satu pesanan, beserta pelanggannya. */
@@ -158,7 +315,39 @@ export interface CustomerDetailDto {
   /** Terbaru dulu, paling banyak 100. */
   orders: OrderDto[];
   /** Pelanggan lain di cabang ini dengan nomor yang sama. */
-  sameNumber: CustomerDto[];
+  sameNumber: { id: string; name: string; phone: string }[];
+  wallet: WalletEntryDto[];
+  access: AccessDto;
+}
+
+/** Satu baris buku saldo. Angka nol berarti tidak berubah. */
+export interface WalletEntryDto extends TraceDto {
+  kind: WalletKind;
+  balance: number;
+  points: number;
+  pointHold: number;
+  qtyCenti: number;
+  cash: number;
+  method: PayMethod | null;
+  note: string;
+  orderId: string | null;
+  tagNo: number | null;
+  packageName: string | null;
+  packageNameEn: string | null;
+}
+
+/** Keadaan akun aplikasi pelanggan. */
+export interface AccessDto {
+  state: 'none' | 'active' | 'closed';
+  /** Link aktivasi yang masih bisa dipakai. */
+  invitedUntil: string | null;
+  activeSince: string | null;
+}
+
+export interface AccessLinkDto {
+  token: string;
+  expiresAt: string;
+  detail: CustomerDetailDto;
 }
 
 export interface MoneyRowDto {
@@ -207,7 +396,7 @@ export interface ExpenseDto {
 export interface MoneyTotals {
   /** Jumlah pesanan yang diterima, tanpa yang batal. */
   orders: number;
-  /** Omzet: nilai pesanan yang diterima, dibayar atau belum. */
+  /** Omzet: nilai pesanan yang diterima, dibayar atau belum, ditambah paket yang terjual dan dikurangi paket yang dikembalikan. */
   revenue: number;
   paidIn: number;
   refunded: number;
@@ -221,7 +410,109 @@ export interface ReportDto {
   days: (MoneyTotals & { day: string })[];
   methods: Record<PayMethod, { paidIn: number; refunded: number; spent: number }>;
   categories: { category: ExpenseCategory; amount: number }[];
+  /** Bagian dari uang masuk yang berasal dari isi saldo dan penjualan paket. */
+  topups: number;
+  packages: number;
+  /** Poin yang ditukar menjadi saldo: potongan yang diberikan toko, belum mengurangi omzet. */
+  redeemed: number;
+  /** Potongan promo pada pesanan yang tidak batal. */
+  discounts: number;
   /** Keadaan sekarang. */
   owed: number;
   owedBack: number;
+  /** Saldo pelanggan yang masih dititipkan di toko. */
+  held: number;
+}
+
+/** ---- Aplikasi pelanggan: hanya data miliknya, tanpa nama staf, catatan dalam, atau pelanggan lain. ---- */
+
+export interface PublicTripDto {
+  id: string;
+  kind: TripKind;
+  status: TripStatus;
+  address: string;
+  day: string | null;
+  slot: Slot | null;
+  fee: number;
+  statusAt: string;
+}
+
+export type PublicOrderDto = Pick<
+  OrderDto,
+  | 'id' | 'tagNo' | 'speed' | 'stage' | 'lines' | 'contents' | 'subtotal' | 'covered' | 'discount' | 'fee' | 'total' | 'promoCode' | 'cover' | 'paid' | 'refunded'
+  | 'receivedAt' | 'dueAt' | 'stageAt' | 'cancelledAt'
+> & {
+  /** Kapan tiap tahap terakhir kali tercapai. */
+  reached: Partial<Record<Stage, string>>;
+  trips: PublicTripDto[];
+};
+
+export interface PublicBookingDto {
+  id: string;
+  status: BookingStatus;
+  speed: Speed;
+  items: { name: string; nameEn: string; unit: Unit; qtyCenti: number | null }[];
+  note: string;
+  promoCode: string | null;
+  pickup: boolean;
+  delivery: boolean;
+  address: string;
+  day: string | null;
+  slot: Slot | null;
+  tripFee: number;
+  reason: string;
+  createdAt: string;
+  /** Belum terlambat untuk dibatalkan sendiri. */
+  canCancel: boolean;
+  trips: PublicTripDto[];
+}
+
+export interface PublicShopDto {
+  name: string;
+  demo: boolean;
+  lang: Lang;
+  bookingOpen: boolean;
+  bookingPublic: boolean;
+  tripFee: number;
+  branches: BranchDto[];
+  services: ServiceDto[];
+  now: string;
+}
+
+/** Isi link lacak: satu pesanan, atau permintaan yang belum menjadi pesanan. */
+export interface TrackDto {
+  shop: { name: string; demo: boolean; lang: Lang };
+  branch: BranchDto;
+  customerName: string;
+  order: PublicOrderDto | null;
+  booking: PublicBookingDto | null;
+  now: string;
+}
+
+export interface ActivationDto {
+  shopName: string;
+  name: string;
+  /** Akunnya sudah pernah aktif: link ini mengganti PIN. */
+  renewing: boolean;
+}
+
+export type MyEntryDto = Pick<WalletEntryDto, 'id' | 'at' | 'kind' | 'balance' | 'points' | 'pointHold' | 'qtyCenti' | 'cash' | 'orderId' | 'tagNo' | 'packageName' | 'packageNameEn'>;
+
+/** Semua yang dibutuhkan aplikasi pelanggan dalam satu jawaban. */
+export interface MyDto {
+  shop: { name: string; demo: boolean; lang: Lang };
+  branch: BranchDto;
+  me: { name: string; phone: string; address: string };
+  balance: number;
+  points: number;
+  pointHold: number;
+  packages: PackageDto[];
+  rules: RulesDto;
+  services: ServiceDto[];
+  promos: PromoDto[];
+  /** Yang berjalan, ditambah beberapa yang terakhir selesai. */
+  orders: PublicOrderDto[];
+  moreOrders: boolean;
+  bookings: PublicBookingDto[];
+  now: string;
 }

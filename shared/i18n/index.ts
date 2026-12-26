@@ -1,4 +1,5 @@
 import type { Lang, Timezone } from '../domain';
+import { slotText, type Slot } from '../slots';
 import { en } from './en';
 import { id } from './id';
 
@@ -32,6 +33,15 @@ export function formatters(lang: Lang, timezone: Timezone) {
   const month = new Intl.DateTimeFormat(locale, { timeZone: timezone, month: 'long', year: 'numeric' });
   const long = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long' });
 
+  const dayText = (day: string, now: Date | null) => {
+    // Tengah hari UTC jatuh di tanggal yang sama untuk ketiga zona waktu.
+    const noon = new Date(`${day}T12:00:00Z`);
+    if (!now) return short.format(noon);
+    const near = (offset: number) => dayKey(new Date(now.getTime() + offset * 86_400_000), timezone);
+    return day === near(0) ? t.common.today : day === near(1) ? t.common.tomorrow : day === near(-1) ? t.common.yesterday : short.format(noon);
+  };
+  const slot = (value: Slot) => slotText(value, lang === 'id' ? '.' : ':');
+
   return {
     int: (n: number) => integer.format(n),
     /** Rp34.000 (id) atau Rp34,000 (en). */
@@ -53,6 +63,12 @@ export function formatters(lang: Lang, timezone: Timezone) {
       const at = new Date(iso);
       return `${full.format(at)} ${clock.format(at)}`;
     },
+    /** "Hari ini", "Besok", atau "Min, 27 Des", dari 2026-12-27. */
+    day: dayText,
+    /** "08.00-11.00" */
+    slot,
+    /** Jadwal antar-jemput; null = belum ditentukan. Tanpa `now` harinya selalu bertanggal, untuk pesan yang dibaca kapan saja. */
+    schedule: (day: string | null, hours: Slot | null, now: Date | null) => (day && hours ? `${dayText(day, now)} ${slot(hours)}` : null),
     longDate: (at: Date) => long.format(at),
     /** "Desember 2026" */
     month: (at: Date) => month.format(at),

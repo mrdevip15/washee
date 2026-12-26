@@ -3,6 +3,7 @@ import { Button, Stack, Typography } from '@mui/material';
 import { calendarDays } from '../../../shared/days';
 import { contactKind, lastContact, readyText } from '../../../shared/nota';
 import { waLink, waNumber } from '../../../shared/phone';
+import { sharedTrackLink } from '../lib/links';
 import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
@@ -25,7 +26,7 @@ export function ReadyTag({ order }: { order: OrderView }) {
           <Button
             variant={last ? 'text' : 'outlined'}
             startIcon={<WhatsApp />}
-            href={waLink(number, readyText({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang: boot.shop.noteLang }, about))}
+            href={waLink(number, readyText({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang: boot.shop.noteLang, track: sharedTrackLink(order.track) }, about))}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => contacted(order, about)}

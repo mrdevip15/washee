@@ -1,13 +1,19 @@
 # Tag Laundry
 
-Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, dan nota WhatsApp,
-dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
+Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, nota WhatsApp, antar-jemput, dan
+aplikasi untuk pelanggannya, dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
 
-Yang sudah ada (Milestone 1 dan 2): seluruh sisi toko. Setup awal, login PIN, hak akses Owner/Admin di server,
-pesanan sampai lunas dan diambil, foto cucian, isi cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan
-"siap diambil", pelanggan dan riwayatnya, laporan uang, pengeluaran, piutang, pengembalian, serta mode offline yang
-mengirim sendiri begitu tersambung.
-Belum ada: aplikasi pelanggan, paket deploy, dan cadangan otomatis. Alasan tiap pilihan ada di
+Yang sudah ada (Milestone 1 sampai 3):
+
+**Sisi toko.** Setup awal, login PIN, hak akses Owner/Admin di server, pesanan sampai lunas dan diambil, foto cucian, isi
+cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan "siap diambil", pelanggan dan riwayatnya, laporan uang,
+pengeluaran, piutang, pengembalian, serta mode offline yang mengirim sendiri begitu tersambung.
+
+**Sisi pelanggan.** Link lacak dan nota tanpa pasang aplikasi, pesan dari rumah dengan atau tanpa akun, antar-jemput
+dengan layar kurir, saldo, paket kiloan, poin, dan kode promo. Aplikasinya dibuka di `/c/`. Pesan online dan poin mati
+sampai Owner menyalakannya di Pengaturan > Pesan online, antar-jemput, poin.
+
+Belum ada: paket deploy dan cadangan otomatis. Alasan tiap pilihan ada di
 [keputusan](docs/decisions.md); cara mencoba offline dan pemasangan di HP ada di [uji di HP](docs/uji-di-hp.md).
 
 ## Menyiapkan di PC baru
@@ -32,18 +38,22 @@ npm run serve
 | --- | --- |
 | `npm run serve` | Menyalakan ulang aplikasi di latar belakang: http://127.0.0.1:5390 dan alamat LAN di `.env` |
 | `npm run onboarding:reset -- --yes` | Mengosongkan `laundry_app_dev` dan menampilkan kode setup baru, untuk mengulang onboarding |
-| `npm run demo:reset` lalu `npm run serve:demo` | Mode demo berisi data contoh: http://127.0.0.1:5392 |
+| `npm run demo:reset` lalu `npm run serve:demo` | Mode demo berisi data contoh: http://127.0.0.1:5392, aplikasi pelanggannya di http://127.0.0.1:5392/c/ |
 | `npm run admin -- setup-code` | Kode setup baru, selama toko belum disiapkan |
 | `npm run admin -- reset-pin NAMA_PENGGUNA` | PIN acak baru untuk staf yang lupa; juga membuka akun yang terkunci |
 | `npm run check` | Cek tipe dan semua tes sekaligus, di database dalam memori dan di PostgreSQL asli (sekitar 1 menit) |
-| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, semua layar, cetak (sekitar 1 menit, setelah `npm run build`) |
+| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, cetak (sekitar 1 menit, setelah `npm run build`) |
 | `npm run typecheck`, `npm test`, `npm run test:pg` | Bagian-bagian dari `npm run check`, bila hanya perlu satu |
 
 Jalankan `check` dan `test:browser` bergantian, tidak bersamaan: bebannya membuat tes yang mengukur waktu gagal palsu.
 
 Kode setup tampil di `server.log` saat server pertama kali menyala. Kode berganti setiap server dinyalakan ulang.
 `npm run demo:reset` juga mengosongkan foto demo. Foto dan database `.env` tidak tersentuh.
-PIN demo: Sari (Owner) 135790, Dedi (Kasir) 246801, Yoga (Kurir) 975310.
+PIN demo: Sari (Owner) 135790, Dedi (Kasir) 246801, Yoga (Kurir) 975310. Pelanggan demo Bu Melati: nomor
+0800-0000-0001, PIN 864209. Kode promo demo: `HEMAT10` dan `KENALAN`.
+
+Link yang dikirim ke pelanggan memakai alamat yang sedang dibuka staf. Selama itu alamat WiFi (http), link-nya hanya
+terbuka di WiFi toko; layarnya mengatakan hal yang sama.
 
 ## Setelah PC restart
 
@@ -70,7 +80,7 @@ Paket deploy, cadangan data, dan runbook dikerjakan di Milestone 5.
 | --- | --- |
 | `shared/` | Aturan yang dipakai server dan web: harga, tenggat, validasi, isi nota, kamus bahasa |
 | `server/` | API, login, sesi, pembatas percobaan |
-| `web/` | Aplikasi yang dibuka di HP dan desktop |
+| `web/` | Aplikasi toko (`/`) dan aplikasi pelanggan (`/c/`, kodenya di `web/src/customer/`) |
 | `prisma/` | Model data dan migrasi |
 | `scripts/` | Menyiapkan database, data demo, menyalakan server lokal |
 | `tests/` | Tes unit dan API; `tests/browser/` untuk alur di Chrome |

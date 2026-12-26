@@ -9,6 +9,8 @@ interface Language {
   /** false sampai seseorang memilih bahasa di perangkat ini. */
   chosen: boolean;
   setLang: (lang: Lang) => void;
+  /** Bahasa toko; dipakai pelanggan yang belum memilih, supaya sama dengan pesan WhatsApp yang dibukanya. */
+  suggest: (lang: Lang) => void;
 }
 
 const Ctx = createContext<Language | null>(null);
@@ -20,7 +22,8 @@ const saved = (): Lang | null => {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [choice, setChoice] = useState(saved);
-  const lang = choice ?? (navigator.language.toLowerCase().startsWith('en') ? 'en' : 'id');
+  const [hint, suggest] = useState<Lang | null>(null);
+  const lang = choice ?? hint ?? (navigator.language.toLowerCase().startsWith('en') ? 'en' : 'id');
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
@@ -33,6 +36,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         device.set('lang', next);
         setChoice(next);
       },
+      suggest,
     }),
     [lang, choice],
   );

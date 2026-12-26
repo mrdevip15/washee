@@ -34,6 +34,8 @@ export function eventText(e: EventView, t: Dictionary, f: Formatters): string {
       return t.events.photoRemoved;
     case 'contacted':
       return t.events.contacted[e.data.about];
+    case 'track_link':
+      return e.data.on ? t.events.trackOn : t.events.trackOff;
     case 'money_dropped':
       return t.events.moneyDropped[e.data.what](t.payMethods[e.data.method], f.money(e.data.amount));
   }

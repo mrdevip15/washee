@@ -6,10 +6,10 @@ import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core';
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core';
 import { seedDemo } from '../../scripts/demo-data';
 import { createApp } from '../../server/app';
-import { DEMO_ACCOUNTS } from '../../shared/demo';
+import { DEMO_ACCOUNTS, DEMO_CUSTOMER } from '../../shared/demo';
 import { DICTIONARIES, type Dictionary } from '../../shared/i18n';
 import type { Lang } from '../../shared/domain';
 import { openDatabase, testEnv } from '../harness';
@@ -20,7 +20,7 @@ export const LAN_HOST = 'toko.test';
 export const DESKTOP = { width: 1280, height: 800 };
 export type Who = (typeof DEMO_ACCOUNTS)[number]['username'];
 
-const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
+export const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
 
 export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1' } = {}) {
   if (!existsSync(path.join(build, 'sw.js'))) throw new Error(`Belum ada hasil build di ${build}. Jalankan: npm run build:web`);
@@ -34,8 +34,9 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
   const errors: string[] = [];
   let server: Server | null = null;
   const start = () =>
-    new Promise<void>((resolve) => {
-      server = createApp({ db, env, webDir, log: (message, error) => errors.push(`${message} ${String(error)}`) }).listen(port, '127.0.0.1', () => resolve());
+    new Promise<void>((resolve, reject) => {
+      // Port yang masih dipakai alur lain harus menghentikan tes, bukan diam-diam memakai server milik alur itu.
+      server = createApp({ db, env, webDir, log: (message, error) => errors.push(`${message} ${String(error)}`) }).listen(port, '127.0.0.1', (error?: Error) => (error ? reject(error) : resolve()));
     });
   const stop = () =>
     new Promise<void>((resolve) => {
@@ -46,31 +47,40 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
     });
   await start();
 
-  const browsers: BrowserContext[] = [];
+  const browsers: (BrowserContext | Browser)[] = [];
   const folders: string[] = [webDir, env.photoDir];
-  /** Satu perangkat dengan penyimpanan sendiri. Folder yang sama = perangkat yang sama setelah aplikasi ditutup. */
+  // Nama ini tidak dianggap aman oleh Chrome, sama seperti alamat WiFi PC.
+  const chrome = { channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1`] };
+  let shared: Promise<Browser> | undefined;
+  /**
+   * Satu perangkat dengan penyimpanan sendiri. Bawaannya berbagi satu Chrome supaya ringan. Dengan `folder`, perangkatnya
+   * punya Chrome sendiri: bisa ditutup lalu dibuka lagi dari folder yang sama, dan bisa dipasang sebagai aplikasi.
+   */
   const device = async (options: BrowserContextOptions & { folder?: string; lang?: Lang } = {}): Promise<Device> => {
-    const { folder = temp('hp'), lang = 'id', ...rest } = options;
-    if (!folders.includes(folder)) folders.push(folder);
+    const { folder, lang = 'id', ...rest } = options;
     const phone = (rest.viewport ?? PHONE).width < 600;
-    const context = await chromium.launchPersistentContext(folder, {
-      channel: 'chrome',
-      headless: true,
-      // Nama ini tidak dianggap aman oleh Chrome, sama seperti alamat WiFi PC.
-      args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1`],
+    const settings: BrowserContextOptions = {
       viewport: PHONE,
       ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
       timezoneId: 'Asia/Makassar',
       locale: lang === 'id' ? 'id-ID' : 'en-GB',
       ...rest,
-    });
+    };
+    let context: BrowserContext;
+    if (folder) {
+      if (!folders.includes(folder)) folders.push(folder);
+      context = await chromium.launchPersistentContext(folder, { ...chrome, ...settings });
+    } else {
+      shared ??= chromium.launch(chrome).then((browser) => (browsers.push(browser), browser));
+      context = await (await shared).newContext(settings);
+    }
     browsers.push(context);
     context.setDefaultTimeout(8_000);
     // tsx menyisipkan pembantu ini ke fungsi yang dijalankan di dalam halaman.
     await context.addInitScript('window.__name = (f) => f');
     // Tidak ada chat WhatsApp yang boleh benar-benar terbuka selama tes.
     await context.route(/wa\.me|whatsapp/, (route) => route.abort());
-    return new Device(url, context, folder, lang);
+    return new Device(url, context, folder ?? '', lang);
   };
   return {
     url,
@@ -102,15 +112,16 @@ export class Device {
     readonly lang: Lang,
   ) {
     this.t = DICTIONARIES[lang];
+    opened.push(this);
   }
   /** Membuka tab baru; galat JavaScript dan pelanggaran CSP dicatat. */
-  async open(route = '/'): Promise<Page> {
+  async open(route = '/', app: '/' | '/c/' = '/'): Promise<Page> {
     const page = await this.context.newPage();
     page.on('pageerror', (e) => this.problems.push(`pageerror ${e.message}`));
     page.on('console', (m) => {
       if (m.type() === 'error' && !/Failed to load resource|net::ERR|ERR_CONNECTION/.test(m.text())) this.problems.push(`console ${m.text()}`);
     });
-    await page.goto(`${this.url}/#${route}`);
+    await page.goto(`${this.url}${app}#${route}`);
     await page.evaluate((lang) => localStorage.setItem('tl-lang', JSON.stringify(lang)), this.lang);
     this.page = page;
     return page;
@@ -125,6 +136,16 @@ export class Device {
     await skip.or(page.getByText(this.t.today.section(this.t.today.late, 0).slice(0, 4)).first()).first().waitFor();
     if (await skip.isVisible()) await skip.click();
     await page.getByRole('heading', { level: 1, name: this.t.today.title }).waitFor();
+    return page;
+  }
+  /** Masuk ke aplikasi pelanggan. */
+  async signInCustomer({ phone, pin }: { phone: string; pin: string } = DEMO_CUSTOMER): Promise<Page> {
+    const page = await this.open('/login', '/c/');
+    await page.reload();
+    await page.getByLabel(this.t.my.phone).fill(phone);
+    await page.getByLabel(this.t.staff.pin, { exact: true }).fill(pin);
+    await page.getByRole('button', { name: this.t.my.signIn }).click();
+    await page.getByRole('navigation').waitFor();
     return page;
   }
   /** Aplikasi siap dibuka tanpa server: service worker aktif dan mengendalikan halaman ini. */
@@ -144,6 +165,34 @@ export class Device {
   };
 }
 
+/** Layar mendahului server selama perubahan masih di antrean, jadi isi database ditunggu, bukan langsung dibaca. */
+export async function arrived(check: () => Promise<boolean>): Promise<void> {
+  const deadline = Date.now() + 8_000;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Belum sampai di server: ${check}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Keadaan tiap perangkat saat sebuah langkah gagal: halamannya, pita statusnya, dan isi antreannya. */
+const opened: Device[] = [];
+const stateOf = (device: Device) =>
+  device.page
+    .evaluate(async () => {
+      const queues = await Promise.all(
+        (await indexedDB.databases()).map(async ({ name }) => {
+          const db = await new Promise<IDBDatabase>((resolve) => (indexedDB.open(name!).onsuccess = (e) => resolve((e.target as IDBOpenDBRequest).result)));
+          if (!db.objectStoreNames.contains('ops')) return [];
+          const rows = await new Promise<{ kind: string; state: string; code: string | null; tries: number }[]>((resolve) => (db.transaction('ops').objectStore('ops').getAll().onsuccess = (e) => resolve((e.target as IDBRequest).result)));
+          db.close();
+          return rows.map((op) => [op.kind, op.state, op.code, op.tries].join(' '));
+        }),
+      );
+      const bar = [...document.querySelectorAll<HTMLElement>('.status-bar, [role=alert]')].map((el) => el.innerText.trim());
+      return JSON.stringify({ halaman: location.hash, pita: bar, antrean: queues.flat() });
+    })
+    .catch((error) => String(error).split('\n')[0]);
+
 let failed = 0;
 const started = Date.now();
 setTimeout(() => {
@@ -157,6 +206,7 @@ export async function step(name: string, work: () => Promise<unknown>): Promise<
   } catch (error) {
     failed++;
     console.log(`  GAGAL ${name}\n        ${String((error as Error).message ?? error).split('\n').slice(0, 14).join('\n        ')}`);
+    for (const device of opened) console.log(`        ${await stateOf(device)}`);
   }
 }
 export function finish(name: string, site: Site, ...devices: Device[]): never {

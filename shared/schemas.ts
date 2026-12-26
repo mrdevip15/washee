@@ -1,9 +1,12 @@
 /** Bentuk permintaan API. Dipakai server untuk menolak input aneh, dan web untuk tipe serta cek awal. */
 import { z } from 'zod';
-import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, PAY_METHODS, SPEEDS, STAFF_ROLES, STAGES, TIMEZONES, UNITS } from './domain';
+import { PROMO_CODE_PATTERN, promoCode } from './charge';
+import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, ORDER_PAY_METHODS, PAY_METHODS, PROMO_KINDS, SPEEDS, STAFF_ROLES, STAGES, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
+import { TOKEN_PATTERN } from './links';
 import { isPhone } from './phone';
 import { PIN_PATTERN, USERNAME_PATTERN } from './pin';
 import { MAX_TOTAL } from './pricing';
+import { SLOTS } from './slots';
 
 /** Teks satu baris: spasi dirapikan, karakter kendali ditolak. */
 const text = (max: number, min = 0) =>
@@ -107,15 +110,38 @@ export const metaSchema = z.strictObject({
 });
 const meta = metaSchema.optional();
 
-const work = { customer: customerRef, speed: z.enum(SPEEDS), lines, contents: contentsSchema, note: multiline(500), expectedTotal: z.int().min(0).max(MAX_TOTAL) };
+const qty = z.int().min(1).max(999_999);
+const code = z.string().max(40).transform(promoCode).pipe(z.string().regex(PROMO_CODE_PATTERN));
+/**
+ * `cover` dan `promoCode` sengaja opsional tanpa nilai bawaan: isi antrean lama yang belum mengenalnya harus tetap
+ * menghasilkan sidik yang sama. Saat mengubah pesanan, tidak dikirim berarti tidak diubah.
+ */
+const work = {
+  customer: customerRef,
+  speed: z.enum(SPEEDS),
+  lines,
+  contents: contentsSchema,
+  note: multiline(500),
+  /** Setelah paket dan promo, sebelum ongkos antar-jemput: ongkosnya bisa berubah dari layar kurir kapan saja. */
+  expectedTotal: z.int().min(0).max(MAX_TOTAL),
+  /** Kg yang dibayar dengan paket, per layanan. */
+  cover: z
+    .array(z.strictObject({ serviceId: id, qtyCenti: qty }))
+    .max(50)
+    .refine((list) => new Set(list.map((c) => c.serviceId)).size === list.length)
+    .optional(),
+  promoCode: code.nullable().optional(),
+};
 
 export const orderCreateSchema = z.strictObject({
   id,
   ...work,
   /** `amount: null` berarti lunas penuh menurut hitungan server. */
-  payment: z.strictObject({ id, method: z.enum(PAY_METHODS), amount: z.int().min(1).max(MAX_TOTAL).nullable() }).nullable(),
+  payment: z.strictObject({ id, method: z.enum(ORDER_PAY_METHODS), amount: z.int().min(1).max(MAX_TOTAL).nullable() }).nullable(),
   /** Pakai harga yang berlaku pada configRev ini, untuk pesanan yang terlanjur disepakati saat offline. */
   pricesAt: z.int().min(0).optional(),
+  /** Pesanan online yang cuciannya sekarang ditimbang. */
+  bookingId: id.optional(),
   meta,
 });
 export const orderUpdateSchema = z
@@ -131,10 +157,12 @@ export const orderUpdateSchema = z
   })
   .refine((o) => o.baseVersion !== undefined || o.baseEdit !== undefined, { path: ['baseEdit'] });
 export const stageSchema = z.strictObject({ eventId: id, from: z.enum(STAGES), to: z.enum(STAGES), meta });
-const money = { method: z.enum(PAY_METHODS), amount: z.int().min(1).max(MAX_TOTAL) };
+const amount = z.int().min(1).max(MAX_TOTAL);
+const cash = { method: z.enum(PAY_METHODS), amount };
+const money = { method: z.enum(ORDER_PAY_METHODS), amount };
 /** `allowExcess`: uangnya sudah telanjur diterima, jadi tetap dicatat walau melebihi tagihan atau pesanannya batal. */
-export const paymentSchema = z.strictObject({ id, ...money, allowExcess: z.boolean().optional(), meta });
-export const refundSchema = z.strictObject({ id, ...money, reason: text(200), meta });
+export const paymentSchema = z.strictObject({ id, ...money, customerId: id.optional(), allowExcess: z.boolean().optional(), meta });
+export const refundSchema = z.strictObject({ id, ...money, customerId: id.optional(), reason: text(200), meta });
 export const dropSchema = z.strictObject({ eventId: id, what: z.enum(['payment', 'refund']), ...money, meta });
 export const contactSchema = z.strictObject({ eventId: id, about: z.enum(CONTACT_KINDS), meta });
 export const cancelSchema = z.strictObject({ eventId: id, reason: text(200), meta });
@@ -142,7 +170,7 @@ export const cancelSchema = z.strictObject({ eventId: id, reason: text(200), met
 const day = z.iso.date();
 const expenseFields = {
   category: z.enum(EXPENSE_CATEGORIES),
-  ...money,
+  ...cash,
   note: text(200),
   /** Tanggal pengeluaran menurut zona waktu cabang. Null = hari kejadiannya. */
   day: day.nullable(),
@@ -152,7 +180,83 @@ export const expenseUpdateSchema = z.strictObject({ eventId: id, baseVersion: z.
 export const expenseVoidSchema = z.strictObject({ eventId: id, reason: text(200, 1) });
 export const rangeSchema = z.object({ from: day, to: day });
 
-export const customerUpdateSchema = z.strictObject({ name: text(60, 1), phone: phoneSchema });
+export const customerUpdateSchema = z.strictObject({ name: text(60, 1), phone: phoneSchema, address: text(200).optional() });
+export const trackLinkSchema = z.strictObject({ eventId: id, on: z.boolean(), meta });
+
+export const topupSchema = z.strictObject({ id, ...cash, note: text(200).optional(), meta });
+export const withdrawSchema = z.strictObject({ id, ...cash, reason: text(200) });
+export const buyPackageSchema = z.strictObject({ id, planId: id, method: z.enum(PAY_METHODS), expectedPrice: rupiah });
+export const closePackageSchema = z.strictObject({ id, method: z.enum(PAY_METHODS), amount: rupiah, reason: text(200) });
+export const redeemSchema = z.strictObject({ id, points: z.int().min(1).max(MAX_TOTAL), expectedAmount: rupiah });
+
+const promoFields = {
+  title: text(80, 1),
+  titleEn: text(80),
+  kind: z.enum(PROMO_KINDS),
+  value: z.int().min(1).max(100_000_000),
+  maxDiscount: z.int().min(1).max(100_000_000).nullable(),
+  minSpend: rupiah,
+  startsOn: day,
+  endsOn: day.nullable(),
+  quota: z.int().min(1).max(1_000_000).nullable(),
+  perCustomer: z.int().min(1).max(1000).nullable(),
+  listed: z.boolean(),
+};
+const sensiblePromo = (p: { kind: string; value: number; startsOn: string; endsOn: string | null }) => (p.kind !== 'percent' || p.value <= 100) && (p.endsOn === null || p.endsOn >= p.startsOn);
+export const promoSchema = z.strictObject({ id, code, ...promoFields }).refine(sensiblePromo, { path: ['value'] });
+export const promoUpdateSchema = z.strictObject({ ...promoFields, active: z.boolean() }).refine(sensiblePromo, { path: ['value'] });
+
+const planFields = { serviceId: id, name: text(60, 1), nameEn: text(60), qtyCenti: qty, price: rupiah, validDays: z.int().min(1).max(3650).nullable() };
+export const planSchema = z.strictObject({ id, ...planFields });
+export const planUpdateSchema = z.strictObject({ ...planFields, active: z.boolean() });
+export const rulesSchema = z.strictObject({
+  pointsEvery: z.int().min(1).max(100_000_000).nullable(),
+  pointValue: rupiah,
+  redeemMin: z.int().min(0).max(1_000_000),
+  bookingOpen: z.boolean(),
+  bookingPublic: z.boolean(),
+  tripFee: rupiah,
+});
+
+const schedule = { day: day.nullable(), slot: z.enum(SLOTS).nullable() };
+const bothOrNone = (s: { day: string | null; slot: string | null }) => (s.day === null) === (s.slot === null);
+const bookingWork = {
+  speed: z.enum(SPEEDS),
+  /** Perkiraan pelanggan. `null` = belum tahu beratnya. */
+  items: z
+    .array(z.strictObject({ serviceId: id, qtyCenti: qty.nullable() }))
+    .min(1)
+    .max(20)
+    .refine((list) => new Set(list.map((l) => l.serviceId)).size === list.length),
+  note: multiline(300),
+  promoCode: code.nullable(),
+  pickup: z.boolean(),
+  delivery: z.boolean(),
+  address: text(200),
+  ...schedule,
+};
+const fullBooking = (b: { pickup: boolean; delivery: boolean; address: string; day: string | null; slot: string | null }) => bothOrNone(b) && b.pickup === (b.day !== null) && (!(b.pickup || b.delivery) || b.address !== '');
+export const myBookingSchema = z.strictObject({ id, ...bookingWork }).refine(fullBooking, { path: ['address'] });
+export const publicBookingSchema = z.strictObject({ id, branchId: id, name: text(60, 1), phone: phoneSchema, ...bookingWork }).refine(fullBooking, { path: ['address'] });
+export const staffBookingSchema = z.strictObject({ id, customer: customerRef, ...bookingWork, fee: rupiah, courierId: id.nullable() }).refine(fullBooking, { path: ['address'] });
+export const acceptBookingSchema = z.strictObject({ customer: customerRef, ...schedule, fee: rupiah, courierId: id.nullable() }).refine(bothOrNone, { path: ['slot'] });
+/** Tindakan tanpa isian. */
+export const emptySchema = z.strictObject({});
+export const reasonSchema = z.strictObject({ reason: text(200) });
+
+const tripPlan = { address: text(200, 1), ...schedule, fee: rupiah, note: multiline(300), courierId: id.nullable() };
+/** Jemputan selalu berasal dari permintaan; yang dibuat langsung dari pesanan hanya antaran. */
+export const tripSchema = z.strictObject({ id, orderId: id, ...tripPlan }).refine(bothOrNone, { path: ['slot'] });
+export const tripPlanSchema = z.strictObject({ baseVersion: z.int().min(1), ...tripPlan }).refine(bothOrNone, { path: ['slot'] });
+export const tripStatusSchema = z.strictObject({ eventId: id, from: z.enum(TRIP_STATUSES), to: z.enum(TRIP_STATUSES), note: text(200), meta });
+
+/** Aplikasi pelanggan. */
+export const tokenSchema = z.strictObject({ token: z.string().regex(TOKEN_PATTERN) });
+export const activateSchema = z.strictObject({ token: z.string().regex(TOKEN_PATTERN), pin });
+export const customerLoginSchema = z.strictObject({ phone: z.string().max(40), pin: z.string().max(20) });
+export const myPaymentSchema = z.strictObject({ id, amount });
+export const myDeliverySchema = z.strictObject({ id, address: text(200, 1), day, slot: z.enum(SLOTS) });
+export const beforeSchema = z.object({ before: time.optional() });
 export const customerSearchSchema = z.object({ q: text(60).default(''), offset: z.coerce.number().int().min(0).max(100_000).default(0) });
 /** Foto dikirim sebagai isi permintaan, jadi bekalnya lewat alamat. */
 export const photoQuerySchema = z.strictObject({ ...metaSchema.shape, after: time.optional(), takeover: z.stringbool().optional() });
@@ -178,4 +282,18 @@ export type DropInput = z.input<typeof dropSchema>;
 export type ContactInput = z.input<typeof contactSchema>;
 export type ExpenseInput = z.input<typeof expenseSchema>;
 export type ExpenseUpdateInput = z.input<typeof expenseUpdateSchema>;
+export type TopupInput = z.input<typeof topupSchema>;
+export type BuyPackageInput = z.input<typeof buyPackageSchema>;
+export type PromoInput = z.input<typeof promoSchema>;
+export type PromoUpdateInput = z.input<typeof promoUpdateSchema>;
+export type PlanInput = z.input<typeof planSchema>;
+export type PlanUpdateInput = z.input<typeof planUpdateSchema>;
+export type RulesInput = z.input<typeof rulesSchema>;
+export type MyBookingInput = z.input<typeof myBookingSchema>;
+export type PublicBookingInput = z.input<typeof publicBookingSchema>;
+export type StaffBookingInput = z.input<typeof staffBookingSchema>;
+export type AcceptBookingInput = z.input<typeof acceptBookingSchema>;
+export type TripInput = z.input<typeof tripSchema>;
+export type TripPlanInput = z.input<typeof tripPlanSchema>;
+export type TripStatusInput = z.input<typeof tripStatusSchema>;
 export type Meta = z.output<typeof metaSchema>;

@@ -153,7 +153,7 @@ export function OrderPhotos({ order }: { order: OrderView }) {
   const remove = async () => {
     try {
       const { order: fresh, customer } = await call<OrderResultDto>('POST', `/branches/${branch.id}/orders/${order.id}/photos/${open}/remove`, { eventId: newId() });
-      await saveCopies(deviceDb, [fresh], [customer]);
+      await saveCopies(deviceDb, { orders: [fresh], customers: [customer] });
       setOpen(null);
     } catch (error) {
       notifyError(error);

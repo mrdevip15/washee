@@ -75,7 +75,7 @@ describe('format', () => {
 
 describe('nota', () => {
   const now = new Date('2026-12-26T03:00:00Z');
-  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001', lastOrderAt: null };
+  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001', address: '', balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
   const order = (stage: Stage, dueAt: string): OrderDto => ({
     id: 'o',
     tagNo: 7,
@@ -84,9 +84,17 @@ describe('nota', () => {
     stage,
     lines: [{ serviceId: 's', name: 'Cuci setrika', nameEn: 'Wash & iron', unit: 'kg', qtyCenti: 450, price: 8000, hours: 48, amount: 36000 }],
     contents: { ...EMPTY_CONTENTS, tops: 2, others: 1, othersNote: 'scarf' },
+    subtotal: 36000,
+    covered: 0,
+    discount: 0,
+    fee: 0,
     total: 36000,
+    promoCode: null,
+    cover: [],
     paid: 0,
     refunded: 0,
+    paidByBalance: 0,
+    track: null,
     note: '',
     receivedAt: '2026-12-24T03:00:00Z',
     dueAt,

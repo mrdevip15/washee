@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { resetPinOnServer } from '../server/accounts';
-import { cookieName, IDLE_MS } from '../server/security/session';
+import { cookieName, SESSION_LIFE } from '../server/security/session';
 import { accountKey } from '../server/security/throttle';
 import { ORIGIN, PIN, seedShop, startServer, testEnv, type Client, type Seeded, type TestServer } from './harness';
 
@@ -143,14 +143,15 @@ test('Owner terakhir tidak bisa dinonaktifkan atau diturunkan, juga saat dua Own
   expect(await server.db.account.count({ where: { role: 'OWNER', active: true } })).toBe(1);
 });
 
+const sourceOf = (file: string) => readFileSync(path.join(import.meta.dirname, '../server', file), 'utf8');
 /** Semua rute, dibaca dari server/app.ts sendiri, supaya rute baru tidak bisa lolos dari tes ini. */
 function routes(): { group: string; method: string; path: string; ownerOnly: boolean }[] {
-  const source = readFileSync(path.join(import.meta.dirname, '../server/app.ts'), 'utf8');
+  const source = sourceOf('app.ts');
   const plain = [...source.matchAll(/\b(api|settings|branch)\.(get|post|put|patch|delete)\('([^']+)'(, ownerOnly)?/g)];
-  const actions = [...source.matchAll(/\borderAction\('(\w+)'/g)];
+  const actions = [...source.matchAll(/\b(order|customer)Action\('([^']+)'/g)];
   return [
     ...plain.map(([, group, method, route, owner]) => ({ group, method: method.toUpperCase(), path: route, ownerOnly: group === 'settings' || !!owner })),
-    ...actions.map(([, name]) => ({ group: 'branch', method: 'POST', path: `/orders/:id/${name}`, ownerOnly: false })),
+    ...actions.map(([, thing, name]) => ({ group: 'branch', method: 'POST', path: `/${thing}s/:id/${name}`, ownerOnly: false })),
   ];
 }
 
@@ -159,11 +160,12 @@ test('setiap rute menegakkan peran dan cabang di server', async () => {
   const open = ['/status', '/setup/check-code', '/setup', '/auth/login', '/auth/logout'];
   const all = routes().filter((r) => !(r.group === 'api' && open.includes(r.path)));
   // Penjaga pembacanya sendiri: bila cara menulis rute di app.ts berubah, jumlahnya tidak diam-diam menjadi nol.
-  expect(all.filter((r) => r.group === 'branch').length).toBeGreaterThanOrEqual(20);
+  expect(all.filter((r) => r.group === 'branch').length).toBeGreaterThanOrEqual(35);
   expect(all.filter((r) => r.ownerOnly).map((r) => r.path)).toContain('/reports');
 
   const nobody = server.client();
-  const customer = await server.signIn(s.customerAccount);
+  // Token pelanggan yang diselipkan ke cookie staf.
+  const customer = await server.signIn(s.customerAccount, undefined, 'staff');
   const adminA = await server.signIn(s.adminA);
   const adminB = await server.signIn(s.adminB);
   for (const r of all) {
@@ -174,6 +176,28 @@ test('setiap rute menegakkan peran dan cabang di server', async () => {
     expect(await codeFor(customer)).toEqual([r.method, r.path, 'FORBIDDEN']);
     if (r.ownerOnly) expect(await codeFor(adminA)).toEqual([r.method, r.path, 'FORBIDDEN']);
     if (r.group === 'branch') expect(await codeFor(adminB)).toEqual([r.method, r.path, 'NOT_FOUND']);
+  }
+});
+
+test('setiap rute akun pelanggan menolak yang belum masuk dan yang masuk sebagai staf', async () => {
+  const source = sourceOf('customer-app.ts');
+  const mine = [
+    ...[...source.matchAll(/\bmy\.(get|post)\('([^']+)'/g)].map(([, method, route]) => [method.toUpperCase(), `/my${route}`]),
+    ...[...source.matchAll(/\bchange\('([^']+)'/g)].map(([, route]) => ['POST', `/my${route}`]),
+  ];
+  expect(mine.length).toBeGreaterThanOrEqual(10);
+  const nobody = server.client();
+  const staff = await server.signIn(s.owner);
+  const ownerInside = await server.signIn(s.owner, undefined, 'customer');
+  // Akun pelanggan yang belum tersambung ke satu pelanggan pun tidak mendapat data siapa-siapa.
+  const loose = await server.signIn(s.customerAccount);
+  for (const [method, route] of mine) {
+    const url = route.replace(/:\w+/g, () => randomUUID());
+    const codeFor = async (who: Client) => (await who.send(method, url, method === 'GET' ? undefined : {})).code;
+    expect([route, await codeFor(nobody)]).toEqual([route, 'UNAUTHENTICATED']);
+    expect([route, await codeFor(staff)]).toEqual([route, 'UNAUTHENTICATED']);
+    expect([route, await codeFor(ownerInside)]).toEqual([route, 'FORBIDDEN']);
+    if (route !== '/my/pin') expect([route, await codeFor(loose)]).toEqual([route, 'FORBIDDEN']);
   }
 });
 
@@ -191,7 +215,7 @@ test('permintaan dari alamat lain, tanpa Origin, atau bukan JSON ditolak', async
 
 test('sesi berakhir karena lama tidak dipakai, kedaluwarsa, atau keluar', async () => {
   const idle = await server.signIn(s.adminA);
-  await server.db.session.updateMany({ data: { lastSeenAt: new Date(Date.now() - IDLE_MS - 1000) } });
+  await server.db.session.updateMany({ data: { lastSeenAt: new Date(Date.now() - SESSION_LIFE.staff.idle - 1000) } });
   expect((await idle.get('/me')).code).toBe('UNAUTHENTICATED');
   const old = await server.signIn(s.adminA);
   await server.db.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });

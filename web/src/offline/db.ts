@@ -1,10 +1,10 @@
 /**
  * Yang tersimpan di perangkat ini:
  * - antrean perubahan yang belum terkirim (`ops`, `blobs`): hanya hilang setelah diterima server atau dibuang dengan sengaja;
- * - salinan pesanan berjalan dan pelanggannya (`orders`, `customers`, `kv`): dihapus saat keluar atau akses dicabut.
+ * - salinan data cabang yang masih berjalan (`orders`, `customers`, `bookings`, `trips`, `kv`): dihapus saat keluar atau akses dicabut.
  */
 import Dexie, { type EntityTable, type Table } from 'dexie';
-import type { BootDto, CustomerDto, OrderDto } from '../../../shared/api';
+import type { BookingDto, BootDto, CustomerDto, OrderDto, TripDto } from '../../../shared/api';
 import type { Op } from './ops';
 
 /** Keadaan terakhir yang diterima dari server untuk satu cabang. */
@@ -36,11 +36,21 @@ export class DeviceDb extends Dexie {
   blobs!: EntityTable<PhotoBlob, 'id'>;
   orders!: EntityTable<OrderDto, 'id'>;
   customers!: EntityTable<CustomerDto, 'id'>;
+  bookings!: EntityTable<BookingDto, 'id'>;
+  trips!: EntityTable<TripDto, 'id'>;
   kv!: Table<{ key: string; value: unknown }, string>;
 
   constructor(name = 'tag-laundry') {
     super(name);
     this.version(1).stores({ ops: '++seq, id, orderId', blobs: 'id, orderId', orders: 'id', customers: 'id', kv: 'key' });
+    // Salinan dari versi 1 belum mengenal saldo, promo, dan antar-jemput, jadi dimuat ulang dari server. Antreannya tetap.
+    this.version(2)
+      .stores({ bookings: 'id', trips: 'id' })
+      .upgrade(async (tx) => {
+        await tx.table('orders').clear();
+        await tx.table('customers').clear();
+        await tx.table('kv').bulkDelete(['boot', 'cursor']);
+      });
   }
 
   async recall<K extends keyof Stored>(key: K): Promise<Stored[K] | undefined> {
@@ -53,11 +63,18 @@ export class DeviceDb extends Dexie {
     await this.kv.bulkDelete(keys);
   }
 
+  /** Tabel yang terlibat setiap kali salinan data cabang ditulis. */
+  get copies(): Table[] {
+    return [this.orders, this.customers, this.bookings, this.trips, this.kv];
+  }
+  async emptyCopies(): Promise<void> {
+    await Promise.all([this.orders.clear(), this.customers.clear(), this.bookings.clear(), this.trips.clear()]);
+  }
+
   /** Menghapus salinan data toko. Antrean yang belum terkirim tidak ikut terhapus. */
   async clearCopies(): Promise<void> {
-    await this.transaction('rw', this.orders, this.customers, this.kv, async () => {
-      await this.orders.clear();
-      await this.customers.clear();
+    await this.transaction('rw', this.copies, async () => {
+      await this.emptyCopies();
       await this.forget('boot', 'cursor');
     });
   }

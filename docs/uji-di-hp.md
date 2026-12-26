@@ -53,3 +53,5 @@ Settings > General > About > Certificate Trust Settings. Berkas `rootCA-key.pem`
 3. Sambungkan lagi: nomor tag keluar, dan pesanannya hanya satu.
 4. Buka chat WhatsApp dari cucian yang siap, periksa teksnya, lalu kembali tanpa mengirim.
 5. Cetak satu nota ke printer struk, bila ada.
+6. Sebagai kurir: tandai berangkat dan selesai saat sambungan mati, lalu pastikan terkirim setelah tersambung.
+7. Sebagai pelanggan di demo (`/c/`): masuk, minta dijemput, dan buka link lacak dari HP lain di WiFi yang sama.

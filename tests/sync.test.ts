@@ -75,21 +75,47 @@ describe('tanpa sambungan', () => {
     expect(await hp.ops()).toEqual([]);
   });
 
-  test('aplikasi ditutup di tengah kirim: antrean dilanjutkan oleh aplikasi yang dibuka lagi', async () => {
+  test('aplikasi ditutup di tengah kirim: aplikasi yang dibuka lagi langsung melanjutkan antreannya', async () => {
     const name = randomUUID();
     const before = await new Device(await server.signIn(s.adminA), name).enter();
     before.link = false;
     const order = before.newOrder(s.kiloan);
     await before.outbox.submit([order]);
     // Gilirannya masih tercatat atas tab yang mati.
-    await before.db.keep('lease', { owner: 'tab-mati', until: Date.now() + 500 });
+    await before.db.keep('lease', { owner: 'tab-mati', until: Date.now() + 20_000 });
     before.db.close();
 
     const after = await new Device(await server.signIn(s.adminA), name).enter();
-    expect(await after.outbox.flush()).toBe('busy');
-    await new Promise((resolve) => setTimeout(resolve, 550));
     expect(await after.outbox.flush()).toBe('done');
     expect((await onServer(order.orderId)).tagNo).toBeGreaterThan(0);
+  });
+
+  test('tab lain yang masih terbuka memegang giliran: yang ini menunggu', async () => {
+    const hp = await phone();
+    const other = hp.openTab();
+    await hp.db.keep('lease', { owner: other['tabId'], until: Date.now() + 20_000 });
+    await hp.outbox.add(hp.newOrder(s.kiloan));
+    expect(await hp.outbox.flush()).toBe('busy');
+    expect(hp.sent).toEqual([]);
+    await hp.db.dropLease(other['tabId']);
+    expect(await hp.outbox.flush()).toBe('done');
+    expect(hp.sent).toHaveLength(1);
+  });
+
+  test('perubahan yang masuk tepat saat putaran sebelumnya selesai langsung ikut terkirim', async () => {
+    const hp = await phone();
+    await hp.outbox.add(hp.newOrder(s.kiloan));
+    const drop = hp.db.dropLease.bind(hp.db);
+    let late: Promise<unknown> | undefined;
+    hp.db.dropLease = async (owner) => {
+      // Putaran ini sudah melihat antreannya kosong; tombol di layar ditekan sekarang.
+      late ??= hp.outbox.add(hp.newOrder(s.kiloan)).then(() => void hp.outbox.flush());
+      await late;
+      await drop(owner);
+    };
+    expect(await hp.outbox.flush()).toBe('done');
+    expect(await hp.ops()).toEqual([]);
+    expect(hp.sent).toHaveLength(2);
   });
 
   test('dua tab mengirim bersamaan: setiap perubahan sampai sekali', async () => {
@@ -111,8 +137,7 @@ describe('tanpa sambungan', () => {
     const order = hp.newOrder(s.kiloan);
     await hp.outbox.submit([order]);
     await hp.outbox.submit([pay(order.orderId, 6_000)]);
-    const { project } = await import('../web/src/offline/project');
-    expect(project(await hp.db.orders.toArray(), await hp.db.customers.toArray(), await hp.ops()).unpaidDelta).toBe(30_000);
+    expect((await hp.look()).unpaidDelta).toBe(30_000);
   });
 });
 
@@ -124,6 +149,73 @@ describe('dua HP, satu pesanan', () => {
     await b.pull();
     return { a, b, id: order.orderId };
   };
+
+  test('isi saldo dengan balasan hilang tidak dihitung dua kali saat salinan diperbarui', async () => {
+    const { a, id } = await shared();
+    const customerId = (await a.view(id)).customerId;
+    a.link = 'lost';
+    await a.outbox.submit([{ orderId: customerId, op: { kind: 'topup', body: { amount: 15_000, method: 'cash' }, view: { name: 'Contoh' } } }]);
+    a.link = true;
+    await a.pull();
+    expect((await a.look()).customers.get(customerId)?.balance).toBe(15_000);
+    await a.outbox.flush();
+    expect((await a.look()).customers.get(customerId)?.balance).toBe(15_000);
+  });
+
+  test('dua antrean offline berebut satu saldo dan kode terakhir, jawaban pertama hilang', async () => {
+    const { a, b, id } = await shared();
+    const customerId = (await a.view(id)).customerId;
+    const code = 'OFFLINE10';
+    const topup = { id: randomUUID(), amount: 32_400, method: 'cash' };
+    await owner.post(`/branches/${a.branchId}/customers/${customerId}/topups`, topup);
+    const promo = { id: randomUUID(), code, title: 'Uji', titleEn: '', kind: 'percent', value: 10, maxDiscount: null, minSpend: 0, startsOn: '2025-01-01', endsOn: null, quota: 1, perCustomer: null, listed: true };
+    expect((await owner.post('/settings/promos', promo)).status).toBe(201);
+    const queue = async (hp: Device) => {
+      await hp.pull();
+      hp.link = false;
+      const o = hp.newOrder(s.kiloan);
+      o.op.body.customer = { id: customerId };
+      o.op.view.customer.id = customerId;
+      o.op.body.promoCode = code;
+      o.op.body.expectedTotal = 32_400;
+      o.op.body.payment = { id: randomUUID(), method: 'balance', amount: 32_400 };
+      await hp.outbox.submit([o]);
+      return o.orderId;
+    };
+    const first = await queue(a);
+    const second = await queue(b);
+    a.link = 'lost';
+    await a.outbox.flush();
+    a.link = b.link = true;
+    await Promise.all([a.outbox.flush(), b.outbox.flush()]);
+    expect(await a.ops()).toHaveLength(0);
+    expect(await b.ops()).toMatchObject([{ state: 'check', code: 'PROMO_USED_UP' }]);
+    expect((await onServer(first)).payments).toHaveLength(1);
+    expect(await server.db.order.findUnique({ where: { id: second } })).toBeNull();
+    expect((await server.db.customer.findUniqueOrThrow({ where: { id: customerId } })).balance).toBe(0);
+    await b.pull();
+    expect((await b.look()).customers.get(customerId)?.balance).toBe(0);
+    expect((await b.view(second)).paid).toBe(0);
+  });
+
+  test('pembayaran saldo offline tidak beralih ke pemilik baru setelah pesanan dipindah', async () => {
+    const { a, b, id } = await shared();
+    const original = await b.view(id);
+    const next = a.newOrder(s.kiloan);
+    await a.outbox.submit([next]);
+    const customerId = next.op.body.customer.id;
+    await owner.post(`/branches/${a.branchId}/customers/${customerId}/topups`, { id: randomUUID(), amount: 50_000, method: 'cash' });
+    b.link = false;
+    await b.outbox.submit([{ orderId: id, op: { kind: 'pay', body: { method: 'balance', amount: 36_000, customerId: original.customerId } } }]);
+    const change = a.edit(await a.view(id), {});
+    change.op.body.customer = { id: customerId };
+    await a.outbox.submit([change]);
+    b.link = true;
+    await b.outbox.flush();
+    expect((await b.ops())[0]).toMatchObject({ state: 'check', code: 'STALE' });
+    expect((await onServer(id)).payments).toHaveLength(0);
+    expect((await server.db.customer.findUniqueOrThrow({ where: { id: customerId } })).balance).toBe(50_000);
+  });
 
   test('ubahan yang bentrok menunggu keputusan; versi kedua belah pihak masih ada', async () => {
     const { a, b, id } = await shared();
@@ -257,7 +349,7 @@ describe('harga berubah selama offline', () => {
     await hp.outbox.flush();
     const [op] = (await hp.ops()) as OpOf<'create'>[];
     const lines = op.view.lines.map((l) => ({ ...l, price: 4_000, amount: 18_000 }));
-    await hp.outbox.retryCreate(op, { ...op.body, expectedTotal: 18_000 }, lines);
+    await hp.outbox.retryCreate(op, { ...op.body, expectedTotal: 18_000 }, { lines });
     await hp.outbox.flush();
     expect(await hp.ops()).toEqual([]);
     const saved = await onServer(order.orderId);

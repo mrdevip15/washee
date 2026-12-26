@@ -1,3 +1,4 @@
+import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -27,12 +28,24 @@ export default defineConfig({
       },
       workbox: {
         // Hanya berkas aplikasi; ikon manifest ikut otomatis. Data API tidak pernah disimpan service worker.
+        // Aplikasi pelanggan (`/c/`) selalu dimuat dari jaringan.
         globPatterns: ['**/*.{js,css,html,woff2,webp}', 'icons/favicon-64.png'],
-        navigateFallbackDenylist: [/^\/api\//],
+        globIgnores: ['c/**', 'assets/customer-*'],
+        navigateFallbackDenylist: [/^\/api\//, /^\/c\//],
       },
     }),
+    {
+      name: 'manifest-pelanggan',
+      enforce: 'post',
+      // Plugin PWA menyelipkan manifest aplikasi toko ke semua halaman; `/c/` punya manifest sendiri dari server.
+      transformIndexHtml: { order: 'post', handler: (html, { filename }) => (filename.includes('/c/') ? html.replace('<link rel="manifest" href="/manifest.webmanifest">', '') : html) },
+    },
   ],
-  build: { outDir: '../build/web', emptyOutDir: true },
+  build: {
+    outDir: '../build/web',
+    emptyOutDir: true,
+    rolldownOptions: { input: { main: path.join(import.meta.dirname, 'index.html'), customer: path.join(import.meta.dirname, 'c/index.html') } },
+  },
   // Mode pengembangan: jalankan `npm run dev:server` di jendela lain, dan daftarkan alamat ini di APP_ORIGINS.
   server: { port: 5173, strictPort: true, host: '127.0.0.1', proxy: { '/api': 'http://127.0.0.1:8080' } },
 });

@@ -47,6 +47,8 @@ enum PayMethod {
   cash
   transfer
   qris
+  /// Dari saldo titipan pelanggan. Uangnya sudah dihitung masuk saat saldonya diisi.
+  balance
 }
 
 enum EventKind {
@@ -63,6 +65,8 @@ enum EventKind {
   contacted
   /// Uang yang tercatat di perangkat saat offline, lalu diputuskan tidak jadi dicatat.
   money_dropped
+  /// Link lacak untuk pelanggan dimatikan atau diganti.
+  track_link
 }
 
 enum ExpenseCategory {
@@ -81,16 +85,80 @@ enum ExpenseEventKind {
   voided
 }
 
+enum PromoKind {
+  percent
+  amount
+}
+
+/// Satu baris buku saldo mengubah saldo, poin, kg paket, atau uang toko; bisa lebih dari satu sekaligus.
+enum WalletKind {
+  topup
+  withdraw
+  pay
+  pay_back
+  points
+  redeem
+  package_bought
+  package_used
+  package_returned
+  package_closed
+}
+
+enum BookingSource {
+  /// Dari akun pelanggan yang sudah aktif.
+  account
+  /// Dari formulir umum tanpa akun; nomornya belum terbukti.
+  public
+  staff
+}
+
+enum BookingStatus {
+  new
+  accepted
+  /// Sudah menjadi pesanan.
+  done
+  rejected
+  cancelled
+}
+
+enum TripKind {
+  pickup
+  delivery
+}
+
+enum TripStatus {
+  /// Diminta pelanggan, belum disetujui toko.
+  asked
+  planned
+  on_way
+  done
+  failed
+  cancelled
+}
+
 /// Selalu satu baris (id = 1, dijaga CHECK di migrasi).
 model Shop {
-  id        Int      @id @default(1)
-  name      String   @db.VarChar(80)
+  id        Int     @id @default(1)
+  name      String  @db.VarChar(80)
   /// Bahasa bawaan nota dan pesan WhatsApp untuk pelanggan.
-  noteLang  Lang     @default(id)
+  noteLang  Lang    @default(id)
   /// Hanya diisi oleh seed demo. Server mode produksi menolak jalan bila true.
-  demo      Boolean  @default(false)
+  demo      Boolean @default(false)
   /// Naik setiap profil toko, layanan, atau cabang berubah; perangkat lain tahu kapan harus memuat ulang.
-  configRev Int      @default(1)
+  configRev Int     @default(1)
+
+  /// Satu poin untuk setiap sekian rupiah yang dibayar. Null = poin tidak dipakai.
+  pointsEvery   Int?
+  /// Nilai satu poin dalam rupiah saat ditukar menjadi saldo.
+  pointValue    Int     @default(0)
+  redeemMin     Int     @default(0)
+  /// Pelanggan yang punya akun boleh memesan dari rumah.
+  bookingOpen   Boolean @default(false)
+  /// Orang tanpa akun juga boleh mengirim permintaan.
+  bookingPublic Boolean @default(false)
+  /// Ongkos sekali jalan yang ditawarkan ke pelanggan; staf bisa mengubahnya per tugas.
+  tripFee       Int     @default(0)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
@@ -114,19 +182,21 @@ model Branch {
   customers Customer[]
   orders    Order[]
   expenses  Expense[]
+  bookings  Booking[]
+  trips     Trip[]
 }
 
 model Account {
   id         String    @id @db.Uuid
   role       Role
-  /// Huruf kecil. Staf masuk dengan nama pengguna + PIN.
+  /// Huruf kecil. Staf masuk dengan nama pengguna + PIN; pelanggan dengan nomor HP, disimpan sebagai +62...
   username   String    @unique @db.VarChar(32)
   name       String    @db.VarChar(60)
   jobTitle   String    @default("") @db.VarChar(60)
   pinHash    String
   active     Boolean   @default(true)
   tourSeenAt DateTime? @db.Timestamptz(3)
-  /// Diisi hanya untuk peran CUSTOMER (aplikasi pelanggan, Milestone 3).
+  /// Diisi hanya untuk peran CUSTOMER.
   customerId String?   @unique @db.Uuid
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
@@ -143,6 +213,13 @@ model Account {
   expenseEvents ExpenseEvent[]  @relation("expenseRecordedBy")
   expenseMade   ExpenseEvent[]  @relation("expenseMadeBy")
   audits        AuditLog[]
+  wallet        WalletEntry[]   @relation("walletRecordedBy")
+  walletMade    WalletEntry[]   @relation("walletMadeBy")
+  links         AccessLink[]
+  bookings      Booking[]
+  trips         Trip[]
+  tripEvents    TripEvent[]     @relation("tripRecordedBy")
+  tripMade      TripEvent[]     @relation("tripMadeBy")
 }
 
 model AccountBranch {
@@ -204,8 +281,10 @@ model Service {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  lines  OrderLine[]
-  prices ServicePrice[]
+  lines    OrderLine[]
+  prices   ServicePrice[]
+  plans    PackagePlan[]
+  packages CustomerPackage[]
 }
 
 /// Riwayat harga. Pesanan yang dibuat saat offline boleh memakai harga yang memang pernah berlaku.
@@ -234,17 +313,31 @@ model Customer {
   branchId    String    @db.Uuid
   name        String    @db.VarChar(60)
   phone       String    @db.VarChar(24)
+  /// Bentuk baku nomornya (lihat phoneKey di shared/phone.ts): 0812 dan +62 812 dianggap satu orang.
+  phoneKey    String    @default("") @db.VarChar(24)
+  address     String    @default("") @db.VarChar(200)
+  /// Jumlah semua baris WalletEntry-nya; tidak pernah minus (dijaga CHECK di migrasi).
+  balance     Int       @default(0)
+  points      Int       @default(0)
+  /// Poin yang sudah ditukar sebelum refund, dicicil dari poin yang akan datang.
+  pointHold   Int       @default(0)
   rev         Int
   /// Menentukan pelanggan mana yang ikut tersimpan di perangkat untuk mode offline.
   lastOrderAt DateTime? @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 
-  branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  orders  Order[]
-  account Account?
+  branch   Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  orders   Order[]
+  account  Account?
+  packages CustomerPackage[]
+  wallet   WalletEntry[]
+  links    AccessLink[]
+  bookings Booking[]
+  trips    Trip[]
 
   @@index([branchId, rev])
+  @@index([phoneKey])
 }
 
 model Order {
@@ -254,7 +347,21 @@ model Order {
   customerId    String    @db.Uuid
   speed         Speed
   stage         Stage     @default(received)
+  /// total = subtotal - covered - discount + fee (dijaga CHECK di migrasi).
+  subtotal      Int
+  /// Nilai kg yang dibayar dengan paket.
+  covered       Int       @default(0)
+  discount      Int       @default(0)
+  /// Jumlah ongkos antar-jemput yang tidak dibatalkan.
+  fee           Int       @default(0)
   total         Int
+  promoId       String?   @db.Uuid
+  promoCode     String?   @db.VarChar(24)
+  /// Shop.pointsEvery saat poin pertama kali diberikan untuk pesanan ini.
+  pointRate     Int?
+  /// Kunci link lacak untuk pelanggan. Null = dimatikan.
+  trackToken    String?   @unique @db.VarChar(43)
+  trackIssuedAt DateTime? @db.Timestamptz(3)
   /// Hitungan potong saat terima; semua 0 = belum dihitung.
   tops          Int       @default(0)
   bottoms       Int       @default(0)
@@ -278,19 +385,25 @@ model Order {
   createdAt     DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
-  branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branch   Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
   lines    OrderLine[]
   payments Payment[]
   refunds  Refund[]
   photos   Photo[]
   events   OrderEvent[]
+  promo    Promo?        @relation(fields: [promoId], references: [id], onDelete: Restrict)
+  covers   OrderCover[]
+  wallet   WalletEntry[]
+  booking  Booking?
+  trips    Trip[]
 
   @@unique([branchId, tagNo])
   @@index([branchId, receivedAt])
   @@index([branchId, rev])
   @@index([branchId, stage])
   @@index([customerId])
+  @@index([promoId])
 }
 
 /// Nama dan harga disalin dari Service saat pesanan dibuat; perubahan harga tidak menyentuh nota lama.
@@ -439,4 +552,243 @@ model AuditLog {
   account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   @@index([at])
+}
+
+/// Kode diskon. Pemakaiannya dihitung dari pesanan yang tidak batal, sambil mengunci baris ini.
+model Promo {
+  id          String    @id @db.Uuid
+  /// Huruf besar dan angka.
+  code        String    @unique @db.VarChar(24)
+  title       String    @db.VarChar(80)
+  titleEn     String    @default("") @db.VarChar(80)
+  kind        PromoKind
+  value       Int
+  /// Batas potongan untuk persen. Null = tanpa batas.
+  maxDiscount Int?
+  minSpend    Int       @default(0)
+  /// YYYY-MM-DD menurut zona waktu cabang; hari terakhir masih berlaku.
+  startsOn    String    @db.Char(10)
+  endsOn      String?   @db.Char(10)
+  quota       Int?
+  /// Dihitung per nomor HP, bukan per nama. Null = tanpa batas.
+  perCustomer Int?
+  /// Tampil di aplikasi pelanggan. Bila tidak, hanya yang tahu kodenya yang bisa memakai.
+  listed      Boolean   @default(true)
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  orders Order[]
+}
+
+/// Paket kiloan yang dijual toko.
+model PackagePlan {
+  id        String   @id @db.Uuid
+  serviceId String   @db.Uuid
+  name      String   @db.VarChar(60)
+  nameEn    String   @default("") @db.VarChar(60)
+  qtyCenti  Int
+  price     Int
+  /// Null = tidak kedaluwarsa.
+  validDays Int?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  service  Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  packages CustomerPackage[]
+}
+
+/// Paket milik pelanggan. Isi dan harganya disalin dari PackagePlan saat dibeli.
+model CustomerPackage {
+  id         String    @id @db.Uuid
+  customerId String    @db.Uuid
+  planId     String    @db.Uuid
+  serviceId  String    @db.Uuid
+  name       String    @db.VarChar(60)
+  nameEn     String    @default("") @db.VarChar(60)
+  qtyCenti   Int
+  leftCenti  Int
+  price      Int
+  boughtAt   DateTime  @db.Timestamptz(3)
+  expiresAt  DateTime? @db.Timestamptz(3)
+  /// Dikembalikan ke toko sebelum habis.
+  closedAt   DateTime? @db.Timestamptz(3)
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  plan     PackagePlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  service  Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  covers   OrderCover[]
+  wallet   WalletEntry[]
+
+  @@index([customerId])
+}
+
+/// Kg paket yang sedang dipakai sebuah pesanan.
+model OrderCover {
+  orderId   String @db.Uuid
+  packageId String @db.Uuid
+  serviceId String @db.Uuid
+  qtyCenti  Int
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  package CustomerPackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+
+  @@id([orderId, packageId])
+  @@index([packageId])
+}
+
+/// Buku saldo, poin, dan paket: hanya bertambah, tidak pernah diubah atau dihapus.
+model WalletEntry {
+  id         String     @id @db.Uuid
+  customerId String     @db.Uuid
+  kind       WalletKind
+  balance    Int        @default(0)
+  points     Int        @default(0)
+  pointHold  Int        @default(0)
+  qtyCenti   Int        @default(0)
+  /// Uang yang masuk (+) atau keluar (-) dari laci atau rekening toko.
+  cash       Int        @default(0)
+  method     PayMethod?
+  packageId  String?    @db.Uuid
+  orderId    String?    @db.Uuid
+  note       String     @default("") @db.VarChar(200)
+  accountId  String     @db.Uuid
+  madeById   String?    @db.Uuid
+  at         DateTime   @db.Timestamptz(3)
+  recordedAt DateTime   @default(now()) @db.Timestamptz(3)
+  clockDoubt Boolean    @default(false)
+
+  customer Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  package  CustomerPackage? @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  order    Order?           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account  Account          @relation("walletRecordedBy", fields: [accountId], references: [id], onDelete: Restrict)
+  madeBy   Account?         @relation("walletMadeBy", fields: [madeById], references: [id], onDelete: Restrict)
+
+  @@index([customerId, at])
+  @@index([orderId])
+  @@index([at])
+}
+
+/// Link sekali pakai untuk mengaktifkan akun pelanggan atau membuat PIN baru. Token aslinya tidak disimpan.
+model AccessLink {
+  id         String    @id @db.Uuid
+  customerId String    @db.Uuid
+  tokenHash  String    @unique @db.Char(64)
+  /// Nomor yang dikirimi. Bila nomor pelanggan berubah, link ini ikut gugur.
+  phoneKey   String    @db.VarChar(24)
+  accountId  String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  usedAt     DateTime? @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  account  Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([customerId])
+}
+
+/// Permintaan dari rumah. Baru menjadi Order setelah cuciannya ditimbang di toko.
+model Booking {
+  id            String        @id @db.Uuid
+  branchId      String        @db.Uuid
+  source        BookingSource
+  status        BookingStatus @default(new)
+  /// Null = belum dicocokkan staf dengan buku pelanggan.
+  customerId    String?       @db.Uuid
+  name          String        @db.VarChar(60)
+  phone         String        @db.VarChar(24)
+  phoneKey      String        @db.VarChar(24)
+  address       String        @default("") @db.VarChar(200)
+  speed         Speed
+  /// [{ serviceId, qtyCenti | null }]: perkiraan pelanggan, bukan timbangan.
+  items         Json
+  note          String        @default("") @db.VarChar(300)
+  promoCode     String?       @db.VarChar(24)
+  pickup        Boolean
+  delivery      Boolean
+  /// Hari dan jam jemput yang diminta. Null bila diantar sendiri ke toko.
+  day           String?       @db.Char(10)
+  slot          String?       @db.VarChar(5)
+  /// Ongkos sekali jalan yang tertulis saat pelanggan memesan.
+  tripFee       Int           @default(0)
+  reason        String        @default("") @db.VarChar(200)
+  orderId       String?       @unique @db.Uuid
+  handledById   String?       @db.Uuid
+  handledAt     DateTime?     @db.Timestamptz(3)
+  trackToken    String?       @unique @db.VarChar(43)
+  trackIssuedAt DateTime?     @db.Timestamptz(3)
+  trackChanged  Boolean       @default(false)
+  createdDigest String        @db.Char(64)
+  version       Int           @default(1)
+  rev           Int
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  branch    Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  customer  Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  order     Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  handledBy Account?  @relation(fields: [handledById], references: [id], onDelete: Restrict)
+  trips     Trip[]
+
+  @@index([branchId, rev])
+  @@index([branchId, status])
+  @@index([customerId])
+  @@index([phoneKey])
+}
+
+/// Satu perjalanan kurir: menjemput cucian kotor atau mengantar cucian bersih.
+model Trip {
+  id         String     @id @db.Uuid
+  branchId   String     @db.Uuid
+  kind       TripKind
+  status     TripStatus @default(planned)
+  bookingId  String?    @db.Uuid
+  orderId    String?    @db.Uuid
+  customerId String?    @db.Uuid
+  name       String     @db.VarChar(60)
+  phone      String     @db.VarChar(24)
+  address    String     @db.VarChar(200)
+  /// Null = belum dijadwalkan, misalnya antaran yang menunggu cuciannya siap.
+  day        String?    @db.Char(10)
+  slot       String?    @db.VarChar(5)
+  fee        Int        @default(0)
+  note       String     @default("") @db.VarChar(300)
+  courierId  String?    @db.Uuid
+  statusAt   DateTime   @db.Timestamptz(3)
+  version    Int        @default(1)
+  rev        Int
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+
+  branch   Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  booking  Booking?    @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  order    Order?      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  courier  Account?    @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  events   TripEvent[]
+
+  @@index([branchId, rev])
+  @@index([branchId, status])
+  @@index([bookingId])
+  @@index([orderId])
+}
+
+model TripEvent {
+  id         String     @id @db.Uuid
+  tripId     String     @db.Uuid
+  status     TripStatus
+  note       String     @default("") @db.VarChar(200)
+  accountId  String     @db.Uuid
+  madeById   String?    @db.Uuid
+  at         DateTime   @db.Timestamptz(3)
+  recordedAt DateTime   @default(now()) @db.Timestamptz(3)
+  clockDoubt Boolean    @default(false)
+
+  trip    Trip     @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  account Account  @relation("tripRecordedBy", fields: [accountId], references: [id], onDelete: Restrict)
+  madeBy  Account? @relation("tripMadeBy", fields: [madeById], references: [id], onDelete: Restrict)
+
+  @@index([tripId, at])
 }

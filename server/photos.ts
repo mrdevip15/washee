@@ -11,7 +11,7 @@ import { inBranch, type Context } from './context';
 import type { Db } from './db';
 import { ApiError } from './errors';
 import { cleanJpeg } from './jpeg';
-import { addEvent, alreadyDone, loadOrder, orderResult, touch } from './orders';
+import { addEvent, alreadyDone, loadOrder, orderResult, touch } from './order-store';
 
 const fileOf = (dir: string, branchId: string, photoId: string) => path.join(dir, branchId, `${photoId}.jpg`);
 

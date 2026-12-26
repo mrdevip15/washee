@@ -1,6 +1,6 @@
 /** Dua perangkat mengubah hal yang sama. Tidak ada yang hilang diam-diam, dan uang yang diterima selalu punya jejak. */
 import assert from 'node:assert/strict';
-import { DESKTOP, finish, startSite, step } from './site';
+import { arrived, DESKTOP, finish, startSite, step } from './site';
 
 const site = await startSite(5412);
 const { db } = site;
@@ -21,7 +21,7 @@ const online = async () => {
   await dedi.page.evaluate(() => window.dispatchEvent(new Event('online')));
 };
 const sync = (device: typeof dedi) => device.page.evaluate(() => window.dispatchEvent(new Event('online')));
-const byStage = (stage: 'received' | 'ironing' | 'washing' | 'drying', name: string) => db.order.findFirstOrThrow({ where: { stage, cancelledAt: null, customer: { name: `${name} (contoh)` } } });
+const byStage = (stage: 'received' | 'ironing' | 'ready', name: string) => db.order.findFirstOrThrow({ where: { stage, cancelledAt: null, customer: { name: `${name} (contoh)` } } });
 const editNote = async (device: typeof dedi, id: string, note: string) => {
   await device.go(`/edit/${id}`);
   await device.page.getByLabel(t.orderForm.noteLabel).fill(note);
@@ -108,6 +108,51 @@ await step('uang yang ternyata tidak berpindah: tidak dicatat, tetapi meninggalk
   await dedi.page.getByText(t.events.moneyDropped.payment(t.payMethods.cash, 'Rp48.000')).waitFor();
 });
 
+/** Menahan kiriman uang dari HP Sari, seperti sambungan yang sedang lambat. */
+const holdMoney = async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await sari.context.route(/\/(payments|refunds)$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return async () => {
+    release();
+    await sari.context.unrouteAll({ behavior: 'wait' });
+  };
+};
+const bima = await byStage('ready', 'Pak Bima');
+await step('server belum menjawab: lembar uang tetap terbuka, dan penolakannya tampil di sana', async () => {
+  const { page } = sari;
+  const sheet = page.getByRole('dialog');
+  let release = await holdMoney();
+  await sari.go(`/order/${bima.id}`);
+  await page.getByRole('button', { name: t.order.pay('Rp60.000') }).click();
+  await page.getByRole('button', { name: t.pay.record('Rp60.000') }).click();
+  // Halaman di belakangnya sudah menghitung uang ini, tetapi server belum menerimanya.
+  await page.getByText(t.order.fullyPaid).first().waitFor();
+  await pay(dedi, bima.id, 'Rp60.000');
+  assert.ok(await sheet.getByLabel(t.pay.amount).isVisible());
+  assert.equal(await sheet.getByText(t.pay.tooMuch).count(), 0);
+  await sari.shoot('bentrok-3-menunggu-jawaban-server');
+  await release();
+  await page.getByText(t.errors.PAYMENT_TOO_LARGE).waitFor();
+  await sheet.waitFor({ state: 'hidden' });
+  await page.getByText(t.order.fullyPaid).first().waitFor();
+  const by = await db.payment.findMany({ where: { orderId: bima.id }, include: { account: true } });
+  assert.deepEqual(by.map((p) => [p.amount, p.account.name]), [[60_000, 'Dedi']]);
+
+  release = await holdMoney();
+  await page.getByRole('button', { name: t.refund.open }).click();
+  await sheet.getByLabel(t.refund.amount).fill('60000');
+  await page.getByRole('button', { name: t.refund.record('Rp60.000') }).click();
+  await page.getByText(t.order.pay('Rp60.000')).waitFor();
+  assert.ok(await sheet.getByLabel(t.refund.amount).isVisible());
+  await release();
+  await sheet.waitFor({ state: 'hidden' });
+  assert.equal(await db.refund.count({ where: { orderId: bima.id } }), 1);
+});
+
 const damar = await byStage('received', 'Kak Damar');
 await step('tahap dipindah di dua HP: tidak mundur diam-diam', async () => {
   await offline();
@@ -119,6 +164,7 @@ await step('tahap dipindah di dua HP: tidak mundur diam-diam', async () => {
     await sari.page.getByRole('button', { name: t.order.markAs(t.stages[stage]) }).click();
     await sari.page.getByText(t.events.stageChanged(t.stages[stage])).waitFor();
   }
+  await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: damar.id } })).stage === 'drying');
   await online();
   await openCheck();
   await dedi.page.getByRole('button', { name: t.sync.keepStage(t.stages.drying) }).click();

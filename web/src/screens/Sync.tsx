@@ -7,12 +7,13 @@ import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
-import { countPieces, GARMENTS } from '../../../shared/domain';
+import { bestCover, chargeOf, type Charge, type Cover } from '../../../shared/charge';
+import { countPieces, GARMENTS, TRIP_NEXT } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { priceLines, type PricedLine } from '../../../shared/pricing';
 import { tagText } from '../../../shared/temp-code';
-import type { Op } from '../offline/ops';
+import { isOrderOp, type Op, type OpOf } from '../offline/ops';
 import type { OrderView } from '../offline/project';
 import { go } from '../lib/router';
 import { useSession } from '../state/app';
@@ -31,7 +32,7 @@ function useOpText() {
     const tag = tagText({ id: op.orderId, tagNo: known?.tagNo ?? null });
     switch (op.kind) {
       case 'create':
-        return t.sync.op.create(tag, op.view.customer.name, f.money(op.body.expectedTotal));
+        return t.sync.op.create(tag, op.view.customer.name, f.money(op.body.expectedTotal + (op.view.charge?.fee ?? 0)));
       case 'update':
         return t.sync.op.update(tag);
       case 'stage':
@@ -50,6 +51,10 @@ function useOpText() {
         return t.sync.op.photo(tag);
       case 'expense':
         return t.sync.op.expense(t.expense.categories[op.body.category], f.money(op.body.amount));
+      case 'topup':
+        return t.sync.op.topup(op.view.name, f.money(op.body.amount), t.payMethods[op.body.method]);
+      case 'trip':
+        return t.sync.op.trip(t.trip.kinds[op.view.kind], op.view.name, t.trip.statuses[op.body.to]);
     }
   };
 }
@@ -93,12 +98,15 @@ function Versions({ rows, mine, theirs }: { rows: { label: string; mine: ReactNo
 }
 
 function useDecision(op: Op, server: OrderView | undefined): { reason: string; versions?: ReactNode; choices: Choice[] } {
-  const { boot, f, now, outbox, order, customer, ops } = useSession();
+  const { boot, f, now, outbox, order, customer, trips, ops } = useSession();
   const { t, lang } = useLanguage();
   const code = op.code ?? 'INTERNAL';
   const again: Choice = { label: t.sync.tryAgain, tip: t.sync.tryAgainTip, icon: <ReplayOutlined />, run: () => outbox.retry(op) };
   const mineLabel = t.sync.mine;
   const serverLabel = t.sync.server;
+  /** Tagihan menurut daftar promo di perangkat ini; ongkosnya mengikuti yang sudah disepakati. */
+  const charged = (lines: PricedLine[], cover: Cover[] = [], promo: string | null = null, fee = 0): Charge => chargeOf(lines, { cover, promo: boot.promos.find((p) => p.code === promo), fee });
+  const coverText = (cover: Cover[]) => cover.map((c) => `${f.qty(c.qtyCenti)} ${t.units.kg}`).join(', ') || t.sync.empty;
   const linesText = (lines: PricedLine[]) => lines.map((l) => `${localName(l, lang)} ${f.qty(l.qtyCenti)} ${t.units[l.unit]}`).join('\n');
 
   const discard = (label: string, body: ReactNode): Choice => ({ label, tip: t.sync.discardTip, icon: <DeleteOutline />, run: () => outbox.discard(op), confirm: { title: t.sync.discardTitle, body } });
@@ -108,21 +116,35 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
     const received = (op.body.payment?.amount ?? 0) + ops.reduce((sum, x) => (x.orderId === op.orderId && x.kind === 'pay' ? sum + x.body.amount : x.orderId === op.orderId && x.kind === 'refund' ? sum - x.body.amount : sum), 0);
     const drop = discard(t.sync.dropOrder, received > 0 ? t.sync.dropOrderPaid(f.money(received)) : t.sync.dropOrderBody);
     const pricey = code === 'PRICE_CHANGED' || code === 'SERVICE_INACTIVE' || code === 'SERVICE_NOT_FOUND' || code === 'EXPRESS_NOT_AVAILABLE';
+    const { body, view } = op;
+    const fee = view.charge?.fee ?? 0;
+    const agreed = body.expectedTotal + fee;
+    const resave = (charge: Charge, change: Partial<OpOf<'create'>['body']>, lines = view.lines) => outbox.retryCreate(op, { ...body, ...change, expectedTotal: charge.total - charge.fee }, { lines, charge });
+    const without = (label: (amount: string) => string, charge: Charge, change: Partial<OpOf<'create'>['body']>): Choice => ({ label: label(f.money(charge.total)), tip: t.sync.fitTip, icon: <CheckRounded />, run: () => resave(charge, change) });
+    if (code.startsWith('PROMO_')) return { reason: t.errors[code], choices: [without(t.sync.noPromo, charged(view.lines, body.cover, null, fee), { promoCode: undefined }), again, drop] };
+    if (code === 'PACKAGE_TOO_LOW') {
+      const cover = bestCover(view.lines, body.speed, customer(view.customer.id)?.packages ?? [], now);
+      return { reason: t.errors[code], choices: [without(cover.length ? t.sync.lessPackage : t.sync.noPackage, charged(view.lines, cover, body.promoCode, fee), { cover }), again, drop] };
+    }
+    if (code === 'BALANCE_TOO_LOW')
+      return { reason: t.errors[code], choices: [{ label: t.sync.payLater, tip: t.sync.payLaterTip, icon: <CheckRounded />, run: () => outbox.retry(op, { body: { ...body, payment: null } }) }, again, drop] };
+    if (code === 'BOOKING_CLOSED') return { reason: t.sync.bookingClosed, choices: [without(t.sync.plainOrder, charged(view.lines, body.cover, body.promoCode), { bookingId: undefined }), again, drop] };
     if (!pricey) return { reason: t.errors[code], choices: [again, drop] };
-    const fresh = priceLines(op.body.lines, op.body.speed, boot.services);
+    const priced = priceLines(body.lines, body.speed, boot.services);
+    const fresh = priced.ok ? { ok: true as const, lines: priced.lines, charge: charged(priced.lines, body.cover, body.promoCode, fee) } : priced;
     return {
       reason: t.sync.priceReason,
       versions: (
         <Versions
           mine={t.sync.agreedPrice}
           theirs={t.sync.currentPrice}
-          rows={[{ label: t.order.total, mine: <b>{f.money(op.body.expectedTotal)}</b>, theirs: fresh.ok ? <b>{f.money(fresh.total)}</b> : t.errors[fresh.error] }]}
+          rows={[{ label: t.order.total, mine: <b>{f.money(agreed)}</b>, theirs: fresh.ok ? <b>{f.money(fresh.charge.total)}</b> : t.errors[fresh.error] }]}
         />
       ),
       choices: [
-        { label: t.sync.keepPrice(f.money(op.body.expectedTotal)), tip: t.sync.keepPriceTip, icon: <CheckRounded />, run: () => outbox.retry(op, { body: { ...op.body, pricesAt: op.configRev } }) },
-        ...(fresh.ok && fresh.total !== op.body.expectedTotal
-          ? [{ label: t.sync.newPrice(f.money(fresh.total)), tip: t.sync.newPriceTip, icon: <ReplayOutlined />, run: () => outbox.retryCreate(op, { ...op.body, pricesAt: undefined, expectedTotal: fresh.total }, fresh.lines) }]
+        { label: t.sync.keepPrice(f.money(agreed)), tip: t.sync.keepPriceTip, icon: <CheckRounded />, run: () => outbox.retry(op, { body: { ...op.body, pricesAt: op.configRev } }) },
+        ...(fresh.ok && fresh.charge.total !== agreed
+          ? [{ label: t.sync.newPrice(f.money(fresh.charge.total)), tip: t.sync.newPriceTip, icon: <ReplayOutlined />, run: () => resave(fresh.charge, { pricesAt: undefined }, fresh.lines) }]
           : []),
         drop,
       ],
@@ -138,7 +160,9 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
       { label: t.orderForm.services, mine: linesText(view.lines), theirs: linesText(server.lines) },
       { label: t.order.contents, mine: contentsText(body.contents), theirs: contentsText(server.contents) },
       { label: t.orderForm.note, mine: body.note || t.sync.empty, theirs: server.note || t.sync.empty },
-      { label: t.order.total, mine: f.money(body.expectedTotal), theirs: f.money(server.total) },
+      { label: t.sync.packageUsed, mine: coverText(body.cover ?? server.cover), theirs: coverText(server.cover) },
+      { label: t.orderForm.promo, mine: (body.promoCode === undefined ? server.promoCode : body.promoCode) ?? t.sync.empty, theirs: server.promoCode ?? t.sync.empty },
+      { label: t.order.total, mine: f.money(body.expectedTotal + server.fee), theirs: f.money(server.total) },
     ].filter((r) => r.mine !== r.theirs);
     const versions = rows.length ? <Versions mine={mineLabel} theirs={serverLabel} rows={rows} /> : <Typography sx={{ my: 1 }}>{t.sync.sameNow}</Typography>;
     const drop = discard(t.sync.useServer, t.sync.useServerBody);
@@ -146,7 +170,12 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
     if (closed) return { reason: t.sync.closedReason(server.cancelledAt ? t.tag.cancelled : t.stages.picked_up), versions, choices: [drop] };
     // Dihitung ulang terhadap versi server sekarang, sama seperti menyimpan dari formulir.
     const priced = priceLines(body.lines, body.speed, boot.services, server);
-    const excess = priced.ok ? Math.max(0, server.paid - priced.total) : 0;
+    const wanted = body.promoCode === undefined ? server.promoCode : body.promoCode;
+    const promoCode = code.startsWith('PROMO_') ? null : wanted;
+    const owner = customer(view.customer.id);
+    const cover = !priced.ok ? [] : code === 'PACKAGE_TOO_LOW' ? bestCover(priced.lines, body.speed, owner?.packages ?? [], now, owner?.id === server.customerId ? server.cover : []) : (body.cover ?? server.cover);
+    const charge = charged(priced.ok ? priced.lines : [], cover, promoCode, server.fee);
+    const excess = priced.ok ? Math.max(0, server.paid - charge.total) : 0;
     return {
       reason: code === 'STALE' ? t.sync.staleReason : t.errors[code],
       versions,
@@ -154,13 +183,13 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
         ...(priced.ok
           ? [
               {
-                label: excess ? t.sync.useMineExcess(f.money(excess)) : t.sync.useMine,
+                label: excess ? t.sync.useMineExcess(f.money(excess)) : promoCode !== wanted ? t.sync.noPromo(f.money(charge.total)) : t.sync.useMine,
                 tip: t.sync.useMineTip,
                 icon: <CheckRounded />,
                 run: () =>
                   outbox.retry(op, {
-                    body: { ...body, baseEdit: server.editRev, expectedTotal: priced.total, ...(excess ? { allowExcess: true } : {}) },
-                    view: { ...view, lines: priced.lines },
+                    body: { ...body, cover, promoCode, baseEdit: server.editRev, expectedTotal: charge.total - charge.fee, ...(excess ? { allowExcess: true } : {}) },
+                    view: { ...view, lines: priced.lines, charge },
                   }),
               },
             ]
@@ -210,6 +239,15 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
         rows={[{ label: op.kind === 'pay' ? t.order.paid : t.refund.amount, mine: `${amount} (${t.payMethods[op.body.method]})\n${op.byName} · ${f.when(op.shownAt, now)}`, theirs: op.kind === 'pay' ? (server.cancelledAt ? t.tag.cancelled : due ? t.tag.owed(f.money(due)) : t.order.fullyPaid) : `${t.refund.held} ${f.money(server.paid)}` }]}
       />
     );
+    if (code === 'STALE' && op.body.customerId !== server.customerId) {
+      return { reason: t.sync.ownerChanged, versions, choices: [again, drop] };
+    }
+    if (op.kind === 'pay' && op.body.method === 'balance') {
+      // Saldonya belum terpotong, jadi tidak ada uang yang perlu dilacak: potong sebisanya, atau tidak sama sekali.
+      const possible = Math.min(op.body.amount, due, customer(server.customerId)?.balance ?? 0);
+      const skip: Choice = { label: t.sync.dropBalance, tip: t.sync.dropBalanceTip, icon: <DeleteOutline />, run: () => outbox.dropMoney(op), confirm: drop.confirm };
+      return { reason: t.errors[code], versions, choices: [...(possible > 0 ? [{ label: t.pay.record(f.money(possible)), tip: t.order.payTip, icon: <CheckRounded />, run: () => outbox.retry(op, { body: { ...op.body, amount: possible } }) }] : []), skip] };
+    }
     if (op.kind === 'pay' && (code === 'PAYMENT_TOO_LARGE' || code === 'ORDER_CLOSED')) {
       const excess = owedBackOf({ ...server, paid: server.paid + op.body.amount });
       return {
@@ -227,13 +265,31 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
     return { reason: t.errors[code], versions, choices: [again, drop] };
   }
 
-  const alone = !order(op.orderId) && op.kind !== 'expense';
+  const trip = op.kind === 'trip' ? trips.find((x) => x.id === op.orderId) : undefined;
+  if (op.kind === 'trip' && trip) {
+    const { to } = op.body;
+    const leave: Choice = { label: t.sync.keepStage(t.trip.statuses[trip.status]), tip: t.sync.discardTip, icon: <CheckRounded />, run: () => outbox.discard(op) };
+    const moves = TRIP_NEXT[trip.status].includes(to);
+    return {
+      reason: code === 'STALE' ? t.sync.tripReason : t.errors[code],
+      versions: (
+        <Versions
+          mine={mineLabel}
+          theirs={serverLabel}
+          rows={[{ label: t.trip.kinds[trip.kind], mine: `${t.trip.statuses[to]}\n${op.byName} · ${f.when(op.shownAt, now)}`, theirs: `${t.trip.statuses[trip.status]}\n${trip.events.at(-1)?.by ?? ''} · ${f.when(trip.statusAt, now)}` }]}
+        />
+      ),
+      choices: [leave, ...(moves ? [{ label: t.sync.moveStage(t.trip.statuses[to]), tip: t.sync.tryAgainTip, icon: <ReplayOutlined />, run: () => outbox.retry(op, { body: { ...op.body, from: trip.status } }) }] : [])],
+    };
+  }
+
+  const alone = isOrderOp(op) && !order(op.orderId);
   return {
     reason: t.errors[code],
     choices: [
       ...(code === 'ACTOR_MISMATCH' ? [{ label: t.sync.asMe(boot.me.name), tip: t.sync.asMeTip, icon: <SendOutlined />, run: () => outbox.adopt(op) }] : []),
       again,
-      discard(t.sync.discard, alone ? t.sync.discardAlone : t.sync.discardBody),
+      discard(t.sync.discard, op.kind === 'topup' ? t.sync.discardTopup(f.money(op.body.amount)) : alone ? t.sync.discardAlone : t.sync.discardBody),
     ],
   };
 }
@@ -247,7 +303,7 @@ function CheckCard({ op }: { op: Op }) {
   const { reason, versions, choices } = useDecision(op, server);
   const [asking, setAsking] = useState<Choice | null>(null);
   const [busy, setBusy] = useState(false);
-  const needed = !server && op.kind !== 'create' && op.kind !== 'expense';
+  const needed = !server && op.kind !== 'create' && isOrderOp(op);
   // Pesanan lama tidak tersimpan di perangkat; versi servernya diambil dulu supaya bisa dibandingkan.
   useEffect(() => {
     if (needed) fetchOrder(op.orderId).catch(() => {});

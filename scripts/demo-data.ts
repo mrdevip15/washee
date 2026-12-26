@@ -17,6 +17,7 @@ import { addPayment, addRefund, cancelOrder, changeStage, createOrder, recordCon
 import { addPhoto } from '../server/photos';
 import { recordPrice } from '../server/prices';
 import { hashPin, type PinConfig } from '../server/security/pin';
+import { DEMO_RULES, seedOffers, seedOnline } from './demo-online';
 
 interface Seed {
   who: number;
@@ -53,6 +54,8 @@ const SEEDS: Seed[] = [
   { who: 1, speed: 'express', stage: 'washing', dueIn: 22, items: [['Jas / blazer', 2]], paid: 'full', method: 'qris' },
   { who: 3, speed: 'express', stage: 'drying', dueIn: 1, items: [['Cuci lipat', 5]], paid: 'full', contents: { tops: 15, bottoms: 6, underwear: 10 } },
   { who: 7, speed: 'express', stage: 'received', dueIn: 5, items: [['Cuci lipat', 2.5]], paid: 'full', contents: { tops: 8, bottoms: 3, underwear: 5 } },
+  { who: 3, speed: 'regular', stage: 'ready', dueIn: 4, items: [['Cuci lipat', 4]], paid: 'full', since: 3 },
+  { who: 5, speed: 'regular', stage: 'ready', dueIn: 3, items: [['Cuci setrika', 2.5]], paid: 0, since: 6 },
   { who: 3, speed: 'regular', stage: 'received', dueIn: 24, items: [['Selimut', 2]], paid: 'full', cancelled: { reason: 'Tidak jadi dicuci', returned: true } },
   { who: 7, speed: 'regular', stage: 'received', dueIn: 40, items: [['Cuci setrika', 3]], paid: 10_000, method: 'transfer', cancelled: { reason: 'Pindah hari', returned: false } },
 ];
@@ -85,7 +88,7 @@ export async function removeDemoPhotos(db: Db, photoDir: string): Promise<void> 
 
 export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }, now = new Date()): Promise<void> {
   const branchId = randomUUID();
-  await db.shop.create({ data: { id: 1, name: 'Laundry Contoh', demo: true } });
+  await db.shop.create({ data: { id: 1, name: 'Laundry Contoh', demo: true, ...DEMO_RULES } });
   await db.branch.create({ data: { id: branchId, name: 'Laundry Contoh', address: 'Jl. Contoh No. 1', phone: '0800-0000-0000', timezone: 'Asia/Makassar', lastTagNo: 127 } });
 
   const accounts: string[] = [];
@@ -107,6 +110,8 @@ export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }
 
   const at = (ms: number, accountId: string, recordedAt = ms) => ({ db, branchId, accountId, now: new Date(ms), recordedAt: new Date(recordedAt) });
   const HOUR = 3_600_000;
+  const demo = { db, now, owner, cashier, courier, people, at, serviceId: (name: string) => services.find((s) => s.name === name)!.id };
+  await seedOffers(demo);
 
   for (const [i, [daysAgo, who, service, qty]] of PAST.entries()) {
     const lines = [{ serviceId: services.find((s) => s.name === service)!.id, qtyCenti: Math.round(qty * 100) }];
@@ -171,4 +176,5 @@ export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }
     }
     if (seed.contacted) await recordContact(at(now.getTime() - seed.contacted * HOUR, cashier), id, { eventId: randomUUID(), about: 'ready' });
   }
+  await seedOnline(demo, config);
 }

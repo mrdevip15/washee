@@ -19,7 +19,7 @@ import type { Env } from '../server/env';
 import { PrismaClient } from '../server/generated/prisma/client';
 import { recordPrice } from '../server/prices';
 import { hashPin } from '../server/security/pin';
-import { createSession } from '../server/security/session';
+import { cookieName, createSession, type Side } from '../server/security/session';
 import type { ErrorCode } from '../shared/errors';
 import type { Role } from '../shared/domain';
 
@@ -79,7 +79,13 @@ export async function openDatabase(old?: OldData): Promise<{ db: PrismaClient; c
   await admin.connect();
   await admin.query(`CREATE SCHEMA ${schema}`);
   await admin.query(`SET search_path TO ${schema}`);
-  await migrate((sql) => admin.query(sql), old);
+  try {
+    await migrate((sql) => admin.query(sql), old);
+  } catch (error) {
+    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+    await admin.end();
+    throw error;
+  }
   const db = createDb(url, schema);
   return {
     db,
@@ -139,8 +145,8 @@ export class Client {
 export interface TestServer {
   db: PrismaClient;
   client: (ip?: string) => Client;
-  /** Sesi langsung tanpa lewat login, supaya tes lain tidak menunggu hash PIN. */
-  signIn: (accountId: string, ip?: string) => Promise<Client>;
+  /** Sesi langsung tanpa lewat login, supaya tes lain tidak menunggu hash PIN. `door`: cookie yang dipakai; bawaannya sesuai peran. */
+  signIn: (accountId: string, ip?: string, door?: Side) => Promise<Client>;
   /** Mengosongkan semua tabel di antara tes. */
   reset: () => Promise<void>;
   photoDir: string;
@@ -166,9 +172,11 @@ export async function startServer(base_: Env = testEnv): Promise<TestServer> {
   return {
     db,
     client: (ip) => new Client(base, ip),
-    signIn: async (accountId, ip) => {
+    signIn: async (accountId, ip, door) => {
       const client = new Client(base, ip);
-      client.cookie = `tl_session=${await db.$transaction((tx) => createSession(tx, accountId))}`;
+      const { role } = await db.account.findUniqueOrThrow({ where: { id: accountId } });
+      const side = role === 'CUSTOMER' ? 'customer' : 'staff';
+      client.cookie = `${cookieName(env, door ?? side)}=${await db.$transaction((tx) => createSession(tx, accountId, side))}`;
       return client;
     },
     reset: async () => {

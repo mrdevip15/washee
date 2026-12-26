@@ -2,6 +2,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack';
 import BlockIcon from '@mui/icons-material/Block';
 import CurrencyExchange from '@mui/icons-material/CurrencyExchange';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import ReportOutlined from '@mui/icons-material/ReportOutlined';
@@ -10,7 +11,7 @@ import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { calendarDays } from '../../../shared/days';
-import { countPieces, STAGES } from '../../../shared/domain';
+import { countPieces, isOpenTrip, STAGES } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { contentsRows, isLate, lastContact } from '../../../shared/nota';
@@ -22,10 +23,14 @@ import { useSession } from '../state/app';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
 import { AdvanceButton, useMove } from '../ui/AdvanceButton';
-import { TagStub } from '../ui/ClaimTag';
+import { TagStub } from '../ui/TagStub';
+import { ChargeRows } from '../ui/ChargeRows';
 import { ConfirmDialog, IconAction, Tip } from '../ui/common';
 import { eventText, traceText } from '../ui/events';
 import { OrderPhotos } from '../ui/Photos';
+import { TrackLink } from '../ui/TrackLink';
+import { TripCard } from '../ui/TripCard';
+import { TripDialog } from '../ui/TripDialog';
 import { stageColor } from '../ui/theme';
 import { MessageDialog, NotaDialog, PayDialog, RefundDialog } from './OrderDialogs';
 
@@ -33,11 +38,11 @@ const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', b
 const dashed = { borderTop: '2px dashed', borderColor: 'divider', pt: 1, mt: 1 } as const;
 
 export function OrderDetail({ order }: { order: OrderView }) {
-  const { customer: findCustomer, branch, f, now, ops, save, refresh } = useSession();
+  const { customer: findCustomer, branch, trips, f, now, ops, online, save, refresh } = useSession();
   const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
   const { move, busy } = useMove();
-  const [dialog, setDialog] = useState<'pay' | 'refund' | 'nota' | 'message' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'pay' | 'refund' | 'nota' | 'message' | 'cancel' | 'trip' | null>(null);
   const [reason, setReason] = useState('');
 
   // Cap hanya beranimasi saat tahap baru saja berubah menjadi "siap".
@@ -61,6 +66,8 @@ export function OrderDetail({ order }: { order: OrderView }) {
   const contacted = order.stage === 'ready' ? lastContact(order) : undefined;
   // Tag kertasnya ditulisi kode sementara, jadi kodenya tetap disebut setelah nomor resminya keluar.
   const bornOffline = order.tagNo !== null && order.events.some((e) => e.kind === 'created' && e.recordedAt);
+  const rides = trips.filter((x) => x.orderId === order.id && (x.status !== 'cancelled' || x.waiting + x.check > 0));
+  const canDeliver = active && order.stage !== 'picked_up' && order.tagNo !== null && !rides.some((x) => x.kind === 'delivery' && isOpenTrip(x.status));
   const editWaits = ops.some((op) => op.orderId === order.id && op.state === 'check' && (op.kind === 'update' || op.kind === 'create'));
 
   const cancel = async () => {
@@ -168,6 +175,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
             </div>
           ))}
           <Box sx={dashed}>
+            <ChargeRows of={order} f={f} />
             <div className="receipt-row">
               <span>{t.order.total}</span>
               <b>{f.money(order.total)}</b>
@@ -176,6 +184,12 @@ export function OrderDetail({ order }: { order: OrderView }) {
               <span>{t.order.paid}</span>
               <span>{f.money(order.paid + order.refunded)}</span>
             </div>
+            {order.paidByBalance > 0 && (
+              <div className="receipt-row">
+                <small>{t.order.fromBalance}</small>
+                <small>{f.money(order.paidByBalance)}</small>
+              </div>
+            )}
             {order.refunded > 0 && (
               <div className="receipt-row">
                 <span>{t.order.refunded}</span>
@@ -248,6 +262,31 @@ export function OrderDetail({ order }: { order: OrderView }) {
               </Button>
             </Tip>
           )}
+          {(rides.length > 0 || canDeliver) && (
+            <Box sx={{ ...card, mt: 1 }}>
+              <Typography variant="h2" sx={{ mb: 1 }}>
+                {t.trip.tab}
+              </Typography>
+              <Stack spacing={1}>
+                {rides.map((x) => (
+                  <TripCard key={x.id} trip={x} bare />
+                ))}
+                {canDeliver && (
+                  <Tip title={t.trip.addTip}>
+                    <Button variant="outlined" startIcon={<LocalShippingOutlined />} disabled={!online} onClick={() => setDialog('trip')}>
+                      {t.trip.add}
+                    </Button>
+                  </Tip>
+                )}
+              </Stack>
+            </Box>
+          )}
+          <Box sx={{ ...card, mt: 1 }}>
+            <Typography variant="h2" sx={{ mb: 1 }}>
+              {t.track.title}
+            </Typography>
+            <TrackLink order={order} customer={customer} />
+          </Box>
           <Box sx={{ ...card, mt: 1 }}>
             <Typography variant="h2" sx={{ mb: 1 }}>
               {t.photos.title}
@@ -286,14 +325,16 @@ export function OrderDetail({ order }: { order: OrderView }) {
         </Stack>
       </Box>
 
-      {dialog === 'pay' && due > 0 && <PayDialog order={order} onClose={() => setDialog(null)} />}
-      {dialog === 'refund' && order.paid > 0 && <RefundDialog order={order} onClose={() => setDialog(null)} />}
+      {dialog === 'pay' && <PayDialog order={order} balance={customer?.balance ?? 0} onClose={() => setDialog(null)} />}
+      {dialog === 'refund' && <RefundDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === 'message' && customer && <MessageDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
       {dialog === 'nota' && customer && <NotaDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
+      {dialog === 'trip' && <TripDialog order={order} address={customer?.address} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={dialog === 'cancel'} title={t.order.cancelTitle(tag)} confirmLabel={t.order.cancel} stayLabel={t.common.dontCancel} onClose={() => setDialog(null)} onConfirm={() => void cancel()}>
         <Typography sx={{ mb: 2 }}>
           {t.order.cancelBody}
-          {order.paid > 0 && ` ${t.order.cancelRefund(f.money(order.paid))}`}
+          {order.paid > order.paidByBalance && ` ${t.order.cancelRefund(f.money(order.paid - order.paidByBalance))}`}
+          {(order.paidByBalance > 0 || order.cover.length > 0 || order.promoCode) && ` ${t.order.cancelReturns}`}
         </Typography>
         <TextField label={t.order.cancelReason} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
       </ConfirmDialog>

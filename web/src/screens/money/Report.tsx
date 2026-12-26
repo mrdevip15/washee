@@ -91,8 +91,19 @@ function Content({ report, period }: { report: ReportDto; period: Period }) {
       <Block title={t.money.revenue}>
         <Box sx={card}>
           <Line strong label={t.money.ordersIn(totals.orders)} value={f.money(totals.revenue)} hint={t.money.revenueHint} />
+          {report.packages > 0 && <Line label={t.money.packagesSold} value={f.money(report.packages)} />}
+          {report.discounts > 0 && <Line label={t.money.discounts} value={f.money(report.discounts)} hint={t.money.discountsHint} />}
         </Box>
       </Block>
+
+      {(report.topups > 0 || report.redeemed > 0) && (
+        <Block title={t.money.deposits}>
+          <Box sx={card}>
+            {report.topups > 0 && <Line label={t.money.topups} value={f.money(report.topups)} hint={t.money.topupsHint} />}
+            {report.redeemed > 0 && <Line label={t.money.redeemed} value={f.money(report.redeemed)} hint={t.money.redeemedHint} />}
+          </Box>
+        </Block>
+      )}
 
       <Block title={t.money.byMethod}>
         <Box sx={card}>
@@ -132,6 +143,7 @@ function Content({ report, period }: { report: ReportDto; period: Period }) {
         <Box sx={card}>
           <Line label={t.money.owedNow} value={f.money(report.owed)} />
           <Line label={t.money.owedBackNow} value={f.money(report.owedBack)} />
+          <Line label={t.money.heldNow} value={f.money(report.held)} hint={t.money.heldHint} />
         </Box>
         {report.owedBack > 0 && (
           <Alert severity="warning" sx={{ mt: 1 }}>
