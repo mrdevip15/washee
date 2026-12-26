@@ -3,12 +3,10 @@
  * semua tombol punya nama. SHOTS=folder menyimpan gambarnya.
  */
 import assert from 'node:assert/strict';
-import path from 'node:path';
 import { DICTIONARIES } from '../../shared/i18n';
 import type { Lang } from '../../shared/domain';
 import { DESKTOP, finish, PHONE, startSite, step, type Device, type Who } from './site';
 
-const out = process.env.SHOTS;
 const site = await startSite(5414);
 const { db } = site;
 const find = (name: string, stage: 'ready' | 'ironing' | 'washing' | 'received') => db.order.findFirstOrThrow({ where: { stage, cancelledAt: null, customer: { name: `${name} (contoh)` } } });
@@ -101,10 +99,7 @@ async function visit(device: Device, who: Who, prefix: string, touch: boolean) {
       await shot.act?.(device);
       await device.page.waitForTimeout(150);
       const found = await audit(device, touch);
-      if (out) {
-        const dialog = await device.page.getByRole('dialog').count();
-        await device.page.screenshot({ path: path.join(out, `${prefix}-${shot.name}.png`), fullPage: !dialog });
-      }
+      await device.shoot(`${prefix}-${shot.name}`);
       const leave = device.page.getByRole('button', { name: device.t.leave.confirm });
       if (shot.name === 'pesanan-baru') {
         await device.go('/');

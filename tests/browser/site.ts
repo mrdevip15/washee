@@ -15,18 +15,20 @@ import type { Lang } from '../../shared/domain';
 import { openDatabase, testEnv } from '../harness';
 
 export const PHONE = { width: 360, height: 740 };
+/** Alamat http biasa yang bukan localhost, pengganti alamat WiFi di dalam tes. */
+export const LAN_HOST = 'toko.test';
 export const DESKTOP = { width: 1280, height: 800 };
 export type Who = (typeof DEMO_ACCOUNTS)[number]['username'];
 
 const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
 
-export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true } = {}) {
+export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1' } = {}) {
   if (!existsSync(path.join(build, 'sw.js'))) throw new Error(`Belum ada hasil build di ${build}. Jalankan: npm run build:web`);
   // Salinan sendiri, supaya tes bisa memasang "versi baru" tanpa menyentuh hasil build.
   const webDir = temp('web');
   cpSync(build, webDir, { recursive: true });
   const { db, close } = await openDatabase();
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://${host}:${port}`;
   const env = { ...testEnv, origins: [url], trustProxy: 0, photoDir: temp('foto') };
   if (seed) await seedDemo(db, env);
   const errors: string[] = [];
@@ -54,6 +56,8 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
     const context = await chromium.launchPersistentContext(folder, {
       channel: 'chrome',
       headless: true,
+      // Nama ini tidak dianggap aman oleh Chrome, sama seperti alamat WiFi PC.
+      args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1`],
       viewport: PHONE,
       ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
       timezoneId: 'Asia/Makassar',
@@ -131,6 +135,12 @@ export class Device {
   }
   go = async (route: string) => {
     await this.page.evaluate((to) => (location.hash = to), route);
+  };
+  /** Menyimpan gambar layar ini bila SHOTS=folder diisi. */
+  shoot = async (name: string) => {
+    if (!process.env.SHOTS) return;
+    await this.page.waitForTimeout(300);
+    await this.page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`), fullPage: !(await this.page.getByRole('dialog').count()) });
   };
 }
 

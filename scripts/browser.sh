@@ -3,7 +3,7 @@
 # WEB_DIR = folder hasil build web yang diuji (bawaan build/web).
 cd "$(dirname "$0")/.." || exit 1
 names=("$@")
-[ ${#names[@]} = 0 ] && names=(offline two-devices update screens print)
+[ ${#names[@]} = 0 ] && names=(setup offline two-devices update screens print)
 out=$(mktemp -d)
 for name in "${names[@]}"; do (npx tsx "tests/browser/$name.ts" >"$out/$name.log" 2>&1; echo $? >"$out/$name.code") & done
 wait

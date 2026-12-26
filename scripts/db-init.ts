@@ -45,7 +45,7 @@ try {
   }
 
   const url = (name: string) => `postgresql://${ROLE}:${password}@${HOST}:${PORT}/${name}`;
-  const env = (database: string, listen: string[], origins: string[]) =>
+  const env = (database: string, listen: string[], origins: string[], photos: string) =>
     [
       'APP_MODE=local',
       'ALLOW_INSECURE_HTTP=true',
@@ -53,11 +53,12 @@ try {
       `PIN_PEPPER=${randomBytes(32).toString('base64url')}`,
       `LISTEN=${listen.join(',')}`,
       `APP_ORIGINS=${origins.join(',')}`,
+      `PHOTO_DIR=${photos}`,
       '',
     ].join('\n');
   const write = (file: string, text: string) => writeFileSync(file, text, { mode: 0o600, flag: 'wx' });
-  write('.env', env('laundry_app_dev', ['127.0.0.1:5390', ...(lan ? [lan] : [])], ['http://127.0.0.1:5390', 'http://localhost:5390', ...(lan ? [`http://${lan}`] : [])]));
-  write('.env.demo', env('laundry_app_demo', ['127.0.0.1:5392'], ['http://127.0.0.1:5392', 'http://localhost:5392']));
+  write('.env', env('laundry_app_dev', ['127.0.0.1:5390', ...(lan ? [lan] : [])], ['http://127.0.0.1:5390', 'http://localhost:5390', ...(lan ? [`http://${lan}`] : [])], 'uploads/photos'));
+  write('.env.demo', env('laundry_app_demo', ['127.0.0.1:5392'], ['http://127.0.0.1:5392', 'http://localhost:5392'], 'uploads/demo-photos'));
   write('.env.test', `TEST_DATABASE_URL=${url('laundry_app_test')}\n`);
   console.log(`Peran ${ROLE} dan database ${DATABASES.join(', ')} siap. Rahasianya ada di ${files.join(', ')}.`);
 } finally {

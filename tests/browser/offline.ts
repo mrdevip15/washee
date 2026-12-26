@@ -65,6 +65,7 @@ await step('server mati: pesanan baru dengan foto dan pembayaran tersimpan, berk
   await page.getByText(t.sync.tempTag(tempCode(orderId))).waitFor();
   assert.equal(await page.locator('.tag-no').innerText(), tempCode(orderId));
   assert.equal(await page.locator('.photo-button img').count(), 1);
+  await hp.shoot('offline-1-pesanan-berkode-sementara');
 });
 
 await step('nota pesanan offline jelas menyebut kode sementara, di layar dan di teks WhatsApp', async () => {
@@ -87,6 +88,9 @@ await step('pindah tahap dan bayar pesanan lama juga jalan tanpa server', async 
   await page.getByRole('button', { name: t.pay.record('Rp10.000') }).click();
   await page.getByText('Rp26.000').first().waitFor();
   await page.getByText(t.sync.barOfflineWaiting(4)).waitFor();
+  await hp.go('/sync');
+  await page.getByRole('heading', { level: 1, name: t.sync.title }).waitFor();
+  await hp.shoot('offline-2-menunggu-dikirim');
 });
 
 await step('aplikasi ditutup lalu dibuka lagi, server masih mati: semuanya masih ada', async () => {
@@ -154,6 +158,7 @@ await step('keluar dengan antrean: diperingatkan, salinan data dihapus, antreann
   const dialog = page.getByRole('dialog', { name: t.sync.logoutTitle });
   await dialog.getByText(t.sync.logoutBody(1)).waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), t.common.cancel);
+  await hp.shoot('offline-3-keluar-dengan-antrean');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: t.settings.logout }).click();

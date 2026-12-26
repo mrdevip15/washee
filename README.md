@@ -3,9 +3,12 @@
 Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, dan nota WhatsApp,
 dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
 
-Yang sudah ada (Milestone 1): setup awal, login PIN, hak akses Owner/Admin di server, pesanan sampai lunas dan
-diambil, isi cucian, jejak perubahan, Kirim Nota, dan pengaturan toko, layanan, serta staf.
-Belum ada: antrean offline, foto, laporan uang, aplikasi pelanggan (lihat [keputusan](docs/decisions.md)).
+Yang sudah ada (Milestone 1 dan 2): seluruh sisi toko. Setup awal, login PIN, hak akses Owner/Admin di server,
+pesanan sampai lunas dan diambil, foto cucian, isi cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan
+"siap diambil", pelanggan dan riwayatnya, laporan uang, pengeluaran, piutang, pengembalian, serta mode offline yang
+mengirim sendiri begitu tersambung.
+Belum ada: aplikasi pelanggan, paket deploy, dan cadangan otomatis. Alasan tiap pilihan ada di
+[keputusan](docs/decisions.md); cara mencoba offline dan pemasangan di HP ada di [uji di HP](docs/uji-di-hp.md).
 
 ## Menyiapkan di PC baru
 
@@ -32,10 +35,14 @@ npm run serve
 | `npm run demo:reset` lalu `npm run serve:demo` | Mode demo berisi data contoh: http://127.0.0.1:5392 |
 | `npm run admin -- setup-code` | Kode setup baru, selama toko belum disiapkan |
 | `npm run admin -- reset-pin NAMA_PENGGUNA` | PIN acak baru untuk staf yang lupa; juga membuka akun yang terkunci |
-| `npm run typecheck`, `npm test` | Cek tipe, dan semua tes memakai PostgreSQL dalam memori |
-| `npm run test:pg` | Tes yang sama di PostgreSQL asli (`laundry_app_test`) |
+| `npm run check` | Cek tipe dan semua tes sekaligus, di database dalam memori dan di PostgreSQL asli (sekitar 1 menit) |
+| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, semua layar, cetak (sekitar 1 menit, setelah `npm run build`) |
+| `npm run typecheck`, `npm test`, `npm run test:pg` | Bagian-bagian dari `npm run check`, bila hanya perlu satu |
+
+Jalankan `check` dan `test:browser` bergantian, tidak bersamaan: bebannya membuat tes yang mengukur waktu gagal palsu.
 
 Kode setup tampil di `server.log` saat server pertama kali menyala. Kode berganti setiap server dinyalakan ulang.
+`npm run demo:reset` juga mengosongkan foto demo. Foto dan database `.env` tidak tersentuh.
 PIN demo: Sari (Owner) 135790, Dedi (Kasir) 246801, Yoga (Kurir) 975310.
 
 ## Setelah PC restart
@@ -66,4 +73,5 @@ Paket deploy, cadangan data, dan runbook dikerjakan di Milestone 5.
 | `web/` | Aplikasi yang dibuka di HP dan desktop |
 | `prisma/` | Model data dan migrasi |
 | `scripts/` | Menyiapkan database, data demo, menyalakan server lokal |
-| `tests/` | Tes unit dan API |
+| `tests/` | Tes unit dan API; `tests/browser/` untuk alur di Chrome |
+| `uploads/` | Foto cucian. Tidak ikut git, dan harus dicadangkan bersama database |

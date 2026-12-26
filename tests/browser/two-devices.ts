@@ -45,6 +45,7 @@ await step('dua ubahan pada pesanan yang sama: kedua versi tampil, lalu versi HP
   const card = dedi.page.getByRole('article');
   await card.getByText('Versi Dedi').waitFor();
   await card.getByText('Versi Sari').waitFor();
+  await dedi.shoot('bentrok-1-dua-versi-ubahan');
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: melati.id } })).note, 'Versi Sari');
   await card.getByRole('button', { name: t.sync.useMine }).click();
   await resolved();
@@ -79,6 +80,7 @@ await step('dibayar di dua HP: uang kedua tetap bisa dicatat, lalu dikembalikan'
   await online();
   await openCheck();
   await dedi.page.getByText(t.sync.payTooMuch('Rp51.000')).waitFor();
+  await dedi.shoot('bentrok-2-dibayar-dua-kali');
   await dedi.page.getByRole('button', { name: t.sync.recordExcess('Rp51.000', 'Rp51.000') }).click();
   await resolved();
   assert.equal(await db.payment.count({ where: { orderId: raka.id } }), 2);

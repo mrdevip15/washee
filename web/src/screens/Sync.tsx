@@ -207,7 +207,7 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
       <Versions
         mine={mineLabel}
         theirs={serverLabel}
-        rows={[{ label: op.kind === 'pay' ? t.pay.amount : t.refund.amount, mine: `${amount} (${t.payMethods[op.body.method]})\n${op.byName} · ${f.when(op.shownAt, now)}`, theirs: op.kind === 'pay' ? (server.cancelledAt ? t.tag.cancelled : due ? t.tag.owed(f.money(due)) : t.order.fullyPaid) : `${t.refund.held} ${f.money(server.paid)}` }]}
+        rows={[{ label: op.kind === 'pay' ? t.order.paid : t.refund.amount, mine: `${amount} (${t.payMethods[op.body.method]})\n${op.byName} · ${f.when(op.shownAt, now)}`, theirs: op.kind === 'pay' ? (server.cancelledAt ? t.tag.cancelled : due ? t.tag.owed(f.money(due)) : t.order.fullyPaid) : `${t.refund.held} ${f.money(server.paid)}` }]}
       />
     );
     if (op.kind === 'pay' && (code === 'PAYMENT_TOO_LARGE' || code === 'ORDER_CLOSED')) {
