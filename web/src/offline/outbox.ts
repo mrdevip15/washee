@@ -5,6 +5,7 @@
 import type { BootDto, OrderResultDto } from '../../../shared/api';
 import { ApiFailure, type Call, type FailureCode } from '../lib/api';
 import { newId } from '../lib/id';
+import { keepStorage } from '../lib/storage';
 import type { DeviceDb, PhotoBlob } from './db';
 import { saveCopies } from './mirror';
 import { requestOf, type Op, type OpBody, type OpKind, type OpOf, type WorkView } from './ops';
@@ -77,6 +78,7 @@ export class Outbox {
         await this.db.ops.bulkAdd(rows);
         await this.db.blobs.bulkAdd(blobs);
       });
+      keepStorage();
       return rows.map((r) => r.id);
     } catch {
       throw new ApiFailure('STORAGE');

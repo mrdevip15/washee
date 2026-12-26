@@ -80,7 +80,7 @@ function AddPhotos({ room, onAdd }: { room: number; onAdd: (photos: ReadyPhoto[]
   };
   if (room <= 0) return <Typography variant="body2" color="text.secondary">{t.photos.limit(PHOTO_LIMIT)}</Typography>;
   return (
-    <Stack direction="row" spacing={1}>
+    <Stack direction="row" useFlexGap spacing={1}>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-hidden tabIndex={-1} data-testid="camera" onChange={(e) => void pick(e.currentTarget)} />
       <input ref={gallery} type="file" accept="image/*" multiple hidden aria-hidden tabIndex={-1} data-testid="gallery" onChange={(e) => void pick(e.currentTarget)} />
       <Tip title={t.photos.takeTip}>

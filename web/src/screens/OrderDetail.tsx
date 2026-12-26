@@ -290,7 +290,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
       {dialog === 'refund' && order.paid > 0 && <RefundDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === 'message' && customer && <MessageDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
       {dialog === 'nota' && customer && <NotaDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
-      <ConfirmDialog open={dialog === 'cancel'} title={t.order.cancelTitle(tag)} confirmLabel={t.order.cancel} onClose={() => setDialog(null)} onConfirm={() => void cancel()}>
+      <ConfirmDialog open={dialog === 'cancel'} title={t.order.cancelTitle(tag)} confirmLabel={t.order.cancel} stayLabel={t.common.dontCancel} onClose={() => setDialog(null)} onConfirm={() => void cancel()}>
         <Typography sx={{ mb: 2 }}>
           {t.order.cancelBody}
           {order.paid > 0 && ` ${t.order.cancelRefund(f.money(order.paid))}`}

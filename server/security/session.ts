@@ -30,8 +30,11 @@ declare global {
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** Awalan __Host- membuat browser menolak cookie tanpa Secure atau dari subdomain lain. */
-export const cookieName = (env: Pick<Env, 'secure'>) => (env.secure ? '__Host-tl_session' : 'tl_session');
+/**
+ * Awalan __Host- membuat browser menolak cookie tanpa Secure atau dari subdomain lain. Di uji lokal (http) namanya memuat
+ * port, karena cookie tidak membedakan port: masuk ke mode demo tidak boleh mengeluarkan orang dari aplikasinya.
+ */
+export const cookieName = (env: Pick<Env, 'secure' | 'listen'>) => (env.secure ? '__Host-tl_session' : ['tl_session', ...env.listen.slice(0, 1).map((l) => l.port)].join('_'));
 const cookieOptions = (env: Pick<Env, 'secure'>): CookieOptions => ({ httpOnly: true, secure: env.secure, sameSite: 'strict', path: '/' });
 
 /** Menghapus sesi lama milik cookie ini (bila ada), supaya token selalu baru setelah masuk. */
@@ -47,7 +50,7 @@ export const setSessionCookie = (res: Response, env: Env, token: string) =>
   res.cookie(cookieName(env), token, { ...cookieOptions(env), maxAge: ABSOLUTE_MS });
 export const clearSessionCookie = (res: Response, env: Env) => res.clearCookie(cookieName(env), cookieOptions(env));
 
-export function readToken(req: Request, env: Pick<Env, 'secure'>): string | null {
+export function readToken(req: Request, env: Pick<Env, 'secure' | 'listen'>): string | null {
   const name = `${cookieName(env)}=`;
   const found = (req.headers.cookie ?? '').split(';').map((c) => c.trim()).find((c) => c.startsWith(name));
   const token = found?.slice(name.length);

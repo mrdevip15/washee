@@ -8,6 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:pg": "node --env-file=.env.test node_modules/vitest/vitest.mjs run",
+    "check": "bash scripts/check.sh all",
+    "test:browser": "bash scripts/browser.sh",
     "build:web": "vite build web",
     "build:server": "vite build server",
     "build": "npm run generate && npm run typecheck && npm run build:web && npm run build:server",

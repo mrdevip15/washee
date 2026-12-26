@@ -166,7 +166,7 @@ function ExpenseDialog({ expense, day: startDay, onClose, onSaved }: { expense?:
           )}
         </Block>
       )}
-      <ConfirmDialog open={voiding} title={t.expense.voidTitle} confirmLabel={t.expense.void} blocked={!reason.trim()} onClose={() => setVoiding(false)} onConfirm={cancel}>
+      <ConfirmDialog open={voiding} title={t.expense.voidTitle} confirmLabel={t.expense.void} stayLabel={t.common.dontCancel} blocked={!reason.trim()} onClose={() => setVoiding(false)} onConfirm={cancel}>
         <Typography sx={{ mb: 2 }}>{t.expense.voidBody}</Typography>
         <TextField label={t.expense.voidReason} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
       </ConfirmDialog>

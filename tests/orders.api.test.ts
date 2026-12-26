@@ -165,6 +165,9 @@ test('Admin cabang lain tidak bisa melihat atau mengubah apa pun di cabang ini',
     adminB.post(`${inB}/${order.id}/stage`, stage('received', 'washing')),
     adminB.post(`${inB}/${order.id}/payments`, { id: randomUUID(), method: 'cash', amount: 1000 }),
     adminB.post(`${inB}/${order.id}/cancel`, { eventId: randomUUID(), reason: '' }),
+    adminB.post(`${inB}/${order.id}/refunds`, { id: randomUUID(), method: 'cash', amount: 1000, reason: '' }),
+    adminB.post(`${inB}/${order.id}/drops`, { eventId: randomUUID(), what: 'payment', method: 'cash', amount: 1000 }),
+    adminB.post(`${inB}/${order.id}/contacts`, { eventId: randomUUID(), about: 'ready' }),
   ];
   for (const reply of await Promise.all(attempts)) expect([reply.status, reply.code]).toEqual([404, 'NOT_FOUND']);
   expect((await adminB.post(inB, draft({ customer: { id: order.customerId } }))).code).toBe('CUSTOMER_NOT_FOUND');
@@ -172,6 +175,8 @@ test('Admin cabang lain tidak bisa melihat atau mengubah apa pun di cabang ini',
   const changesB = (await adminB.get(`/branches/${s.branchB}/changes`)).body as ChangesDto;
   expect(changesB.orders.map((o) => o.id)).not.toContain(order.id);
   expect((await owner.get(`/branches/${s.branchB}/changes`)).status).toBe(200);
+  // Tidak ada jejak apa pun yang tertinggal di pesanan cabang A.
+  expect(await server.db.orderEvent.count({ where: { orderId: order.id } })).toBe(1);
   expect((await adminA.get(`${orders}/${order.id}`)).body.order.stage).toBe('received');
 });
 

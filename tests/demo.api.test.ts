@@ -1,17 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { requireDatabase } from '../scripts/databases';
 import { seedDemo } from '../scripts/demo-data';
-import type { BootDto, ChangesDto, StatusDto } from '../shared/api';
+import type { BootDto, ChangesDto, ExpenseDto, ReportDto, StatusDto } from '../shared/api';
 import { DEMO_ACCOUNTS } from '../shared/demo';
 import { STAGES } from '../shared/domain';
-import { isLate } from '../shared/nota';
+import { dueOf, owedBackOf } from '../shared/money';
+import { contactKind, isLate } from '../shared/nota';
 import { isWeakPin } from '../shared/pin';
 import { startServer, testEnv, type TestServer } from './harness';
 
 let server: TestServer;
 beforeAll(async () => {
   server = await startServer();
-  await seedDemo(server.db, testEnv);
+  await seedDemo(server.db, { ...testEnv, photoDir: server.photoDir });
 });
 afterAll(() => server.close());
 
@@ -33,9 +34,28 @@ test('demo memperlihatkan semua tahap, yang terlambat, dan yang belum lunas', as
   const { orders, now, unpaid } = (await client.get<ChangesDto>(`/branches/${boot.branches[0].id}/changes`)).body;
   expect(new Set(orders.map((o) => o.stage))).toEqual(new Set(STAGES));
   expect(orders.some((o) => isLate(o, new Date(now)))).toBe(true);
-  expect(unpaid).toBe(orders.reduce((sum, o) => sum + o.total - o.paid, 0));
+  expect(unpaid).toBe(orders.reduce((sum, o) => sum + dueOf(o), 0));
   expect(unpaid).toBeGreaterThan(0);
   expect(new Set(orders.map((o) => o.tagNo)).size).toBe(orders.length);
+});
+
+test('demo memperlihatkan fitur uang, foto, pesan WhatsApp, dan pesanan yang lahir saat offline', async () => {
+  const owner = server.client();
+  const boot = (await owner.post<BootDto>('/auth/login', { username: DEMO_ACCOUNTS[0].username, pin: DEMO_ACCOUNTS[0].pin })).body;
+  const branch = `/branches/${boot.branches[0].id}`;
+  const { orders } = (await owner.get<ChangesDto>(`${branch}/changes`)).body;
+  expect(orders.some((o) => owedBackOf(o) > 0) && orders.some((o) => o.refunded > 0)).toBe(true);
+  const waiting = orders.filter((o) => o.stage === 'ready' && !o.cancelledAt);
+  expect(new Set(waiting.map(contactKind))).toEqual(new Set(['ready', 'reminder']));
+  expect(orders.some((o) => o.events.some((e) => e.recordedAt))).toBe(true);
+  const [withPhoto] = orders.filter((o) => o.photos.length);
+  expect((await owner.download(`${branch}/orders/${withPhoto.id}/photos/${withPhoto.photos[0].id}`)).headers.get('content-type')).toBe('image/jpeg');
+  const today = new Date();
+  const day = (ago: number) => new Date(today.getTime() - ago * 86_400_000).toISOString().slice(0, 10);
+  const { totals } = (await owner.get<ReportDto>(`${branch}/reports?from=${day(45)}&to=${day(-1)}`)).body;
+  expect(Math.min(totals.paidIn, totals.refunded, totals.spent)).toBeGreaterThan(0);
+  const expenses = (await owner.get<ExpenseDto[]>(`${branch}/expenses?from=${day(45)}&to=${day(-1)}`)).body;
+  expect(expenses.some((e) => e.voidedAt) && expenses.some((e) => e.events.some((x) => x.kind === 'edited'))).toBe(true);
 });
 
 test('skrip yang mengosongkan data menolak database lain', () => {

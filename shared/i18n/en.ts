@@ -5,6 +5,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export const en: Dictionary = {
   common: {
     cancel: 'Cancel',
+    dontCancel: 'Don’t cancel',
     save: 'Save',
     close: 'Close',
     back: 'Back',

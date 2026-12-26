@@ -13,7 +13,7 @@ function Rows({ rows, empty }: { rows: MoneyRowDto[]; empty: string }) {
   const t = useT();
   if (!rows.length) return <Typography color="text.secondary">{empty}</Typography>;
   return (
-    <Box sx={{ display: 'grid', gap: 1 }}>
+    <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {rows.map((r) => (
         <a key={r.id} className="menu-row" href={`#/order/${r.id}`}>
           <Box component="span" sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '1.4rem', bgcolor: r.cancelled ? mutedTag : stageColor[r.stage], borderRadius: 1, px: 1 }}>

@@ -4,6 +4,7 @@ import type { ErrorCode } from '../errors';
 export const id = {
   common: {
     cancel: 'Batal',
+    dontCancel: 'Tidak jadi',
     save: 'Simpan',
     close: 'Tutup',
     back: 'Kembali',

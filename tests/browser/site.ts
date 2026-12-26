@@ -1,0 +1,160 @@
+/**
+ * Aplikasi hasil build di server sungguhan yang bisa dimatikan dan dinyalakan lagi, dibuka lewat Chrome yang terpasang.
+ * Databasenya sementara dan dalam memori (atau PostgreSQL tes bila TEST_DATABASE_URL diisi), dengan data demo fiktif.
+ */
+import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import type { Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { chromium, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core';
+import { seedDemo } from '../../scripts/demo-data';
+import { createApp } from '../../server/app';
+import { DEMO_ACCOUNTS } from '../../shared/demo';
+import { DICTIONARIES, type Dictionary } from '../../shared/i18n';
+import type { Lang } from '../../shared/domain';
+import { openDatabase, testEnv } from '../harness';
+
+export const PHONE = { width: 360, height: 740 };
+export const DESKTOP = { width: 1280, height: 800 };
+export type Who = (typeof DEMO_ACCOUNTS)[number]['username'];
+
+const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
+
+export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true } = {}) {
+  if (!existsSync(path.join(build, 'sw.js'))) throw new Error(`Belum ada hasil build di ${build}. Jalankan: npm run build:web`);
+  // Salinan sendiri, supaya tes bisa memasang "versi baru" tanpa menyentuh hasil build.
+  const webDir = temp('web');
+  cpSync(build, webDir, { recursive: true });
+  const { db, close } = await openDatabase();
+  const url = `http://127.0.0.1:${port}`;
+  const env = { ...testEnv, origins: [url], trustProxy: 0, photoDir: temp('foto') };
+  if (seed) await seedDemo(db, env);
+  const errors: string[] = [];
+  let server: Server | null = null;
+  const start = () =>
+    new Promise<void>((resolve) => {
+      server = createApp({ db, env, webDir, log: (message, error) => errors.push(`${message} ${String(error)}`) }).listen(port, '127.0.0.1', () => resolve());
+    });
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      if (!server) return resolve();
+      server.closeAllConnections();
+      server.close(() => resolve());
+      server = null;
+    });
+  await start();
+
+  const browsers: BrowserContext[] = [];
+  const folders: string[] = [webDir, env.photoDir];
+  /** Satu perangkat dengan penyimpanan sendiri. Folder yang sama = perangkat yang sama setelah aplikasi ditutup. */
+  const device = async (options: BrowserContextOptions & { folder?: string; lang?: Lang } = {}): Promise<Device> => {
+    const { folder = temp('hp'), lang = 'id', ...rest } = options;
+    if (!folders.includes(folder)) folders.push(folder);
+    const phone = (rest.viewport ?? PHONE).width < 600;
+    const context = await chromium.launchPersistentContext(folder, {
+      channel: 'chrome',
+      headless: true,
+      viewport: PHONE,
+      ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
+      timezoneId: 'Asia/Makassar',
+      locale: lang === 'id' ? 'id-ID' : 'en-GB',
+      ...rest,
+    });
+    browsers.push(context);
+    context.setDefaultTimeout(8_000);
+    // tsx menyisipkan pembantu ini ke fungsi yang dijalankan di dalam halaman.
+    await context.addInitScript('window.__name = (f) => f');
+    // Tidak ada chat WhatsApp yang boleh benar-benar terbuka selama tes.
+    await context.route(/wa\.me|whatsapp/, (route) => route.abort());
+    return new Device(url, context, folder, lang);
+  };
+  return {
+    url,
+    db,
+    env,
+    webDir,
+    errors,
+    start,
+    stop,
+    device,
+    close: async () => {
+      await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+      await stop();
+      await close();
+      for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    },
+  };
+}
+export type Site = Awaited<ReturnType<typeof startSite>>;
+
+export class Device {
+  readonly t: Dictionary;
+  readonly problems: string[] = [];
+  page!: Page;
+  constructor(
+    readonly url: string,
+    readonly context: BrowserContext,
+    readonly folder: string,
+    readonly lang: Lang,
+  ) {
+    this.t = DICTIONARIES[lang];
+  }
+  /** Membuka tab baru; galat JavaScript dan pelanggaran CSP dicatat. */
+  async open(route = '/'): Promise<Page> {
+    const page = await this.context.newPage();
+    page.on('pageerror', (e) => this.problems.push(`pageerror ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !/Failed to load resource|net::ERR|ERR_CONNECTION/.test(m.text())) this.problems.push(`console ${m.text()}`);
+    });
+    await page.goto(`${this.url}/#${route}`);
+    await page.evaluate((lang) => localStorage.setItem('tl-lang', JSON.stringify(lang)), this.lang);
+    this.page = page;
+    return page;
+  }
+  async signIn(who: Who): Promise<Page> {
+    const page = this.page ?? (await this.open());
+    await page.reload();
+    const account = DEMO_ACCOUNTS.find((a) => a.username === who)!;
+    await page.getByRole('button', { name: new RegExp(`^${account.name}`) }).click();
+    for (const digit of account.pin) await page.locator('.pin-key', { hasText: digit }).click();
+    const skip = page.getByRole('button', { name: this.t.tour.skip });
+    await skip.or(page.getByText(this.t.today.section(this.t.today.late, 0).slice(0, 4)).first()).first().waitFor();
+    if (await skip.isVisible()) await skip.click();
+    await page.getByRole('heading', { level: 1, name: this.t.today.title }).waitFor();
+    return page;
+  }
+  /** Aplikasi siap dibuka tanpa server: service worker aktif dan mengendalikan halaman ini. */
+  async readyOffline(): Promise<void> {
+    await this.page.evaluate(() => navigator.serviceWorker.ready);
+    await this.page.reload();
+    await this.page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  }
+  go = async (route: string) => {
+    await this.page.evaluate((to) => (location.hash = to), route);
+  };
+}
+
+let failed = 0;
+const started = Date.now();
+setTimeout(() => {
+  console.log('GAGAL  berhenti setelah 100 detik');
+  process.exit(1);
+}, 100_000).unref();
+export async function step(name: string, work: () => Promise<unknown>): Promise<void> {
+  try {
+    await work();
+    console.log(`  ok    ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`  GAGAL ${name}\n        ${String((error as Error).message ?? error).split('\n').slice(0, 14).join('\n        ')}`);
+  }
+}
+export function finish(name: string, site: Site, ...devices: Device[]): never {
+  const problems = [...devices.flatMap((d) => d.problems), ...site.errors];
+  if (problems.length) {
+    failed++;
+    console.log(`  GAGAL galat di browser atau server:\n        ${[...new Set(problems)].slice(0, 10).join('\n        ')}`);
+  }
+  console.log(`${failed ? 'GAGAL' : 'ok'}  ${name} (${Math.round((Date.now() - started) / 1000)} dtk)`);
+  process.exit(failed ? 1 : 0);
+}

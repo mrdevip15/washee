@@ -1,4 +1,5 @@
 /** Perubahan di perangkat ini yang belum diterima server: yang tinggal menunggu, dan yang butuh keputusan. */
+import ArrowBack from '@mui/icons-material/ArrowBack';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import DeleteOutline from '@mui/icons-material/DeleteOutlined';
@@ -13,10 +14,11 @@ import { priceLines, type PricedLine } from '../../../shared/pricing';
 import { tagText } from '../../../shared/temp-code';
 import type { Op } from '../offline/ops';
 import type { OrderView } from '../offline/project';
+import { go } from '../lib/router';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Block, ConfirmDialog, Tip } from '../ui/common';
+import { Block, ConfirmDialog, IconAction, Tip } from '../ui/common';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 
@@ -339,15 +341,22 @@ export function Sync() {
 
   return (
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
-      <Typography variant="h1">{t.sync.title}</Typography>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <IconAction label={t.common.back} onClick={() => (history.length > 1 ? history.back() : go('/'))}>
+          <ArrowBack />
+        </IconAction>
+        <Typography variant="h1">{t.sync.title}</Typography>
+      </Stack>
       <Alert severity={!online ? 'warning' : ops.length ? 'info' : 'success'} sx={{ mt: 2 }}>
         {!online ? t.sync.statusOffline : ops.length ? t.sync.statusPending : t.sync.statusDone}
       </Alert>
-      <Tip title={t.sync.sendNowTip}>
-        <Button variant="outlined" startIcon={<CloudSyncOutlined />} loading={busy} loadingPosition="start" onClick={() => void send()} sx={{ mt: 1.5 }}>
-          {t.sync.sendNow}
-        </Button>
-      </Tip>
+      {ops.length > check.length && (
+        <Tip title={t.sync.sendNowTip}>
+          <Button variant="outlined" startIcon={<CloudSyncOutlined />} loading={busy} loadingPosition="start" onClick={() => void send()} sx={{ mt: 1.5 }}>
+            {t.sync.sendNow}
+          </Button>
+        </Tip>
+      )}
 
       {check.length > 0 && (
         <Block title={t.sync.checkTitle(check.length)}>

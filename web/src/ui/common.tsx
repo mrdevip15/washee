@@ -32,6 +32,8 @@ interface ConfirmProps {
   open: boolean;
   title: string;
   confirmLabel: string;
+  /** Pengganti "Batal" bila yang ditanyakan sendiri sebuah pembatalan. */
+  stayLabel?: string;
   /** false untuk konfirmasi yang bukan aksi berbahaya. */
   danger?: boolean;
   /** Tombolnya mati selama ada isian wajib yang masih kosong. */
@@ -42,7 +44,7 @@ interface ConfirmProps {
 }
 
 /** Konfirmasi: fokus awal di Batal, Esc dan klik latar menutup. */
-export function ConfirmDialog({ open, title, confirmLabel, danger = true, blocked, onConfirm, onClose, children }: ConfirmProps) {
+export function ConfirmDialog({ open, title, confirmLabel, stayLabel, danger = true, blocked, onConfirm, onClose, children }: ConfirmProps) {
   const t = useT();
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
@@ -50,7 +52,7 @@ export function ConfirmDialog({ open, title, confirmLabel, danger = true, blocke
       <DialogContent>{children}</DialogContent>
       <DialogActions sx={{ p: 2, pt: 0, flexWrap: 'wrap', gap: 1, '& > :not(style) ~ :not(style)': { ml: 0 } }}>
         <Button variant="outlined" autoFocus onClick={onClose}>
-          {t.common.cancel}
+          {stayLabel ?? t.common.cancel}
         </Button>
         <Button
           variant="contained"

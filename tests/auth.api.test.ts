@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { resetPinOnServer } from '../server/accounts';
 import { cookieName, IDLE_MS } from '../server/security/session';
 import { accountKey } from '../server/security/throttle';
-import { ORIGIN, PIN, seedShop, startServer, testEnv, type Seeded, type TestServer } from './harness';
+import { ORIGIN, PIN, seedShop, startServer, testEnv, type Client, type Seeded, type TestServer } from './harness';
 
 let server: TestServer;
 let s: Seeded;
@@ -37,7 +39,8 @@ test('mode aman memakai cookie __Host- dengan Secure', async () => {
   await seedShop(secure.db);
   const reply = await secure.client().post('/auth/login', { username: 'owner', pin: PIN.owner });
   const cookie = reply.headers.getSetCookie()[0];
-  expect(cookieName({ secure: true })).toBe('__Host-tl_session');
+  expect(cookieName({ secure: true, listen: [{ host: '127.0.0.1', port: 8080 }] })).toBe('__Host-tl_session');
+  expect(cookieName({ secure: false, listen: [{ host: '127.0.0.1', port: 5392 }, { host: '192.168.1.8', port: 5391 }] })).toBe('tl_session_5392');
   expect(cookie).toMatch(/^__Host-tl_session=/);
   expect(cookie).toContain('Secure');
   expect(cookie).toContain('Path=/');
@@ -140,38 +143,38 @@ test('Owner terakhir tidak bisa dinonaktifkan atau diturunkan, juga saat dua Own
   expect(await server.db.account.count({ where: { role: 'OWNER', active: true } })).toBe(1);
 });
 
-test('setiap rute menegakkan peran di server', async () => {
-  const id = randomUUID();
-  const staffRoutes: [string, string][] = [
-    ['GET', '/me'],
-    ['POST', '/me/tour-seen'],
-    ['POST', '/me/pin'],
-    ['GET', `/branches/${s.branchA}/changes`],
-    ['POST', `/branches/${s.branchA}/orders`],
-    ['GET', `/branches/${s.branchA}/orders/${id}`],
-    ['PUT', `/branches/${s.branchA}/orders/${id}`],
-    ['POST', `/branches/${s.branchA}/orders/${id}/stage`],
-    ['POST', `/branches/${s.branchA}/orders/${id}/payments`],
-    ['POST', `/branches/${s.branchA}/orders/${id}/cancel`],
+/** Semua rute, dibaca dari server/app.ts sendiri, supaya rute baru tidak bisa lolos dari tes ini. */
+function routes(): { group: string; method: string; path: string; ownerOnly: boolean }[] {
+  const source = readFileSync(path.join(import.meta.dirname, '../server/app.ts'), 'utf8');
+  const plain = [...source.matchAll(/\b(api|settings|branch)\.(get|post|put|patch|delete)\('([^']+)'(, ownerOnly)?/g)];
+  const actions = [...source.matchAll(/\borderAction\('(\w+)'/g)];
+  return [
+    ...plain.map(([, group, method, route, owner]) => ({ group, method: method.toUpperCase(), path: route, ownerOnly: group === 'settings' || !!owner })),
+    ...actions.map(([, name]) => ({ group: 'branch', method: 'POST', path: `/orders/:id/${name}`, ownerOnly: false })),
   ];
-  const ownerRoutes: [string, string][] = [
-    ['PUT', `/settings/branches/${s.branchA}`],
-    ['POST', '/settings/services'],
-    ['PUT', `/settings/services/${s.kiloan}`],
-    ['GET', '/settings/staff'],
-    ['POST', '/settings/staff'],
-    ['PUT', `/settings/staff/${s.adminB}`],
-    ['POST', `/settings/staff/${s.adminB}/pin`],
-  ];
+}
+
+test('setiap rute menegakkan peran dan cabang di server', async () => {
+  const prefix: Record<string, string> = { api: '', settings: '/settings', branch: `/branches/${s.branchA}` };
+  const open = ['/status', '/setup/check-code', '/setup', '/auth/login', '/auth/logout'];
+  const all = routes().filter((r) => !(r.group === 'api' && open.includes(r.path)));
+  // Penjaga pembacanya sendiri: bila cara menulis rute di app.ts berubah, jumlahnya tidak diam-diam menjadi nol.
+  expect(all.filter((r) => r.group === 'branch').length).toBeGreaterThanOrEqual(20);
+  expect(all.filter((r) => r.ownerOnly).map((r) => r.path)).toContain('/reports');
+
   const nobody = server.client();
   const customer = await server.signIn(s.customerAccount);
-  const admin = await server.signIn(s.adminA);
-  for (const [method, url] of [...staffRoutes, ...ownerRoutes]) {
-    const body = method === 'GET' ? undefined : {};
-    expect([url, (await nobody.send(method, url, body)).code]).toEqual([url, 'UNAUTHENTICATED']);
-    expect([url, (await customer.send(method, url, body)).code]).toEqual([url, 'FORBIDDEN']);
+  const adminA = await server.signIn(s.adminA);
+  const adminB = await server.signIn(s.adminB);
+  for (const r of all) {
+    const url = prefix[r.group] + r.path.replace(/:\w+/g, () => randomUUID());
+    const body = r.method === 'GET' ? undefined : {};
+    const codeFor = async (who: Client) => [r.method, r.path, (await who.send(r.method, url, body)).code];
+    expect(await codeFor(nobody)).toEqual([r.method, r.path, 'UNAUTHENTICATED']);
+    expect(await codeFor(customer)).toEqual([r.method, r.path, 'FORBIDDEN']);
+    if (r.ownerOnly) expect(await codeFor(adminA)).toEqual([r.method, r.path, 'FORBIDDEN']);
+    if (r.group === 'branch') expect(await codeFor(adminB)).toEqual([r.method, r.path, 'NOT_FOUND']);
   }
-  for (const [method, url] of ownerRoutes) expect([url, (await admin.send(method, url, method === 'GET' ? undefined : {})).code]).toEqual([url, 'FORBIDDEN']);
 });
 
 test('permintaan dari alamat lain, tanpa Origin, atau bukan JSON ditolak', async () => {
