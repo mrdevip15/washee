@@ -163,7 +163,7 @@ export function Setup() {
       staff,
     });
     tab.set(DRAFT, null);
-    enter(boot);
+    await enter(boot);
   };
 
   const submit = async (e: FormEvent) => {

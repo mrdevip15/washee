@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 export const go = (path: string) => {
   location.hash = path;
@@ -10,6 +10,36 @@ const read = () => location.hash.replace(/^#/, '') || '/';
 
 /** Dipasang oleh formulir yang belum disimpan; menerima alamat yang mau dituju. */
 let blocker: ((path: string) => void) | null = null;
+/** Lembar isian yang sedang terbuka di atas halaman. */
+let sheets = 0;
+const watchers = new Set<() => void>();
+const changed = () => watchers.forEach((tell) => tell());
+const setBlocker = (next: typeof blocker) => {
+  blocker = next;
+  changed();
+};
+
+/** Ada isian yang sedang dikerjakan di tab ini, jadi halamannya tidak boleh dimuat ulang. */
+export const useFilling = () =>
+  useSyncExternalStore(
+    (tell) => {
+      watchers.add(tell);
+      return () => watchers.delete(tell);
+    },
+    () => blocker !== null || sheets > 0,
+  );
+
+export function useSheetOpen(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    sheets++;
+    changed();
+    return () => {
+      sheets--;
+      changed();
+    };
+  }, [open]);
+}
 
 export function useRoute() {
   const [path, setPath] = useState(read);
@@ -49,18 +79,16 @@ export function useLeaveGuard(dirty: boolean): LeaveGuard {
   const [target, setTarget] = useState<string | null>(null);
   useEffect(() => {
     if (!dirty) return;
-    blocker = setTarget;
+    setBlocker(setTarget);
     const warn = (e: BeforeUnloadEvent) => blocker && e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => {
-      blocker = null;
+      setBlocker(null);
       window.removeEventListener('beforeunload', warn);
     };
   }, [dirty]);
   return useMemo(() => {
-    const release = () => {
-      blocker = null;
-    };
+    const release = () => setBlocker(null);
     return {
       target,
       leaveTo: (path) => (blocker ? setTarget(path) : go(path)),

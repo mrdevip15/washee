@@ -3,7 +3,8 @@ import { Button, type ButtonProps } from '@mui/material';
 import { useState } from 'react';
 import type { OrderDto } from '../../../shared/api';
 import { STAGES } from '../../../shared/domain';
-import { tagNumber } from '../../../shared/i18n';
+import { dueOf } from '../../../shared/money';
+import { tagText } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
@@ -13,12 +14,13 @@ import { ConfirmDialog, Tip } from './common';
 /** Memindahkan pesanan ke tahap lain; bila ditolak karena sudah berubah, layar langsung diperbarui. */
 export function useMove() {
   const { moveTo, refresh } = useSession();
-  const { notifyError } = useToast();
+  const { notify, notifyError } = useToast();
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const move = async (order: OrderDto, to: OrderDto['stage']) => {
     setBusy(true);
     try {
-      await moveTo(order, to);
+      if ((await moveTo(order, to)).queued) notify(t.sync.savedHere);
     } catch (error) {
       notifyError(error);
       if (failedWith(error, 'STALE', 'ORDER_CLOSED')) await refresh().catch(() => {});
@@ -40,8 +42,8 @@ export function AdvanceButton({ order, board, ...props }: Props) {
   const next = STAGES[STAGES.indexOf(order.stage) + 1];
   if (!next) return null;
 
-  const tag = tagNumber(order.tagNo);
-  const due = order.total - order.paid;
+  const tag = tagText(order);
+  const due = dueOf(order);
   return (
     <>
       <Tip title={board ? t.board.moveTip(tag, t.stages[next]) : t.order.markTip(t.stages[next])}>

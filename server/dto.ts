@@ -1,19 +1,47 @@
-import type { BootDto, BranchDto, ChangesDto, CustomerDto, OrderDto, OrderEventDto, ServiceDto } from '../shared/api';
+import type { BootDto, BranchDto, ChangesDto, CustomerDto, OrderDto, OrderEventDto, ServiceDto, TraceDto } from '../shared/api';
 import type { Timezone } from '../shared/domain';
 import type { PricedLine } from '../shared/pricing';
+import { balanceTotals } from './balances';
 import type { Db, Tx } from './db';
 import type { Prisma } from './generated/prisma/client';
 import type { Actor } from './security/session';
+import { isLateRecord } from './stamp';
+
+const name = { select: { name: true } } as const;
+const asc = 'asc' as const;
+/** Kejadian selalu urut menurut waktunya, beserta nama pembuat dan pengirimnya. */
+export const traceInclude = { orderBy: [{ at: asc }, { recordedAt: asc }, { id: asc }], include: { account: name, madeBy: name } };
 
 export const orderInclude = {
   lines: { orderBy: { position: 'asc' } },
-  payments: { orderBy: { paidAt: 'asc' }, include: { account: { select: { name: true } } } },
-  events: { orderBy: [{ at: 'asc' }, { id: 'asc' }], include: { account: { select: { name: true } } } },
+  payments: { orderBy: { paidAt: 'asc' }, include: { account: name } },
+  refunds: { select: { amount: true } },
+  photos: { where: { removedAt: null }, orderBy: [{ takenAt: 'asc' }, { id: 'asc' }], include: { account: name } },
+  events: traceInclude,
 } satisfies Prisma.OrderInclude;
 
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
-export const paidOf = (order: Pick<OrderRow, 'payments'>) => order.payments.reduce((sum, p) => sum + p.amount, 0);
+const sum = (rows: { amount: number }[]) => rows.reduce((total, r) => total + r.amount, 0);
+/** Uang yang masih dipegang toko: pembayaran dikurangi pengembalian. */
+export const netPaid = (order: Pick<OrderRow, 'payments' | 'refunds'>) => sum(order.payments) - sum(order.refunds);
+
+interface TraceRow {
+  id: string;
+  at: Date;
+  recordedAt: Date;
+  clockDoubt: boolean;
+  account: { name: string };
+  madeBy: { name: string } | null;
+}
+export const traceDto = (e: TraceRow): TraceDto => ({
+  id: e.id,
+  at: e.at.toISOString(),
+  by: (e.madeBy ?? e.account).name,
+  ...(isLateRecord(e.at, e.recordedAt) ? { recordedAt: e.recordedAt.toISOString() } : {}),
+  ...(e.clockDoubt ? { doubt: true as const } : {}),
+  ...(e.madeBy ? { sentBy: e.account.name } : {}),
+});
 
 export const lineDto = (l: PricedLine): PricedLine => ({
   serviceId: l.serviceId,
@@ -35,7 +63,8 @@ export const orderDto = (o: OrderRow): OrderDto => ({
   lines: o.lines.map(lineDto),
   contents: { tops: o.tops, bottoms: o.bottoms, underwear: o.underwear, others: o.others, othersNote: o.othersNote },
   total: o.total,
-  paid: paidOf(o),
+  paid: netPaid(o),
+  refunded: sum(o.refunds),
   note: o.note,
   receivedAt: o.receivedAt.toISOString(),
   dueAt: o.dueAt.toISOString(),
@@ -43,11 +72,13 @@ export const orderDto = (o: OrderRow): OrderDto => ({
   cancelledAt: o.cancelledAt?.toISOString() ?? null,
   cancelReason: o.cancelReason,
   payments: o.payments.map((p) => ({ id: p.id, method: p.method, amount: p.amount, at: p.paidAt.toISOString(), by: p.account.name })),
-  events: o.events.map((e) => ({ id: e.id, at: e.at.toISOString(), by: e.account.name, kind: e.kind, data: e.data }) as OrderEventDto),
+  photos: o.photos.map((p) => ({ id: p.id, at: p.takenAt.toISOString(), by: p.account.name, width: p.width, height: p.height })),
+  events: o.events.map((e) => ({ ...traceDto(e), kind: e.kind, data: e.data }) as OrderEventDto),
   version: o.version,
+  editRev: o.editRev,
 });
 
-export const customerDto = (c: CustomerDto): CustomerDto => ({ id: c.id, name: c.name, phone: c.phone });
+export const customerDto = (c: { id: string; name: string; phone: string; lastOrderAt: Date | null }): CustomerDto => ({ id: c.id, name: c.name, phone: c.phone, lastOrderAt: c.lastOrderAt?.toISOString() ?? null });
 
 const branchDto = (b: { id: string; name: string; address: string; phone: string; timezone: string }): BranchDto => ({
   id: b.id,
@@ -90,17 +121,12 @@ export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>): P
   };
 }
 
-async function unpaidTotal(db: Db, branchId: string): Promise<number> {
-  const [{ unpaid }] = await db.$queryRaw<{ unpaid: number }[]>`
-    SELECT (
-      COALESCE((SELECT SUM(total) FROM "Order" WHERE "branchId" = ${branchId}::uuid AND "cancelledAt" IS NULL), 0)
-      - COALESCE((SELECT SUM(p.amount) FROM "Payment" p JOIN "Order" o ON o.id = p."orderId" WHERE o."branchId" = ${branchId}::uuid AND o."cancelledAt" IS NULL), 0)
-    )::float8 AS unpaid`;
-  return unpaid;
-}
-
+const DAY = 24 * 3_600_000;
 /** Pesanan selesai yang lebih lama dari ini tidak ikut di muatan pertama; tetap bisa dibuka lewat ID. */
-const RECENT_MS = 3 * 24 * 3_600_000;
+const RECENT_MS = 3 * DAY;
+/** Pelanggan yang disimpan perangkat untuk mode offline; sisanya dicari lewat server. */
+const CUSTOMER_MS = 180 * DAY;
+const CUSTOMER_LIMIT = 1000;
 
 /**
  * Perubahan sejak kursor `since` (0 = muatan pertama).
@@ -112,16 +138,23 @@ export async function changesDto(db: Db, branchId: string, since: number, now = 
   const { rev } = await db.branch.findUniqueOrThrow({ where: { id: branchId }, select: { rev: true } });
   const { configRev } = await db.shop.findUniqueOrThrow({ where: { id: 1 }, select: { configRev: true } });
   const recent = new Date(now.getTime() - RECENT_MS);
-  const [orders, customers] = await Promise.all([
-    db.order.findMany({
-      where: since
-        ? { branchId, rev: { gt: since } }
-        : { branchId, OR: [{ cancelledAt: null, stage: { not: 'picked_up' } }, { stageAt: { gt: recent } }, { cancelledAt: { gt: recent } }] },
-      include: orderInclude,
-      orderBy: { rev: 'asc' },
+  const orders = await db.order.findMany({
+    where: since
+      ? { branchId, rev: { gt: since } }
+      : { branchId, OR: [{ cancelledAt: null, stage: { not: 'picked_up' } }, { stageAt: { gt: recent } }, { cancelledAt: { gt: recent } }] },
+    include: orderInclude,
+    orderBy: { rev: 'asc' },
+  });
+  const named = [...new Set(orders.map((o) => o.customerId))];
+  const [owners, others] = await Promise.all([
+    db.customer.findMany({ where: { branchId, id: { in: named } } }),
+    db.customer.findMany({
+      where: { branchId, id: { notIn: named }, ...(since ? { rev: { gt: since } } : { lastOrderAt: { gt: new Date(now.getTime() - CUSTOMER_MS) } }) },
+      orderBy: { lastOrderAt: { sort: 'desc', nulls: 'last' } },
+      ...(since ? {} : { take: CUSTOMER_LIMIT }),
     }),
-    db.customer.findMany({ where: { branchId, rev: { gt: since } }, orderBy: { name: 'asc' } }),
   ]);
-  const unpaid = since === rev && since > 0 ? null : await unpaidTotal(db, branchId);
+  const customers = [...owners, ...others];
+  const unpaid = since === rev && since > 0 ? null : (await balanceTotals(db, branchId)).owed;
   return { rev, configRev, now: now.toISOString(), unpaid, orders: orders.map(orderDto), customers: customers.map(customerDto) };
 }

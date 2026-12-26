@@ -2,22 +2,26 @@ import Add from '@mui/icons-material/Add';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import { Alert, Autocomplete, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { useRef, useState } from 'react';
-import type { CustomerDto, OrderDto } from '../../../shared/api';
+import { useEffect, useState } from 'react';
+import type { CustomerDto, CustomerPageDto, OrderDto } from '../../../shared/api';
 import { countPieces, EMPTY_CONTENTS, GARMENTS, PAY_METHODS, SPEEDS, type Contents, type Garment, type PayMethod, type Speed, type Unit } from '../../../shared/domain';
-import { localName, tagNumber } from '../../../shared/i18n';
+import { localName } from '../../../shared/i18n';
 import { isPhone, phoneKey, waNumber } from '../../../shared/phone';
 import { dueFrom, parseQty, priceLines, sameWork } from '../../../shared/pricing';
+import { tagText } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
 import { newId } from '../lib/id';
 import { replace, useLeaveGuard } from '../lib/router';
-import { useSession } from '../state/app';
+import type { OpOf } from '../offline/ops';
+import { deviceDb, useSession } from '../state/app';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
 import { Block, IconAction, LeaveDialog, Tip } from '../ui/common';
 import { MoneyField } from '../ui/MoneyField';
+import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
 import { Stepper } from '../ui/Stepper';
 import { condensed } from '../ui/theme';
+import { MethodPicker } from './OrderDialogs';
 
 type PayChoice = 'later' | PayMethod | 'deposit';
 
@@ -32,8 +36,36 @@ interface Row {
   offer: { price: number; hours: number; kept: boolean } | null;
 }
 
-export function OrderForm({ editing }: { editing?: OrderDto }) {
-  const { boot, customers, customer: findCustomer, f, now, createOrder, updateOrder, refresh } = useSession();
+/** Pelanggan yang cocok menurut server, termasuk yang lama tidak datang dan tidak tersimpan di perangkat. */
+function useCustomerSearch(query: string): CustomerDto[] {
+  const { call, branch, online } = useSession();
+  const [found, setFound] = useState<CustomerDto[]>([]);
+  useEffect(() => {
+    const q = query.trim();
+    if (!online || q.length < 2) return setFound([]);
+    let active = true;
+    const timer = setTimeout(() => {
+      call<CustomerPageDto>('GET', `/branches/${branch.id}/customers?q=${encodeURIComponent(q.slice(0, 60))}`).then(
+        ({ customers }) => active && setFound(customers.map(({ id, name, phone, lastOrderAt }) => ({ id, name, phone, lastOrderAt }))),
+        () => {},
+      );
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, online, call, branch.id]);
+  return found;
+}
+
+const matching = (customers: CustomerDto[], text: string) => {
+  const q = text.trim().toLowerCase();
+  const digits = q.replace(/\D/g, '').replace(/^(62|0)/, '');
+  return customers.filter((c) => `${c.name} · ${c.phone}`.toLowerCase().includes(q) || (digits.length >= 3 && phoneKey(c.phone).includes(digits)));
+};
+
+export function OrderForm({ editing, customerId }: { editing?: OrderDto; customerId?: string }) {
+  const { boot, customers: nearby, customer: findCustomer, f, now, save: send, refresh } = useSession();
   const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
   const decimal = lang === 'id' ? ',' : '.';
@@ -41,12 +73,10 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
 
   // ID dibuat sekali per formulir: menekan Simpan lagi setelah sambungan putus tidak menggandakan pesanan.
   const [ids] = useState(() => ({ order: newId(), customer: newId(), payment: newId() }));
-  // Kiriman ulang perubahan yang sama memakai ID yang sama; isi yang berbeda selalu mendapat ID baru.
-  const lastEdit = useRef({ body: '', eventId: '' });
   // Versi yang dibuka pertama kali; perubahan dari perangkat lain sesudahnya ditolak server, bukan ditimpa.
   const [before] = useState(editing);
 
-  const [customer, setCustomer] = useState<CustomerDto | null>((before && findCustomer(before.customerId)) ?? null);
+  const [customer, setCustomer] = useState<CustomerDto | null>(findCustomer(before?.customerId ?? customerId ?? '') ?? null);
   const [isNew, setIsNew] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -57,6 +87,10 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
   const [choice, setChoice] = useState<PayChoice>('later');
   const [deposit, setDeposit] = useState('');
   const [depositMethod, setDepositMethod] = useState<PayMethod>('cash');
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const [query, setQuery] = useState('');
+  const found = useCustomerSearch(isNew ? phone : query);
+  const customers = found.length ? [...nearby, ...found.filter((c) => !nearby.some((n) => n.id === c.id))] : nearby;
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -106,11 +140,11 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
               ? t.orderForm.errService
               : !priced.ok
                 ? t.errors[priced.error]
-                : before && total < before.paid
-                  ? t.errors.TOTAL_BELOW_PAID
-                  : !before && choice === 'deposit' && (depositValue <= 0 || depositValue >= total)
-                    ? t.orderForm.errDeposit
-                    : null;
+                : !before && choice === 'deposit' && (depositValue <= 0 || depositValue >= total)
+                  ? t.orderForm.errDeposit
+                  : null;
+  // Total di bawah uang yang sudah dibayar boleh, asal kasir tahu kelebihannya harus dikembalikan.
+  const excess = before ? Math.max(0, before.paid - total) : 0;
 
   const setCount = (g: Garment, n: number) => setContents((c) => ({ ...c, [g]: Math.min(MAX_PIECES, Math.max(0, n)) }));
   const bump = (row: Row, direction: 1 | -1) => {
@@ -120,56 +154,44 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
 
   const dirty = before
     ? isNew || customer?.id !== before.customerId || note !== before.note || JSON.stringify(contents) !== JSON.stringify(before.contents) || !sameWork(before, { speed, lines })
-    : input.length > 0 || pieces > 0 || !!name || !!phone || !!note || !!customer;
+    : input.length > 0 || pieces > 0 || !!name || !!phone || !!note || photos.length > 0 || (!!customer && customer.id !== customerId);
   const guard = useLeaveGuard(dirty);
-  const opened = (order: OrderDto) => {
-    notify(t.orderForm.saved(tagNumber(order.tagNo)));
+  const opened = async (id: string, queued: boolean) => {
+    const saved = await deviceDb.orders.get(id);
+    notify(queued ? (before ? t.sync.savedHere : t.orderForm.savedOffline(tagText({ id, tagNo: null }))) : t.orderForm.saved(tagText({ id, tagNo: saved?.tagNo ?? before?.tagNo ?? null })));
     guard.release();
-    replace(`/order/${order.id}`);
+    replace(`/order/${id}`);
   };
 
   const save = async () => {
     setTried(true);
     if (error || busy) return;
+    // Tidak ada yang berubah, jadi tidak ada yang perlu dikirim.
+    if (before && !dirty) return replace(`/order/${before.id}`);
     setBusy(true);
-    const work = {
-      customer: isNew ? { id: ids.customer, name, phone } : { id: customer!.id },
-      speed,
-      lines: input,
-      contents,
-      note,
-      expectedTotal: total,
-    };
+    const who = isNew ? { id: ids.customer, name: name.trim(), phone: phone.trim() } : customer!;
+    const work = { customer: isNew ? who : { id: who.id }, speed, lines: input, contents, note: note.trim(), expectedTotal: total };
+    const view = { customer: { id: who.id, name: who.name, phone: who.phone }, lines, dueAt };
     try {
       if (before) {
-        const body = JSON.stringify(work);
-        if (lastEdit.current.body !== body) lastEdit.current = { body, eventId: newId() };
-        const order = await updateOrder(before.id, { eventId: lastEdit.current.eventId, baseVersion: before.version, ...work });
-        opened(order);
-      } else {
-        const order = await createOrder({
-          id: ids.order,
-          ...work,
-          // Pesanan gratis tidak punya pembayaran untuk dicatat.
-          payment: choice === 'later' || total === 0 ? null : { id: ids.payment, ...(choice === 'deposit' ? { method: depositMethod, amount: depositValue } : { method: choice, amount: null }) },
-        });
-        opened(order);
+        const op: OpOf<'update'>['body'] = { baseEdit: before.editRev, ...work, ...(excess ? { allowExcess: true } : {}) };
+        const { queued } = await send({ orderId: before.id, op: { kind: 'update', body: op, view } });
+        return await opened(before.id, queued);
       }
-      return;
+      // Jumlahnya selalu ditulis, supaya uang yang diterima tidak ikut berubah bila harganya ternyata sudah berganti.
+      const payment = choice === 'later' || total === 0 ? null : { id: ids.payment, ...(choice === 'deposit' ? { method: depositMethod, amount: depositValue } : { method: choice, amount: total }) };
+      const { queued } = await send(
+        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, payment }, view, configRev: boot.shop.configRev } },
+        ...photos.map((p) => photoOp(ids.order, p)),
+      );
+      return await opened(ids.order, queued);
     } catch (failure) {
-      if (!before && failedWith(failure, 'ID_CONFLICT')) {
-        // Simpan pertama ternyata sampai ke server, lalu isian diubah sebelum dicoba lagi.
-        notify(t.orderForm.alreadySaved, 'warning');
-        guard.release();
-        return replace(`/order/${ids.order}`);
-      }
-      if (before && failedWith(failure, 'STALE', 'ORDER_CLOSED')) notify(failedWith(failure, 'STALE') ? t.orderForm.stale : t.errors.ORDER_CLOSED, 'error');
+      if (failedWith(failure, 'STALE')) notify(t.orderForm.stale, 'error');
       else notifyError(failure);
-      if (failedWith(failure, 'PRICE_CHANGED', 'SERVICE_INACTIVE', 'SERVICE_NOT_FOUND', 'EXPRESS_NOT_AVAILABLE', 'STALE')) await refresh().catch(() => {});
+      if (failedWith(failure, 'PRICE_CHANGED', 'SERVICE_INACTIVE', 'SERVICE_NOT_FOUND', 'EXPRESS_NOT_AVAILABLE', 'STALE', 'ORDER_CLOSED')) await refresh().catch(() => {});
     }
     setBusy(false);
   };
-
 
   return (
     <Box sx={{ maxWidth: 720, mx: 'auto' }}>
@@ -177,7 +199,7 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
         <IconAction label={t.common.back} onClick={() => guard.leaveTo(before ? `/order/${before.id}` : '/')}>
           <ArrowBack />
         </IconAction>
-        <Typography variant="h1">{before ? t.orderForm.editTitle(tagNumber(before.tagNo)) : t.orderForm.newTitle}</Typography>
+        <Typography variant="h1">{before ? t.orderForm.editTitle(tagText(before)) : t.orderForm.newTitle}</Typography>
       </Stack>
 
       <Block title={t.orderForm.customer}>
@@ -211,7 +233,7 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
                 {t.orderForm.phoneKnown(known.name)}
               </Alert>
             )}
-            {customers.length > 0 && (
+            {nearby.length > 0 && (
               <Button variant="text" onClick={() => setIsNew(false)}>
                 {t.orderForm.pickExisting}
               </Button>
@@ -224,6 +246,7 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
                 options={customers}
                 value={customer}
                 onChange={(_, v) => setCustomer(v)}
+                onInputChange={(_, text, reason) => setQuery(reason === 'input' ? text : '')}
                 getOptionLabel={(c) => `${c.name} · ${c.phone}`}
                 getOptionKey={(c) => c.id}
                 isOptionEqualToValue={(a, b) => a.id === b.id}
@@ -238,6 +261,8 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
                   </li>
                 )}
                 noOptionsText={t.orderForm.notFound}
+                // Nomornya dicari dalam bentuk penulisan apa pun: 0812, +62 812, atau 62812.
+                filterOptions={(all, { inputValue }) => matching(all, inputValue).slice(0, 50)}
                 openText={t.orderForm.openList}
                 closeText={t.orderForm.closeList}
                 clearText={t.orderForm.clear}
@@ -343,6 +368,12 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
         </Box>
       </Block>
 
+      {!before && (
+        <Block title={t.orderForm.photos}>
+          <PhotoDrafts value={photos} onChange={setPhotos} />
+        </Block>
+      )}
+
       <Block title={t.orderForm.note}>
         <TextField label={t.orderForm.noteLabel} value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
       </Block>
@@ -368,13 +399,7 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
           {choice === 'deposit' && (
             <Stack spacing={1.5} sx={{ mt: 1.5 }}>
               <MoneyField label={t.orderForm.depositAmount} value={deposit} onValue={setDeposit} error={tried && (depositValue <= 0 || depositValue >= total)} />
-              <ToggleButtonGroup exclusive fullWidth color="primary" value={depositMethod} onChange={(_, v: PayMethod | null) => v && setDepositMethod(v)} aria-label={t.orderForm.depositMethod}>
-                {PAY_METHODS.map((m) => (
-                  <ToggleButton key={m} value={m}>
-                    {t.payMethods[m]}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
+              <MethodPicker value={depositMethod} onChange={setDepositMethod} label={t.orderForm.depositMethod} />
             </Stack>
           )}
         </Block>
@@ -387,6 +412,11 @@ export function OrderForm({ editing }: { editing?: OrderDto }) {
         {tried && error && (
           <Alert severity="error" sx={{ flex: '1 0 100%', py: 0.25 }}>
             {error}
+          </Alert>
+        )}
+        {excess > 0 && !error && (
+          <Alert severity="warning" sx={{ flex: '1 0 100%', py: 0.25 }}>
+            {t.orderForm.excess(f.money(excess))}
           </Alert>
         )}
         <Box sx={{ flex: '1 1 96px', minWidth: 0 }} aria-live="polite">

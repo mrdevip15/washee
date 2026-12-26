@@ -10,6 +10,7 @@ import { priceLines, sumAmounts } from '../shared/pricing';
 import { SERVICE_PRESETS } from '../shared/presets';
 import type { Db } from '../server/db';
 import { addPayment, changeStage, createOrder } from '../server/orders';
+import { recordPrice } from '../server/prices';
 import { hashPin, type PinConfig } from '../server/security/pin';
 
 interface Seed {
@@ -56,6 +57,9 @@ export async function seedDemo(db: Db, config: PinConfig, now = new Date()): Pro
 
   await db.service.createMany({ data: SERVICE_PRESETS.map(({ common: _, ...s }, position) => ({ id: randomUUID(), ...s, position })) });
   const services = await db.service.findMany();
+  await db.$transaction(async (tx) => {
+    for (const service of services) await recordPrice(tx, service.id);
+  });
   const people = PEOPLE.map((name, i) => ({ id: randomUUID(), name: `${name} (contoh)`, phone: `0800-0000-00${String(i + 1).padStart(2, '0')}` }));
 
   const planned = SEEDS.map((seed) => {

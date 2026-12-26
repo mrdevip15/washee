@@ -1,10 +1,12 @@
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import CheckRounded from '@mui/icons-material/CheckRounded';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import SkipNext from '@mui/icons-material/SkipNext';
 import { Box, Button, Dialog, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
 import { useT } from '../state/language';
 import { Art, Tip } from '../ui/common';
+import { stageColor } from '../ui/theme';
 
 /** Tur singkat; Owner mendapat satu halaman tambahan tentang harga dan staf. */
 export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) {
@@ -16,6 +18,15 @@ export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) 
     { art: <Art name="shop" />, title: t.tour.boardTitle, body: t.tour.boardBody },
     { art: <Art name="empty" width={300} />, title: t.tour.todayTitle, body: t.tour.todayBody },
     { art: <Art name="ready" />, title: t.tour.noteTitle, body: t.tour.noteBody },
+    {
+      art: (
+        <Box sx={{ width: 160, height: 160, mx: 'auto', borderRadius: '36px', bgcolor: stageColor.ready, display: 'grid', placeItems: 'center' }}>
+          <CloudSyncOutlined sx={{ fontSize: 96 }} />
+        </Box>
+      ),
+      title: t.tour.offlineTitle,
+      body: t.tour.offlineBody,
+    },
     ...(owner ? [{ art: <img src="/img/icon.webp" alt="" width={160} height={160} style={{ display: 'block', margin: '0 auto', borderRadius: 36 }} />, title: t.tour.ownerTitle, body: t.tour.ownerBody }] : []),
   ];
   const page = pages[at];

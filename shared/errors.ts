@@ -30,6 +30,11 @@ export const ERROR_CODES = [
   'CUSTOMER_NOT_FOUND',
   'PAYMENT_TOO_LARGE',
   'TOTAL_BELOW_PAID',
+  'REFUND_TOO_LARGE',
+  'ACTOR_MISMATCH',
+  'EXPENSE_CLOSED',
+  'PHOTO_INVALID',
+  'PHOTO_LIMIT',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

@@ -2,6 +2,7 @@
  * Semua setelan server. Bawaannya mode produksi: apa pun yang tidak aman harus diminta dengan sengaja
  * lewat APP_MODE=local, dan server menolak jalan bila setelan lokal tertinggal di produksi.
  */
+import path from 'node:path';
 import { z } from 'zod';
 import { PIN_COST } from './security/pin';
 
@@ -15,6 +16,8 @@ export interface Env {
   /** true = cookie Secure + HSTS. */
   secure: boolean;
   trustProxy: number;
+  /** Folder foto cucian. Ikut dicadangkan bersama database. */
+  photoDir: string;
 }
 
 export class EnvError extends Error {}
@@ -27,6 +30,7 @@ const schema = z.object({
   APP_ORIGINS: z.string().min(1),
   ALLOW_INSECURE_HTTP: z.enum(['true', 'false']).default('false'),
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  PHOTO_DIR: z.string().min(1).default('uploads/photos'),
 });
 
 export function readEnv(source: Record<string, string | undefined>): Env {
@@ -59,5 +63,5 @@ export function readEnv(source: Record<string, string | undefined>): Env {
     throw new EnvError('Alamat http:// butuh ALLOW_INSECURE_HTTP=true (hanya untuk uji di jaringan sendiri).');
   }
 
-  return { mode: e.APP_MODE, databaseUrl: e.DATABASE_URL, pinPepper: e.PIN_PEPPER, pinCost: PIN_COST, listen, origins, secure: !insecure, trustProxy: e.TRUST_PROXY };
+  return { mode: e.APP_MODE, databaseUrl: e.DATABASE_URL, pinPepper: e.PIN_PEPPER, pinCost: PIN_COST, listen, origins, secure: !insecure, trustProxy: e.TRUST_PROXY, photoDir: path.resolve(e.PHOTO_DIR) };
 }

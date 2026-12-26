@@ -4,6 +4,7 @@ import type { serviceSchema, serviceUpdateSchema, shopUpdateSchema } from '../sh
 import { audit } from './accounts';
 import { lockShop, type Db, type Tx } from './db';
 import { ApiError } from './errors';
+import { recordPrice } from './prices';
 
 const bump = (tx: Tx) => tx.shop.update({ where: { id: 1 }, data: { configRev: { increment: 1 } } });
 
@@ -28,6 +29,7 @@ export async function createService(db: Db, actorId: string, input: z.output<typ
     const last = await tx.service.aggregate({ _max: { position: true } });
     await tx.service.create({ data: { ...input, position: (last._max.position ?? -1) + 1 } });
     await bump(tx);
+    await recordPrice(tx, input.id);
     await audit(tx, actorId, 'service.created', input);
   });
 }
@@ -40,6 +42,7 @@ export async function updateService(db: Db, actorId: string, id: string, input: 
     if (!input.active && (await tx.service.count({ where: { active: true, id: { not: id } } })) === 0) throw new ApiError('LAST_SERVICE');
     await tx.service.update({ where: { id }, data: input });
     await bump(tx);
+    await recordPrice(tx, id);
     await audit(tx, actorId, 'service.updated', { id, before: { ...before, createdAt: undefined, updatedAt: undefined }, after: input });
   });
 }

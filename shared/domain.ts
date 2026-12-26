@@ -31,3 +31,10 @@ export type Timezone = (typeof TIMEZONES)[number];
 export const TIMEZONE_ABBR: Record<Timezone, string> = { 'Asia/Jakarta': 'WIB', 'Asia/Makassar': 'WITA', 'Asia/Jayapura': 'WIT' };
 
 export const isDone = (stage: Stage) => stage === 'picked_up';
+
+export const EXPENSE_CATEGORIES = ['supplies', 'utilities', 'salary', 'rent', 'maintenance', 'transport', 'other'] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Alasan chat WhatsApp dibuka dari aplikasi. */
+export const CONTACT_KINDS = ['nota', 'ready', 'reminder'] as const;
+export type ContactKind = (typeof CONTACT_KINDS)[number];

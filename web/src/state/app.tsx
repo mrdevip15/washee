@@ -1,20 +1,35 @@
 /**
- * Pintu masuk aplikasi: memeriksa server, lalu memilih setup, login, atau aplikasi.
- * Setelah masuk, data cabang disimpan di memori dan diperbarui lewat kursor perubahan.
+ * Pintu masuk aplikasi: setup, login, atau aplikasi.
+ * Setelah masuk, layar membaca salinan di perangkat (web/src/offline) yang diperbarui dari server, ditambah antrean
+ * perubahan yang belum terkirim. Karena itu aplikasi tetap bisa dibuka dan dipakai tanpa sambungan.
  */
+import { liveQuery } from 'dexie';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BootDto, BranchDto, ChangesDto, CustomerDto, OrderDto, OrderResultDto, StatusDto } from '../../../shared/api';
-import type { PayMethod, Stage } from '../../../shared/domain';
+import type { BootDto, BranchDto, CustomerDto, OrderDto, OrderResultDto, StatusDto } from '../../../shared/api';
+import type { ContactKind, Stage } from '../../../shared/domain';
 import { formatters, type Formatters } from '../../../shared/i18n';
-import type { OrderCreateInput, OrderUpdateInput } from '../../../shared/schemas';
 import { rememberAccount } from '../lib/accounts';
-import { api, failedWith } from '../lib/api';
-import { newId } from '../lib/id';
+import { api, failedWith, type Call } from '../lib/api';
+import { go } from '../lib/router';
+import { DeviceDb } from '../offline/db';
+import { prune, pull, saveCopies } from '../offline/mirror';
+import type { Op } from '../offline/ops';
+import { Outbox, type NewOp } from '../offline/outbox';
+import { project, type OrderView } from '../offline/project';
 import { useLanguage } from './language';
+
+export const deviceDb = new DeviceDb();
+
+/** Tanpa kontak dengan server selama ini, data di perangkat tidak dibuka lagi. Sama dengan umur sesi terpanjang. */
+const OFFLINE_LIMIT = 7 * 24 * 3_600_000;
+const AWAY = ['NETWORK', 'UNAVAILABLE'] as const;
 
 export type Phase =
   | { kind: 'loading' }
   | { kind: 'unreachable' }
+  /** Browser menolak menyimpan apa pun, jadi antrean tidak bisa dijamin. */
+  | { kind: 'blocked' }
   | { kind: 'setup' }
   | { kind: 'login'; status: StatusDto; ended: boolean }
   | { kind: 'ready'; boot: BootDto };
@@ -22,55 +37,121 @@ export type Phase =
 interface AppState {
   phase: Phase;
   start: () => Promise<void>;
-  enter: (boot: BootDto) => void;
+  enter: (boot: BootDto) => Promise<void>;
+  /** Sesi sudah tidak berlaku: bersihkan salinan data, lalu ke layar masuk. Antrean tetap disimpan. */
   leave: (ended: boolean) => Promise<void>;
+  /** Keluar atas permintaan sendiri, juga tanpa sambungan. */
+  logout: () => Promise<void>;
   setBoot: (boot: BootDto) => void;
 }
 const AppCtx = createContext<AppState | null>(null);
 
+/** Kontak terakhir dengan server, menurut jam perangkat. */
+async function lastContact(savedAt: number): Promise<number> {
+  const cursor = await deviceDb.recall('cursor');
+  return cursor ? Math.max(savedAt, Date.parse(cursor.serverNow) - cursor.offset) : savedAt;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const current = useRef(phase);
+  current.current = phase;
 
-  const toLogin = useCallback(async (ended: boolean) => {
-    const status = await api<StatusDto>('GET', '/status');
-    setPhase(status.needsSetup ? { kind: 'setup' } : { kind: 'login', status, ended });
+  const toLogin = useCallback(async (ended: boolean, known?: BootDto) => {
+    try {
+      const status = await api<StatusDto>('GET', '/status');
+      setPhase(status.needsSetup ? { kind: 'setup' } : { kind: 'login', status, ended });
+    } catch {
+      setPhase(known ? { kind: 'login', status: { needsSetup: false, demo: known.shop.demo, shopName: known.shop.name }, ended } : { kind: 'unreachable' });
+    }
   }, []);
 
-  const enter = useCallback((boot: BootDto) => {
+  const enter = useCallback(async (boot: BootDto) => {
+    const before = (await deviceDb.recall('boot'))?.boot;
+    if (before && (before.me.id !== boot.me.id || before.branches[0]?.id !== boot.branches[0]?.id)) await deviceDb.clearCopies();
+    await deviceDb.keep('boot', { boot, at: Date.now() });
+    await deviceDb.forget('signedOut');
     rememberAccount(boot.me);
     setPhase({ kind: 'ready', boot });
   }, []);
 
-  const start = useCallback(async () => {
-    try {
-      enter(await api<BootDto>('GET', '/me'));
-    } catch (error) {
-      try {
-        if (!failedWith(error, 'UNAUTHENTICATED')) throw error;
-        await toLogin(false);
-      } catch {
-        setPhase({ kind: 'unreachable' });
-      }
-    }
-  }, [enter, toLogin]);
-
   const leave = useCallback(
     async (ended: boolean) => {
-      try {
-        await toLogin(ended);
-      } catch {
-        setPhase({ kind: 'unreachable' });
-      }
+      if (current.current.kind !== 'ready') return;
+      const { boot } = current.current;
+      current.current = { kind: 'loading' };
+      setPhase({ kind: 'loading' });
+      await deviceDb.clearCopies();
+      await toLogin(ended, boot);
     },
     [toLogin],
   );
 
+  const start = useCallback(async () => {
+    let cached: { boot: BootDto; at: number } | undefined;
+    try {
+      if (await deviceDb.recall('signedOut')) {
+        // Dulu keluar tanpa sambungan: matikan sesinya di server sebelum apa pun.
+        try {
+          await api('POST', '/auth/logout');
+          await deviceDb.forget('signedOut');
+        } catch {
+          return await toLogin(false);
+        }
+      }
+      cached = await deviceDb.recall('boot');
+      if (cached && Date.now() - (await lastContact(cached.at)) > OFFLINE_LIMIT) cached = undefined;
+    } catch {
+      return setPhase({ kind: 'blocked' });
+    }
+    // Langsung terbuka dari salinan di perangkat; pemeriksaannya menyusul.
+    if (cached) setPhase({ kind: 'ready', boot: cached.boot });
+    try {
+      await enter(await api<BootDto>('GET', '/me'));
+    } catch (error) {
+      if (failedWith(error, 'UNAUTHENTICATED', 'FORBIDDEN')) {
+        await deviceDb.clearCopies();
+        await toLogin(!!cached);
+      } else if (!cached) setPhase({ kind: 'unreachable' });
+    }
+  }, [enter, toLogin]);
+
+  const logout = useCallback(async () => {
+    try {
+      await api('POST', '/auth/logout');
+    } catch (error) {
+      if (!failedWith(error, ...AWAY)) throw error;
+      // Sesi di server masih hidup; dimatikan begitu tersambung, sebelum aplikasi bisa dibuka lagi.
+      await deviceDb.keep('signedOut', true);
+    }
+    go('/');
+    await leave(false);
+  }, [leave]);
+
   useEffect(() => void start(), [start]);
 
-  // Jawaban yang baru tiba setelah keluar tidak boleh membuka aplikasi lagi.
-  const setBoot = useCallback((boot: BootDto) => setPhase((p) => (p.kind === 'ready' ? { kind: 'ready', boot } : p)), []);
+  // Tab lain keluar, berganti orang, atau memuat pengaturan baru.
+  useEffect(() => {
+    const watching = liveQuery(() => deviceDb.recall('boot')).subscribe({
+      next: (stored) => {
+        const now = current.current;
+        if (now.kind !== 'ready') return;
+        if (!stored) void leave(false);
+        else if (JSON.stringify(stored.boot) !== JSON.stringify(now.boot)) setPhase({ kind: 'ready', boot: stored.boot });
+      },
+      error: () => {},
+    });
+    return () => watching.unsubscribe();
+  }, [leave]);
 
-  const value = useMemo<AppState>(() => ({ phase, start, enter, leave, setBoot }), [phase, start, enter, leave, setBoot]);
+  // Jawaban yang baru tiba setelah keluar tidak boleh membuka aplikasi lagi.
+  const setBoot = useCallback((boot: BootDto) => {
+    if (current.current.kind !== 'ready') return;
+    setPhase({ kind: 'ready', boot });
+    void deviceDb.keep('boot', { boot, at: Date.now() });
+  }, []);
+
+  const value = useMemo<AppState>(() => ({ phase, start, enter, leave, logout, setBoot }), [phase, start, enter, leave, logout, setBoot]);
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
 
@@ -80,9 +161,9 @@ export function useApp() {
   return value;
 }
 
-interface BranchData {
-  orders: Map<string, OrderDto>;
-  customers: Map<string, CustomerDto>;
+/** Hasil simpan. `queued`: baru tersimpan di perangkat ini, menunggu sambungan. */
+export interface Saved {
+  queued: boolean;
 }
 
 interface Session {
@@ -92,25 +173,29 @@ interface Session {
   f: Formatters;
   /** Jam server; ikut maju walau layar dibiarkan terbuka. */
   now: Date;
+  /** false hanya saat perangkat ini belum pernah memuat data cabang. */
   loaded: boolean;
   online: boolean;
-  /** Total piutang cabang menurut server. */
+  /** Total piutang cabang, termasuk perubahan di perangkat ini. */
   unpaid: number;
-  orders: OrderDto[];
+  orders: OrderView[];
   customers: CustomerDto[];
-  order: (id: string) => OrderDto | undefined;
+  order: (id: string) => OrderView | undefined;
   customer: (id: string) => CustomerDto | undefined;
-  /** Memanggil API cabang ini dan memasukkan hasilnya ke data di layar. */
+  /** Mengambil pesanan lama yang tidak ikut tersimpan di perangkat. */
   fetchOrder: (id: string) => Promise<OrderDto>;
-  createOrder: (input: OrderCreateInput) => Promise<OrderDto>;
-  updateOrder: (id: string, input: OrderUpdateInput) => Promise<OrderDto>;
-  moveTo: (order: OrderDto, to: Stage) => Promise<OrderDto>;
-  pay: (order: OrderDto, payment: { id: string; method: PayMethod; amount: number }) => Promise<OrderDto>;
-  cancelOrder: (order: OrderDto, reason: string) => Promise<OrderDto>;
-  /** Memuat ulang harga, profil, dan pesanan sekarang juga. */
+  /** Semua perubahan di perangkat ini yang belum diterima server, siapa pun pembuatnya. */
+  ops: Op[];
+  outbox: Outbox;
+  save: (...items: NewOp[]) => Promise<Saved>;
+  moveTo: (order: OrderDto, to: Stage) => Promise<Saved>;
+  contacted: (order: OrderDto, about: ContactKind) => void;
+  /** Naik setiap ada perubahan apa pun di cabang ini, termasuk pengeluaran: tanda bagi layar untuk memuat ulang. */
+  rev: number;
+  /** Mengirim antrean lalu memuat keadaan terbaru sekarang juga. */
   refresh: () => Promise<void>;
-  /** Panggilan API umum; sesi yang berakhir membawa pengguna ke layar masuk. */
-  call: typeof api;
+  /** Panggilan API langsung, untuk yang memang butuh server; sesi yang berakhir membawa pengguna ke layar masuk. */
+  call: Call;
   setBoot: (boot: BootDto) => void;
 }
 const SessionCtx = createContext<Session | null>(null);
@@ -118,43 +203,24 @@ const SessionCtx = createContext<Session | null>(null);
 const POLL_MS = 15_000;
 
 export function SessionProvider({ boot, children }: { boot: BootDto; children: ReactNode }) {
-  const { leave, setBoot } = useApp();
+  const { leave, start, setBoot } = useApp();
   const { lang } = useLanguage();
   const branch = boot.branches[0];
-  const base = `/branches/${branch.id}`;
+  const { id: myId, name: myName } = boot.me;
 
-  const [data, setData] = useState<BranchData>({ orders: new Map(), customers: new Map() });
-  const [loaded, setLoaded] = useState(false);
-  const [online, setOnline] = useState(true);
-  const [now, setNow] = useState(() => new Date());
-  const [unpaid, setUnpaid] = useState(0);
-  const rev = useRef(0);
-  const clockOffset = useRef(0);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [clock, setClock] = useState(Date.now);
   const configRev = useRef(boot.shop.configRev);
   configRev.current = boot.shop.configRev;
 
-  const merge = useCallback((orders: OrderDto[], customers: CustomerDto[]) => {
-    if (!orders.length && !customers.length) return;
-    setData((before) => {
-      const next: BranchData = { orders: new Map(before.orders), customers: new Map(before.customers) };
-      for (const c of customers) next.customers.set(c.id, c);
-      for (const o of orders) {
-        // Jawaban yang datang terlambat tidak boleh menimpa versi yang lebih baru.
-        const have = next.orders.get(o.id);
-        if (!have || have.version <= o.version) next.orders.set(o.id, o);
-      }
-      return next;
-    });
-  }, []);
-
-  const call = useCallback(
-    async <T,>(...args: Parameters<typeof api>): Promise<T> => {
+  const call = useCallback<Call>(
+    async (...args) => {
       try {
-        const result = await api<T>(...args);
+        const result = await api(...args);
         setOnline(true);
-        return result;
+        return result as never;
       } catch (error) {
-        if (failedWith(error, 'NETWORK')) setOnline(false);
+        setOnline(!failedWith(error, ...AWAY));
         if (failedWith(error, 'UNAUTHENTICATED')) void leave(true);
         throw error;
       }
@@ -162,45 +228,68 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
     [leave],
   );
 
-  const pull = useCallback(async () => {
-    const changes = await call<ChangesDto>('GET', `${base}/changes?since=${rev.current}`);
-    rev.current = Math.max(rev.current, changes.rev);
-    clockOffset.current = Date.parse(changes.now) - Date.now();
-    merge(changes.orders, changes.customers);
-    if (changes.unpaid !== null) setUnpaid(changes.unpaid);
-    setNow(new Date(changes.now));
-    setLoaded(true);
-    if (changes.configRev !== configRev.current) setBoot(await call<BootDto>('GET', '/me'));
-  }, [base, call, merge, setBoot]);
+  const outbox = useMemo(
+    () => new Outbox(deviceDb, call, { id: myId, name: myName }, branch.id, { onAccessLost: () => void start() }),
+    [call, myId, myName, branch.id, start],
+  );
 
+  const update = useCallback(async () => {
+    const latest = await pull(deviceDb, call, branch.id);
+    if (latest.configRev !== configRev.current) setBoot(await call<BootDto>('GET', '/me'));
+  }, [branch.id, call, setBoot]);
+
+  useEffect(() => void prune(deviceDb).catch(() => {}), []);
   useEffect(() => {
     let busy = false;
     const tick = async () => {
-      if (busy || document.hidden) return;
+      if (busy) return;
       busy = true;
-      // Kegagalan sudah tercermin di `online` atau di layar masuk; putaran berikutnya mencoba lagi.
-      await pull().catch(() => setNow(new Date(Date.now() + clockOffset.current)));
-      busy = false;
+      try {
+        // Kegagalan sudah tercermin di `online` atau di layar masuk; putaran berikutnya mencoba lagi.
+        const sent = (await deviceDb.ops.count()) ? await outbox.flush() : 'done';
+        if (!document.hidden && (sent === 'done' || sent === 'busy')) await update();
+      } catch {
+        // Lihat keterangan di atas.
+      } finally {
+        setClock(Date.now());
+        busy = false;
+      }
     };
     void tick();
     const timer = setInterval(tick, POLL_MS);
     const wake = () => void tick();
+    const lost = () => setOnline(false);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
+    window.addEventListener('offline', lost);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
+      window.removeEventListener('offline', lost);
     };
-  }, [pull]);
+  }, [outbox, update]);
+
+  const local = useLiveQuery(async () => {
+    const [orders, customers, ops, cursor] = await Promise.all([deviceDb.orders.toArray(), deviceDb.customers.toArray(), deviceDb.ops.orderBy('seq').toArray(), deviceDb.recall('cursor')]);
+    return { orders, customers, ops, cursor: cursor?.branchId === branch.id ? cursor : undefined };
+  }, [branch.id]);
+  const view = useMemo(() => {
+    const ops = (local?.ops ?? []).filter((op) => op.branchId === branch.id);
+    return project(local?.orders ?? [], local?.customers ?? [], ops);
+  }, [local, branch.id]);
+
+  const offset = local?.cursor?.offset ?? 0;
+  // Data baru ikut memajukannya, supaya kejadian barusan tidak terlihat di masa depan.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => new Date(Date.now() + offset), [clock, offset, local]);
 
   const value = useMemo<Session>(() => {
-    const send = async (method: 'GET' | 'POST' | 'PUT', path: string, body?: object) => {
-      const { order, customer } = await call<OrderResultDto>(method, `${base}/orders${path}`, body);
-      merge([order], [customer]);
+    const save = async (...items: NewOp[]): Promise<Saved> => {
+      const saved = await outbox.submit(items, online && navigator.onLine ? undefined : 0);
       // Menyusulkan angka yang hanya dihitung server, seperti total piutang.
-      if (method !== 'GET') void pull().catch(() => {});
-      return order;
+      if (!saved.queued) void update().catch(() => {});
+      return saved;
     };
     return {
       boot,
@@ -208,27 +297,33 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
       isOwner: boot.me.role === 'OWNER',
       f: formatters(lang, branch.timezone),
       now,
-      loaded,
+      loaded: !!local?.cursor,
       online,
-      unpaid,
-      orders: [...data.orders.values()],
-      customers: [...data.customers.values()].sort((a, b) => a.name.localeCompare(b.name)),
-      order: (id) => data.orders.get(id),
-      customer: (id) => data.customers.get(id),
-      fetchOrder: (id) => send('GET', `/${encodeURIComponent(id)}`),
-      createOrder: (input) => send('POST', '', input),
-      updateOrder: (id, input) => send('PUT', `/${id}`, input),
-      moveTo: (order, to) => send('POST', `/${order.id}/stage`, { eventId: newId(), from: order.stage, to }),
-      pay: (order, payment) => send('POST', `/${order.id}/payments`, payment),
-      cancelOrder: (order, reason) => send('POST', `/${order.id}/cancel`, { eventId: newId(), reason }),
+      unpaid: (local?.cursor?.unpaid ?? 0) + view.unpaidDelta,
+      orders: [...view.orders.values()],
+      customers: [...view.customers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      order: (id) => view.orders.get(id),
+      customer: (id) => view.customers.get(id),
+      fetchOrder: async (id) => {
+        const { order, customer } = await call<OrderResultDto>('GET', `/branches/${branch.id}/orders/${encodeURIComponent(id)}`);
+        await saveCopies(deviceDb, [order], [customer]);
+        return order;
+      },
+      ops: local?.ops ?? [],
+      outbox,
+      save,
+      moveTo: (order, to) => save({ orderId: order.id, op: { kind: 'stage', body: { from: order.stage, to } } }),
+      contacted: (order, about) => void save({ orderId: order.id, op: { kind: 'contact', body: { about } } }).catch(() => {}),
+      rev: local?.cursor?.rev ?? 0,
       refresh: async () => {
+        await outbox.flush();
         setBoot(await call<BootDto>('GET', '/me'));
-        await pull();
+        await update();
       },
       call,
       setBoot,
     };
-  }, [boot, branch, base, lang, now, loaded, online, unpaid, data, call, merge, pull, setBoot]);
+  }, [boot, branch, lang, now, local, view, online, outbox, call, update, setBoot]);
 
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }

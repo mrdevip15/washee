@@ -4,18 +4,20 @@
  * sementara per berkas tes, dan hanya di database yang namanya diawali laundry_app_test.
  */
 import { PGlite } from '@electric-sql/pglite';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
 import { PrismaPGlite } from 'pglite-prisma-adapter';
 import { emptyAllTables } from '../scripts/databases';
 import { createApp } from '../server/app';
+import { createDb } from '../server/db';
 import type { Env } from '../server/env';
 import { PrismaClient } from '../server/generated/prisma/client';
+import { recordPrice } from '../server/prices';
 import { hashPin } from '../server/security/pin';
 import { createSession } from '../server/security/session';
 import type { ErrorCode } from '../shared/errors';
@@ -31,15 +33,29 @@ export const testEnv: Env = {
   origins: [ORIGIN],
   secure: false,
   trustProxy: 1,
+  photoDir: '',
 };
 
 const migrations = path.resolve('prisma/migrations');
-const migrationSql = readdirSync(migrations, { withFileTypes: true })
+/** Urutan yang sama dengan `prisma migrate deploy`: satu berkas satu kali jalan. */
+const migrationFiles = readdirSync(migrations, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
   .sort()
-  .map((name) => readFileSync(path.join(migrations, name, 'migration.sql'), 'utf8'))
-  .join('\n');
+  .map((name) => ({ name, sql: readFileSync(path.join(migrations, name, 'migration.sql'), 'utf8') }));
+
+/** Data yang sudah ada sebelum migrasi berikutnya dijalankan. */
+export interface OldData {
+  after: string;
+  sql: string;
+}
+async function migrate(run: (sql: string) => Promise<unknown>, old?: OldData) {
+  if (old && !migrationFiles.some((m) => m.name === old.after)) throw new Error(`Migrasi ${old.after} tidak ada.`);
+  for (const { name, sql } of migrationFiles) {
+    await run(sql);
+    if (name === old?.after) await run(old.sql);
+  }
+}
 
 export const realPostgres = !!process.env.TEST_DATABASE_URL;
 
@@ -48,11 +64,12 @@ export function assertTestDatabase(url: string) {
   if (!/^laundry_app_test(_[a-z0-9]+)?$/.test(name)) throw new Error('Tes hanya boleh memakai database yang namanya diawali laundry_app_test.');
 }
 
-export async function openDatabase(): Promise<{ db: PrismaClient; close: () => Promise<void> }> {
+export async function openDatabase(old?: OldData): Promise<{ db: PrismaClient; close: () => Promise<void> }> {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) {
     const lite = await PGlite.create();
-    await lite.exec(migrationSql);
+    await migrate((sql) => lite.exec(sql), old);
+    await lite.exec("SET TIME ZONE 'UTC'");
     const db = new PrismaClient({ adapter: new PrismaPGlite(lite) });
     return { db, close: async () => (await db.$disconnect(), await lite.close()) };
   }
@@ -62,8 +79,8 @@ export async function openDatabase(): Promise<{ db: PrismaClient; close: () => P
   await admin.connect();
   await admin.query(`CREATE SCHEMA ${schema}`);
   await admin.query(`SET search_path TO ${schema}`);
-  await admin.query(migrationSql);
-  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max: 10, options: `-c search_path=${schema}` }, { schema }) });
+  await migrate((sql) => admin.query(sql), old);
+  const db = createDb(url, schema);
   return {
     db,
     close: async () => {
@@ -89,22 +106,30 @@ export class Client {
     readonly ip = '203.0.113.10',
   ) {}
 
-  async send<T = any>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
-    const response = await fetch(`${this.base}/api${url}`, {
+  request(method: string, url: string, body?: BodyInit, headers: Record<string, string> = {}): Promise<Response> {
+    return fetch(`${this.base}/api${url}`, {
       method,
-      headers: {
-        ...(method === 'GET' ? {} : { origin: ORIGIN }),
-        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        'x-forwarded-for': this.ip,
-        ...headers,
-      },
-      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+      headers: { ...(method === 'GET' ? {} : { origin: ORIGIN }), ...(this.cookie ? { cookie: this.cookie } : {}), 'x-forwarded-for': this.ip, ...headers },
+      body,
     });
+  }
+  private async reply<T>(response: Response): Promise<Reply<T>> {
     for (const line of response.headers.getSetCookie()) this.cookie = line.split(';')[0];
     const text = await response.text();
     const parsed = text ? JSON.parse(text) : undefined;
     return { status: response.status, body: parsed, code: parsed?.error?.code, headers: response.headers };
+  }
+  async send<T = any>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply<T>> {
+    const text = body === undefined || typeof body === 'string' ? body : JSON.stringify(body);
+    return this.reply<T>(await this.request(method, url, text, { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }));
+  }
+  /** Isi biner, misalnya foto. */
+  async raw<T = any>(method: string, url: string, body: Uint8Array, type: string, headers: Record<string, string> = {}): Promise<Reply<T>> {
+    return this.reply<T>(await this.request(method, url, new Uint8Array(body), { 'content-type': type, ...headers }));
+  }
+  async download(url: string): Promise<{ status: number; headers: Headers; data: Buffer }> {
+    const response = await this.request('GET', url);
+    return { status: response.status, headers: response.headers, data: Buffer.from(await response.arrayBuffer()) };
   }
   get = <T = any>(url: string) => this.send<T>('GET', url);
   post = <T = any>(url: string, body?: unknown) => this.send<T>('POST', url, body);
@@ -118,13 +143,15 @@ export interface TestServer {
   signIn: (accountId: string, ip?: string) => Promise<Client>;
   /** Mengosongkan semua tabel di antara tes. */
   reset: () => Promise<void>;
+  photoDir: string;
   /** Proses baru di atas database yang sama: meniru server yang dinyalakan ulang. */
   restart: () => Promise<void>;
   close: () => Promise<void>;
 }
 
-export async function startServer(env: Env = testEnv): Promise<TestServer> {
+export async function startServer(base_: Env = testEnv): Promise<TestServer> {
   const { db, close } = await openDatabase();
+  const env = { ...base_, photoDir: mkdtempSync(path.join(tmpdir(), 'laundry-foto-')) };
   let server: Server;
   let base = '';
   const listen = () =>
@@ -151,9 +178,11 @@ export async function startServer(env: Env = testEnv): Promise<TestServer> {
       await stop();
       await listen();
     },
+    photoDir: env.photoDir,
     close: async () => {
       await stop();
       await close();
+      rmSync(env.photoDir, { recursive: true, force: true });
     },
   };
 }
@@ -189,7 +218,8 @@ export async function seedShop(db: PrismaClient): Promise<Seeded> {
   await db.shop.create({ data: { id: 1, name: 'Laundry Tes' } });
   await db.branch.createMany({
     data: [
-      { id: s.branchA, name: 'A', timezone: 'Asia/Jakarta', ...place },
+      // Cabang pertama yang tampil bagi Owner selalu A.
+      { id: s.branchA, name: 'A', timezone: 'Asia/Jakarta', createdAt: new Date(Date.now() - 60_000), ...place },
       { id: s.branchB, name: 'B', timezone: 'Asia/Jayapura', ...place },
     ],
   });
@@ -205,6 +235,9 @@ export async function seedShop(db: PrismaClient): Promise<Seeded> {
       { id: s.bedcover, name: 'Bed cover', unit: 'item', priceRegular: 30000, hoursRegular: 72, priceExpress: 45000, hoursExpress: 24, position: 1 },
       { id: s.carpet, name: 'Karpet', unit: 'm2', priceRegular: 15000, hoursRegular: 96, position: 2 },
     ],
+  });
+  await db.$transaction(async (tx) => {
+    for (const id of [s.kiloan, s.bedcover, s.carpet]) await recordPrice(tx, id);
   });
   return s;
 }

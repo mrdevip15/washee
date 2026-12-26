@@ -8,6 +8,7 @@ import type { setupSchema, staffCreateSchema, staffUpdateSchema } from '../share
 import { lockShop, type Db, type Tx } from './db';
 import type { Env } from './env';
 import { ApiError } from './errors';
+import { recordPrice } from './prices';
 import { hashPin, verifyPin } from './security/pin';
 import { createSession } from './security/session';
 import { ACCOUNT_POLICY, accountKey, clearAttempts, IP_POLICY, refundAttempt, takeAttempt } from './security/throttle';
@@ -151,9 +152,16 @@ export async function resetPinOnServer(db: Db, env: Env, username: string): Prom
 const SETUP_LOCK = 727_001;
 
 export async function checkSetupCode(db: Db, code: string, ip: string): Promise<void> {
-  if (await db.shop.findUnique({ where: { id: 1 } })) throw new ApiError('SETUP_DONE');
+  const refuseSecondSetup = async () => {
+    if (await db.shop.findUnique({ where: { id: 1 } })) throw new ApiError('SETUP_DONE');
+  };
+  await refuseSecondSetup();
   const ticket = await takeAttempt(db, `setup:${ip}`, IP_POLICY);
-  if (!(await isSetupCode(db, code))) throw new ApiError('SETUP_CODE_WRONG');
+  if (!(await isSetupCode(db, code))) {
+    // Kodenya bisa baru saja hangus karena orang lain selesai lebih dulu; itu bukan kode yang salah.
+    await refuseSecondSetup();
+    throw new ApiError('SETUP_CODE_WRONG');
+  }
   await refundAttempt(db, ticket);
 }
 
@@ -179,6 +187,7 @@ export async function runSetup(db: Db, env: Env, input: z.output<typeof setupSch
     await tx.shop.create({ data: { id: 1, name: shopName, noteLang: input.lang } });
     const branch = await tx.branch.create({ data: { id: randomUUID(), name: shopName, ...place } });
     await tx.service.createMany({ data: input.services.map((s, position) => ({ ...s, position })) });
+    for (const service of input.services) await recordPrice(tx, service.id);
     for (const [i, person] of hashed.entries()) {
       await tx.account.create({ data: { ...person, createdAt: new Date(Date.now() + i), branches: { create: { branchId: branch.id } } } });
     }

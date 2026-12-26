@@ -1,16 +1,22 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import BlockIcon from '@mui/icons-material/Block';
+import CurrencyExchange from '@mui/icons-material/CurrencyExchange';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import ReportOutlined from '@mui/icons-material/ReportOutlined';
 import Undo from '@mui/icons-material/Undo';
+import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import type { OrderDto, OrderEventDto } from '../../../shared/api';
-import { countPieces, GARMENTS, STAGES } from '../../../shared/domain';
-import { localName, tagNumber, type Dictionary, type Formatters } from '../../../shared/i18n';
-import { contentsRows, isLate } from '../../../shared/nota';
+import { calendarDays } from '../../../shared/days';
+import { countPieces, STAGES } from '../../../shared/domain';
+import { localName } from '../../../shared/i18n';
+import { dueOf, owedBackOf } from '../../../shared/money';
+import { contentsRows, isLate, lastContact } from '../../../shared/nota';
+import { tagText, tempCode } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
+import type { OrderView } from '../offline/project';
 import { go } from '../lib/router';
 import { useSession } from '../state/app';
 import { useLanguage } from '../state/language';
@@ -18,44 +24,20 @@ import { useToast } from '../state/toast';
 import { AdvanceButton, useMove } from '../ui/AdvanceButton';
 import { TagStub } from '../ui/ClaimTag';
 import { ConfirmDialog, IconAction, Tip } from '../ui/common';
+import { eventText, traceText } from '../ui/events';
+import { OrderPhotos } from '../ui/Photos';
 import { stageColor } from '../ui/theme';
-import { NotaDialog, PayDialog } from './OrderDialogs';
+import { MessageDialog, NotaDialog, PayDialog, RefundDialog } from './OrderDialogs';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 const dashed = { borderTop: '2px dashed', borderColor: 'divider', pt: 1, mt: 1 } as const;
 
-/** Kejadian disimpan sebagai data, lalu ditulis sebagai kalimat dalam bahasa pembacanya. */
-export function eventText(e: OrderEventDto, t: Dictionary, f: Formatters): string {
-  switch (e.kind) {
-    case 'created':
-      return e.data.pieces ? t.events.createdPieces(t.pieces(e.data.pieces)) : t.events.created;
-    case 'details_edited': {
-      const [before, after] = e.data.total;
-      return before === after ? t.events.detailsEdited : t.events.totalChanged(f.money(before), f.money(after));
-    }
-    case 'contents_edited': {
-      const counts = GARMENTS.flatMap((g) => {
-        const change = e.data[g];
-        return change ? [`${t.garments[g]} ${change[0]} → ${change[1]}`] : [];
-      });
-      const { othersNote } = e.data;
-      return t.events.contentsEdited([...counts, ...(othersNote ? [t.events.othersNoteChanged(...othersNote)] : [])].join(', '));
-    }
-    case 'stage_changed':
-      return t.events.stageChanged(t.stages[e.data.to]);
-    case 'paid':
-      return t.events.paid(t.payMethods[e.data.method], f.money(e.data.amount));
-    case 'cancelled':
-      return e.data.reason ? t.events.cancelledReason(e.data.reason) : t.events.cancelled;
-  }
-}
-
-export function OrderDetail({ order }: { order: OrderDto }) {
-  const { customer: findCustomer, f, now, cancelOrder, refresh } = useSession();
+export function OrderDetail({ order }: { order: OrderView }) {
+  const { customer: findCustomer, branch, f, now, ops, save, refresh } = useSession();
   const { t, lang } = useLanguage();
-  const { notifyError } = useToast();
+  const { notify, notifyError } = useToast();
   const { move, busy } = useMove();
-  const [dialog, setDialog] = useState<'pay' | 'nota' | 'cancel' | null>(null);
+  const [dialog, setDialog] = useState<'pay' | 'refund' | 'nota' | 'message' | 'cancel' | null>(null);
   const [reason, setReason] = useState('');
 
   // Cap hanya beranimasi saat tahap baru saja berubah menjadi "siap".
@@ -69,16 +51,22 @@ export function OrderDetail({ order }: { order: OrderDto }) {
   const customer = findCustomer(order.customerId);
   const index = STAGES.indexOf(order.stage);
   const previousStage = STAGES[index - 1];
-  const due = order.total - order.paid;
+  const due = dueOf(order);
+  const back = owedBackOf(order);
   const active = !order.cancelledAt;
   const finished = order.stage === 'ready' || order.stage === 'picked_up';
   const pieces = countPieces(order.contents);
   const late = isLate(order, now);
-  const tag = tagNumber(order.tagNo);
+  const tag = tagText(order);
+  const contacted = order.stage === 'ready' ? lastContact(order) : undefined;
+  // Tag kertasnya ditulisi kode sementara, jadi kodenya tetap disebut setelah nomor resminya keluar.
+  const bornOffline = order.tagNo !== null && order.events.some((e) => e.kind === 'created' && e.recordedAt);
+  const editWaits = ops.some((op) => op.orderId === order.id && op.state === 'check' && (op.kind === 'update' || op.kind === 'create'));
 
   const cancel = async () => {
     try {
-      await cancelOrder(order, reason.trim());
+      const { queued } = await save({ orderId: order.id, op: { kind: 'cancel', body: { reason: reason.trim() } } });
+      if (queued) notify(t.sync.savedHere);
     } catch (error) {
       notifyError(error);
       if (failedWith(error, 'ORDER_CLOSED')) await refresh().catch(() => {});
@@ -95,7 +83,7 @@ export function OrderDetail({ order }: { order: OrderDto }) {
           {t.order.title(tag)}
         </Typography>
         {active && order.stage !== 'picked_up' && (
-          <IconAction label={t.order.edit} onClick={() => go(`/edit/${order.id}`)}>
+          <IconAction label={t.order.edit} onClick={() => (editWaits ? go('/sync') : go(`/edit/${order.id}`))}>
             <EditOutlined />
           </IconAction>
         )}
@@ -118,6 +106,22 @@ export function OrderDetail({ order }: { order: OrderDto }) {
           )}
         </Box>
       </div>
+
+      {order.check > 0 && (
+        <Alert severity="error" icon={<ReportOutlined />} sx={{ mt: 2 }} action={<Button color="inherit" onClick={() => go('/sync')}>{t.sync.review}</Button>}>
+          {t.sync.orderCheck(order.check)}
+        </Alert>
+      )}
+      {order.tagNo === null && order.check === 0 && (
+        <Alert severity="info" sx={{ mt: 2 }}>
+          {t.sync.tempTag(tag)}
+        </Alert>
+      )}
+      {bornOffline && (
+        <Typography variant="body2" sx={{ mt: 1 }}>
+          {t.sync.tempWas(tempCode(order.id))}
+        </Typography>
+      )}
 
       {order.cancelledAt && (
         <Alert severity="error" sx={{ mt: 2 }}>
@@ -170,12 +174,20 @@ export function OrderDetail({ order }: { order: OrderDto }) {
             </div>
             <div className="receipt-row">
               <span>{t.order.paid}</span>
-              <span>{f.money(order.paid)}</span>
+              <span>{f.money(order.paid + order.refunded)}</span>
             </div>
-            <Box className="receipt-row" sx={{ color: due ? 'error.main' : 'success.main', fontWeight: 800 }}>
-              <span>{due ? t.order.remaining : t.order.status}</span>
-              <span>{due ? f.money(due) : t.order.fullyPaid}</span>
-            </Box>
+            {order.refunded > 0 && (
+              <div className="receipt-row">
+                <span>{t.order.refunded}</span>
+                <span>{f.money(order.refunded)}</span>
+              </div>
+            )}
+            {(due > 0 || back > 0 || active) && (
+              <Box className="receipt-row" sx={{ color: due || back ? 'error.main' : 'success.main', fontWeight: 800 }}>
+                <span>{due ? t.order.remaining : back ? t.order.owedBack : t.order.status}</span>
+                <span>{due ? f.money(due) : back ? f.money(back) : t.order.fullyPaid}</span>
+              </Box>
+            )}
           </Box>
           <Box sx={dashed}>
             <div className="receipt-row">
@@ -203,6 +215,25 @@ export function OrderDetail({ order }: { order: OrderDto }) {
         </Box>
 
         <Stack spacing={1}>
+          {back > 0 && (
+            <Tip title={t.refund.tip}>
+              <Button variant="contained" color="error" size="large" startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')} sx={{ minHeight: 56 }}>
+                {t.refund.action(f.money(back))}
+              </Button>
+            </Tip>
+          )}
+          {active && order.stage === 'ready' && (
+            <>
+              <Tip title={t.contact.tip}>
+                <Button variant="contained" size="large" startIcon={<WhatsApp />} onClick={() => setDialog('message')} sx={{ minHeight: 56 }}>
+                  {contacted ? t.contact.remind : t.contact.ready}
+                </Button>
+              </Tip>
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+                {contacted ? t.contact.last(f.when(contacted.at, now)) : t.contact.never(calendarDays(new Date(order.stageAt), now, branch.timezone))}
+              </Typography>
+            </>
+          )}
           {active && due > 0 && (
             <Tip title={t.order.payTip}>
               <Button variant="contained" size="large" startIcon={<PaymentsOutlined />} onClick={() => setDialog('pay')} sx={{ minHeight: 56 }}>
@@ -219,6 +250,12 @@ export function OrderDetail({ order }: { order: OrderDto }) {
           )}
           <Box sx={{ ...card, mt: 1 }}>
             <Typography variant="h2" sx={{ mb: 1 }}>
+              {t.photos.title}
+            </Typography>
+            <OrderPhotos order={order} />
+          </Box>
+          <Box sx={{ ...card, mt: 1 }}>
+            <Typography variant="h2" sx={{ mb: 1 }}>
               {t.order.history}
             </Typography>
             {[...order.events].reverse().map((e) => (
@@ -227,11 +264,18 @@ export function OrderDetail({ order }: { order: OrderDto }) {
                   {eventText(e, t, f)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {e.by} · {f.when(e.at, now)}
+                  {traceText(e, t, f, now)}
                 </Typography>
               </Box>
             ))}
           </Box>
+          {order.paid > 0 && !back && (
+            <Tip title={t.refund.tip}>
+              <Button startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')}>
+                {t.refund.open}
+              </Button>
+            </Tip>
+          )}
           {active && order.stage !== 'picked_up' && (
             <Tip title={t.order.cancelTip}>
               <Button color="error" startIcon={<BlockIcon />} onClick={() => setDialog('cancel')}>
@@ -243,6 +287,8 @@ export function OrderDetail({ order }: { order: OrderDto }) {
       </Box>
 
       {dialog === 'pay' && due > 0 && <PayDialog order={order} onClose={() => setDialog(null)} />}
+      {dialog === 'refund' && order.paid > 0 && <RefundDialog order={order} onClose={() => setDialog(null)} />}
+      {dialog === 'message' && customer && <MessageDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
       {dialog === 'nota' && customer && <NotaDialog order={order} customer={customer} onClose={() => setDialog(null)} />}
       <ConfirmDialog open={dialog === 'cancel'} title={t.order.cancelTitle(tag)} confirmLabel={t.order.cancel} onClose={() => setDialog(null)} onConfirm={() => void cancel()}>
         <Typography sx={{ mb: 2 }}>

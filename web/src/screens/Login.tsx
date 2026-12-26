@@ -1,6 +1,7 @@
 import BackspaceOutlined from '@mui/icons-material/BackspaceOutlined';
 import PersonRemoveOutlined from '@mui/icons-material/PersonRemoveOutlined';
 import { Alert, Box, Button, CircularProgress, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BootDto, StatusDto } from '../../../shared/api';
 import { DEMO_ACCOUNTS } from '../../../shared/demo';
@@ -8,7 +9,7 @@ import { BRAND } from '../../../shared/i18n';
 import { PIN_LENGTH } from '../../../shared/pin';
 import { forgetAccount, knownAccounts, type KnownAccount } from '../lib/accounts';
 import { api, errorText } from '../lib/api';
-import { useApp } from '../state/app';
+import { deviceDb, useApp } from '../state/app';
 import { useLanguage } from '../state/language';
 import { ConfirmDialog, LanguagePicker, Tip } from '../ui/common';
 
@@ -29,6 +30,8 @@ export function Login({ status, ended }: { status: StatusDto; ended: boolean }) 
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const [forgetting, setForgetting] = useState(false);
+  // Perubahan yang belum terkirim menunggu pembuatnya masuk lagi di perangkat ini.
+  const unsent = useLiveQuery(() => deviceDb.ops.toArray().catch(() => []));
   const usernameInput = useRef<HTMLInputElement>(null);
 
   const other = selected === OTHER;
@@ -40,7 +43,7 @@ export function Login({ status, ended }: { status: StatusDto; ended: boolean }) 
       setBusy(true);
       setFailure(null);
       try {
-        enter(await api<BootDto>('POST', '/auth/login', { username, pin: fullPin }));
+        await enter(await api<BootDto>('POST', '/auth/login', { username, pin: fullPin }));
       } catch (error) {
         setFailure(error);
         setPin('');
@@ -95,6 +98,12 @@ export function Login({ status, ended }: { status: StatusDto; ended: boolean }) 
       {ended && failure === null && (
         <Alert severity="info" sx={{ mb: 2 }}>
           {t.login.sessionEnded}
+        </Alert>
+      )}
+
+      {!!unsent?.length && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t.login.unsent(unsent.length, [...new Set(unsent.map((op) => op.byName))].join(', '))}
         </Alert>
       )}
 

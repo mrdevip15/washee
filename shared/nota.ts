@@ -1,7 +1,9 @@
 /** Isi nota: satu sumber untuk pratinjau di layar dan teks WhatsApp, supaya keduanya selalu sama. */
 import type { BranchDto, CustomerDto, OrderDto } from './api';
-import { countPieces, GARMENTS, type Contents, type Lang } from './domain';
-import { DICTIONARIES, formatters, localName, tagNumber } from './i18n';
+import { countPieces, GARMENTS, type ContactKind, type Contents, type Lang } from './domain';
+import { DICTIONARIES, formatters, localName } from './i18n';
+import { dueOf, owedBackOf } from './money';
+import { tagText } from './temp-code';
 
 export const isLate = (o: Pick<OrderDto, 'stage' | 'dueAt' | 'cancelledAt'>, now: Date) =>
   !o.cancelledAt && o.stage !== 'ready' && o.stage !== 'picked_up' && new Date(o.dueAt) < now;
@@ -24,13 +26,16 @@ export interface Nota {
   address: string;
   demoMark: string | null;
   tag: string;
+  /** Pesanan belum sampai ke server: yang tertulis baru kode sementara, dan itu harus jelas bagi pembacanya. */
+  tagPending: string | null;
+  customer: string;
   greeting: string;
   dates: NotaRow[];
   servicesTitle: string;
   services: { label: string; detail: string; amount: string }[];
   contents: { title: string; total: string; rows: { label: string; qty: number }[] } | null;
   total: NotaRow;
-  paid: NotaRow;
+  paid: NotaRow[];
   balance: NotaRow;
   thanks: string;
 }
@@ -48,7 +53,8 @@ interface NotaInput {
 export function buildNota({ order, customer, branch, shopName, demo, lang, now }: NotaInput): Nota {
   const t = DICTIONARIES[lang];
   const f = formatters(lang, branch.timezone);
-  const due = order.total - order.paid;
+  const due = dueOf(order);
+  const back = owedBackOf(order);
   const pieces = countPieces(order.contents);
   const late = isLate(order, now);
   // Perkiraan selesai hanya ditulis selama masih berguna: belum siap dan belum lewat.
@@ -58,7 +64,9 @@ export function buildNota({ order, customer, branch, shopName, demo, lang, now }
     shopName,
     address: branch.address,
     demoMark: demo ? t.nota.demoMark : null,
-    tag: tagNumber(order.tagNo),
+    tag: tagText(order),
+    tagPending: order.tagNo === null ? t.nota.tagPending : null,
+    customer: customer.name,
     greeting: t.nota.greeting(customer.name, late ? t.nota.late : t.nota.status[order.stage]),
     dates: [
       { label: t.nota.received, value: f.dateTime(order.receivedAt) },
@@ -72,8 +80,11 @@ export function buildNota({ order, customer, branch, shopName, demo, lang, now }
     })),
     contents: pieces ? { title: t.nota.contents, total: t.pieces(pieces), rows: contentsRows(order.contents, lang) } : null,
     total: { label: t.nota.total, value: f.money(order.total) },
-    paid: { label: t.nota.paid, value: f.money(order.paid) },
-    balance: due > 0 ? { label: t.nota.remaining, value: f.money(due) } : { label: t.nota.status_, value: t.nota.fullyPaid },
+    paid: [
+      { label: t.nota.paid, value: f.money(order.paid + order.refunded) },
+      ...(order.refunded ? [{ label: t.nota.refunded, value: f.money(order.refunded) }] : []),
+    ],
+    balance: due ? { label: t.nota.remaining, value: f.money(due) } : back ? { label: t.nota.owedBack, value: f.money(back) } : { label: t.nota.status_, value: t.nota.fullyPaid },
     thanks: t.nota.thanks(shopName),
   };
 }
@@ -87,7 +98,7 @@ export function notaText(nota: Nota, lang: Lang): string {
     '',
     nota.greeting,
     '',
-    `${DICTIONARIES[lang].nota.tagNo}: *${nota.tag}*`,
+    nota.tagPending ? `${DICTIONARIES[lang].nota.tagNo}: ${nota.tagPending} *${nota.tag}*` : `${DICTIONARIES[lang].nota.tagNo}: *${nota.tag}*`,
     ...nota.dates.map(row),
     '',
     `*${nota.servicesTitle}*`,
@@ -95,9 +106,33 @@ export function notaText(nota: Nota, lang: Lang): string {
     '',
     ...(nota.contents ? [`*${nota.contents.title}: ${nota.contents.total}*`, ...nota.contents.rows.map((r) => `- ${r.label}: ${r.qty}`), ''] : []),
     `${nota.total.label}: *${nota.total.value}*`,
-    row(nota.paid),
+    ...nota.paid.map(row),
     `${nota.balance.label}: *${nota.balance.value}*`,
     '',
     nota.thanks,
+  ].join('\n');
+}
+
+/** Terakhir kali pelanggan dihubungi sejak cuciannya siap. */
+export const lastContact = (order: Pick<OrderDto, 'events' | 'stageAt'>) =>
+  order.events.findLast((e) => e.kind === 'contacted' && e.at >= order.stageAt);
+
+/** Pertama kali mengabari siap; sesudahnya mengingatkan. */
+export const contactKind = (order: Pick<OrderDto, 'events' | 'stageAt'>): Extract<ContactKind, 'ready' | 'reminder'> => (lastContact(order) ? 'reminder' : 'ready');
+
+/** Pesan pendek untuk cucian yang siap atau belum diambil. */
+export function readyText({ order, customer, branch, shopName, demo, lang }: Omit<NotaInput, 'now'>, about: 'ready' | 'reminder'): string {
+  const t = DICTIONARIES[lang].message;
+  const f = formatters(lang, branch.timezone);
+  const due = dueOf(order);
+  return [
+    ...(demo ? [`_${DICTIONARIES[lang].nota.demoMark}_`, ''] : []),
+    about === 'ready' ? t.ready(customer.name, `*${shopName}*`) : t.reminder(customer.name, `*${shopName}*`, f.date(order.stageAt)),
+    '',
+    order.tagNo === null ? `${DICTIONARIES[lang].nota.tagNo}: ${DICTIONARIES[lang].nota.tagPending} *${tagText(order)}*` : `${DICTIONARIES[lang].nota.tagNo}: *${tagText(order)}*`,
+    due ? `${DICTIONARIES[lang].nota.remaining}: *${f.money(due)}*` : `${DICTIONARIES[lang].nota.status_}: *${DICTIONARIES[lang].nota.fullyPaid}*`,
+    `${t.address}: ${branch.address}`,
+    '',
+    t.thanks,
   ].join('\n');
 }

@@ -3,7 +3,7 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, 
 import type { ReactElement, ReactNode } from 'react';
 import { LANGS, type Lang } from '../../../shared/domain';
 import { LANG_NAMES } from '../../../shared/i18n';
-import type { LeaveGuard } from '../lib/router';
+import { useSheetOpen, type LeaveGuard } from '../lib/router';
 import { useT } from '../state/language';
 
 /** Tooltip custom (muncul saat hover dan focus-visible) untuk tombol berikon yang sudah punya teks. */
@@ -34,13 +34,15 @@ interface ConfirmProps {
   confirmLabel: string;
   /** false untuk konfirmasi yang bukan aksi berbahaya. */
   danger?: boolean;
+  /** Tombolnya mati selama ada isian wajib yang masih kosong. */
+  blocked?: boolean;
   onConfirm: () => void;
   onClose: () => void;
   children: ReactNode;
 }
 
 /** Konfirmasi: fokus awal di Batal, Esc dan klik latar menutup. */
-export function ConfirmDialog({ open, title, confirmLabel, danger = true, onConfirm, onClose, children }: ConfirmProps) {
+export function ConfirmDialog({ open, title, confirmLabel, danger = true, blocked, onConfirm, onClose, children }: ConfirmProps) {
   const t = useT();
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
@@ -53,6 +55,7 @@ export function ConfirmDialog({ open, title, confirmLabel, danger = true, onConf
         <Button
           variant="contained"
           color={danger ? 'error' : 'primary'}
+          disabled={blocked}
           onClick={() => {
             onConfirm();
             onClose();
@@ -88,6 +91,7 @@ interface SheetProps {
 export function Sheet({ title, onClose, footer, form, children }: SheetProps) {
   const t = useT();
   const phone = useMediaQuery('(max-width:599px)');
+  useSheetOpen(!!form);
   return (
     <Dialog open onClose={(_, reason) => !(form && reason === 'backdropClick') && onClose()} fullScreen={phone} maxWidth="xs" fullWidth>
       <DialogTitle sx={{ px: { xs: 2, sm: 3 }, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>

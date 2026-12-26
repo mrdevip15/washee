@@ -29,6 +29,7 @@ export function formatters(lang: Lang, timezone: Timezone) {
   const clock = new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const short = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'short', day: 'numeric', month: 'short' });
   const full = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const month = new Intl.DateTimeFormat(locale, { timeZone: timezone, month: 'long', year: 'numeric' });
   const long = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long' });
 
   return {
@@ -53,6 +54,10 @@ export function formatters(lang: Lang, timezone: Timezone) {
       return `${full.format(at)} ${clock.format(at)}`;
     },
     longDate: (at: Date) => long.format(at),
+    /** "Desember 2026" */
+    month: (at: Date) => month.format(at),
+    /** "Sab, 26 Des 2026" */
+    date: (iso: string) => full.format(new Date(iso)),
   };
 }
 export type Formatters = ReturnType<typeof formatters>;

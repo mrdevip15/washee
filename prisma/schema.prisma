@@ -56,6 +56,29 @@ enum EventKind {
   stage_changed
   paid
   cancelled
+  refunded
+  photo_added
+  photo_removed
+  /// Chat WhatsApp dibuka dari aplikasi. Terkirim atau tidaknya hanya diketahui WhatsApp.
+  contacted
+  /// Uang yang tercatat di perangkat saat offline, lalu diputuskan tidak jadi dicatat.
+  money_dropped
+}
+
+enum ExpenseCategory {
+  supplies
+  utilities
+  salary
+  rent
+  maintenance
+  transport
+  other
+}
+
+enum ExpenseEventKind {
+  created
+  edited
+  voided
 }
 
 /// Selalu satu baris (id = 1, dijaga CHECK di migrasi).
@@ -90,6 +113,7 @@ model Branch {
   members   AccountBranch[]
   customers Customer[]
   orders    Order[]
+  expenses  Expense[]
 }
 
 model Account {
@@ -107,12 +131,18 @@ model Account {
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
 
-  customer Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  branches AccountBranch[]
-  sessions Session[]
-  payments Payment[]
-  events   OrderEvent[]
-  audits   AuditLog[]
+  customer      Customer?       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  branches      AccountBranch[]
+  sessions      Session[]
+  payments      Payment[]
+  refunds       Refund[]
+  photos        Photo[]
+  events        OrderEvent[]    @relation("recordedBy")
+  made          OrderEvent[]    @relation("madeBy")
+  expenses      Expense[]
+  expenseEvents ExpenseEvent[]  @relation("expenseRecordedBy")
+  expenseMade   ExpenseEvent[]  @relation("expenseMadeBy")
+  audits        AuditLog[]
 }
 
 model AccountBranch {
@@ -174,17 +204,41 @@ model Service {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  lines OrderLine[]
+  lines  OrderLine[]
+  prices ServicePrice[]
+}
+
+/// Riwayat harga. Pesanan yang dibuat saat offline boleh memakai harga yang memang pernah berlaku.
+model ServicePrice {
+  id           String   @id @db.Uuid
+  serviceId    String   @db.Uuid
+  /// Berlaku sejak Shop.configRev ini.
+  sinceRev     Int
+  name         String   @db.VarChar(60)
+  nameEn       String   @default("") @db.VarChar(60)
+  unit         Unit
+  priceRegular Int
+  hoursRegular Int
+  priceExpress Int?
+  hoursExpress Int?
+  active       Boolean
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, sinceRev])
 }
 
 model Customer {
-  id        String   @id @db.Uuid
-  branchId  String   @db.Uuid
-  name      String   @db.VarChar(60)
-  phone     String   @db.VarChar(24)
-  rev       Int
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id          String    @id @db.Uuid
+  branchId    String    @db.Uuid
+  name        String    @db.VarChar(60)
+  phone       String    @db.VarChar(24)
+  rev         Int
+  /// Menentukan pelanggan mana yang ikut tersimpan di perangkat untuk mode offline.
+  lastOrderAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
 
   branch  Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
   orders  Order[]
@@ -194,40 +248,46 @@ model Customer {
 }
 
 model Order {
-  id             String    @id @db.Uuid
-  branchId       String    @db.Uuid
-  tagNo          Int
-  customerId     String    @db.Uuid
-  speed          Speed
-  stage          Stage     @default(received)
-  total          Int
+  id            String    @id @db.Uuid
+  branchId      String    @db.Uuid
+  tagNo         Int
+  customerId    String    @db.Uuid
+  speed         Speed
+  stage         Stage     @default(received)
+  total         Int
   /// Hitungan potong saat terima; semua 0 = belum dihitung.
-  tops           Int       @default(0)
-  bottoms        Int       @default(0)
-  underwear      Int       @default(0)
-  others         Int       @default(0)
-  othersNote     String    @default("") @db.VarChar(100)
-  note           String    @default("") @db.VarChar(500)
-  receivedAt     DateTime  @db.Timestamptz(3)
-  dueAt          DateTime  @db.Timestamptz(3)
-  stageAt        DateTime  @db.Timestamptz(3)
-  cancelledAt    DateTime? @db.Timestamptz(3)
-  cancelReason   String    @default("") @db.VarChar(200)
+  tops          Int       @default(0)
+  bottoms       Int       @default(0)
+  underwear     Int       @default(0)
+  others        Int       @default(0)
+  othersNote    String    @default("") @db.VarChar(100)
+  note          String    @default("") @db.VarChar(500)
+  receivedAt    DateTime  @db.Timestamptz(3)
+  dueAt         DateTime  @db.Timestamptz(3)
+  stageAt       DateTime  @db.Timestamptz(3)
+  cancelledAt   DateTime? @db.Timestamptz(3)
+  cancelReason  String    @default("") @db.VarChar(200)
   /// Sidik isi permintaan pembuatan: ID sama + isi beda = ditolak, bukan ditimpa.
-  createdDigest  String    @db.Char(64)
+  createdDigest String    @db.Char(64)
   /// Naik setiap pesanan berubah; edit dengan versi basi ditolak.
-  version        Int       @default(1)
-  rev            Int
-  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+  version       Int       @default(1)
+  /// Naik hanya bila rincian atau isi cucian diubah, jadi tahap dan pembayaran dari HP lain
+  /// tidak membuat sebuah ubahan dianggap basi.
+  editRev       Int       @default(1)
+  rev           Int
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
 
   branch   Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
   customer Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
   lines    OrderLine[]
   payments Payment[]
+  refunds  Refund[]
+  photos   Photo[]
   events   OrderEvent[]
 
   @@unique([branchId, tagNo])
+  @@index([branchId, receivedAt])
   @@index([branchId, rev])
   @@index([branchId, stage])
   @@index([customerId])
@@ -264,19 +324,106 @@ model Payment {
   account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
+  @@index([paidAt])
+}
+
+/// Uang yang dikembalikan ke pelanggan. Catatan sendiri; pembayaran lama tidak pernah diubah.
+model Refund {
+  id         String    @id @db.Uuid
+  orderId    String    @db.Uuid
+  method     PayMethod
+  amount     Int
+  reason     String    @default("") @db.VarChar(200)
+  accountId  String    @db.Uuid
+  refundedAt DateTime  @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([refundedAt])
+}
+
+/// Foto cucian saat diterima. Berkasnya di PHOTO_DIR/<branchId>/<id>.jpg, bukan di database.
+model Photo {
+  id        String    @id @db.Uuid
+  orderId   String    @db.Uuid
+  /// Sidik berkas kiriman perangkat, sebelum metadatanya dibuang server.
+  sha256    String    @db.Char(64)
+  bytes     Int
+  width     Int
+  height    Int
+  accountId String    @db.Uuid
+  takenAt   DateTime  @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+}
+
+/// Pengeluaran toko. Koreksi dan pembatalan meninggalkan jejak di ExpenseEvent; tidak ada yang dihapus.
+model Expense {
+  id            String          @id @db.Uuid
+  branchId      String          @db.Uuid
+  category      ExpenseCategory
+  method        PayMethod
+  amount        Int
+  note          String          @default("") @db.VarChar(200)
+  spentAt       DateTime        @db.Timestamptz(3)
+  accountId     String          @db.Uuid
+  voidedAt      DateTime?       @db.Timestamptz(3)
+  voidReason    String          @default("") @db.VarChar(200)
+  version       Int             @default(1)
+  createdDigest String          @db.Char(64)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @db.Timestamptz(3)
+
+  branch  Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  account Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  events  ExpenseEvent[]
+
+  @@index([branchId, spentAt])
+}
+
+model ExpenseEvent {
+  id         String           @id @db.Uuid
+  expenseId  String           @db.Uuid
+  kind       ExpenseEventKind
+  data       Json
+  accountId  String           @db.Uuid
+  madeById   String?          @db.Uuid
+  at         DateTime         @db.Timestamptz(3)
+  recordedAt DateTime         @default(now()) @db.Timestamptz(3)
+  clockDoubt Boolean          @default(false)
+
+  expense Expense  @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  account Account  @relation("expenseRecordedBy", fields: [accountId], references: [id], onDelete: Restrict)
+  madeBy  Account? @relation("expenseMadeBy", fields: [madeById], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, at])
 }
 
 /// Jejak perubahan pesanan. `data` terstruktur, kalimatnya disusun di layar sesuai bahasa pembaca.
 model OrderEvent {
-  id        String    @id @db.Uuid
-  orderId   String    @db.Uuid
-  kind      EventKind
-  data      Json
-  accountId String    @db.Uuid
-  at        DateTime  @db.Timestamptz(3)
+  id         String    @id @db.Uuid
+  orderId    String    @db.Uuid
+  kind       EventKind
+  data       Json
+  /// Orang yang sesinya mengirim perubahan ini ke server.
+  accountId  String    @db.Uuid
+  /// Diisi bila perubahan dibuat orang lain saat offline, lalu dikirimkan oleh `accountId`.
+  madeById   String?   @db.Uuid
+  /// Waktu kejadian. Untuk perubahan offline ini lebih awal daripada `recordedAt`.
+  at         DateTime  @db.Timestamptz(3)
+  recordedAt DateTime  @default(now()) @db.Timestamptz(3)
+  /// Jam perangkatnya tidak masuk akal, jadi `at` hanya perkiraan.
+  clockDoubt Boolean   @default(false)
 
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  account Account  @relation("recordedBy", fields: [accountId], references: [id], onDelete: Restrict)
+  madeBy  Account? @relation("madeBy", fields: [madeById], references: [id], onDelete: Restrict)
 
   @@index([orderId, at])
 }

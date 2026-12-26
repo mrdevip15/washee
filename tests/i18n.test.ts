@@ -75,7 +75,7 @@ describe('format', () => {
 
 describe('nota', () => {
   const now = new Date('2026-12-26T03:00:00Z');
-  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001' };
+  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001', lastOrderAt: null };
   const order = (stage: Stage, dueAt: string): OrderDto => ({
     id: 'o',
     tagNo: 7,
@@ -86,6 +86,7 @@ describe('nota', () => {
     contents: { ...EMPTY_CONTENTS, tops: 2, others: 1, othersNote: 'scarf' },
     total: 36000,
     paid: 0,
+    refunded: 0,
     note: '',
     receivedAt: '2026-12-24T03:00:00Z',
     dueAt,
@@ -93,8 +94,10 @@ describe('nota', () => {
     cancelledAt: null,
     cancelReason: '',
     payments: [],
+    photos: [],
     events: [],
     version: 1,
+    editRev: 1,
   });
   const text = (lang: Lang, stage: Stage, dueAt: string, demo = false) =>
     notaText(

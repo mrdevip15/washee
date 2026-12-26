@@ -1,18 +1,30 @@
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import helmet from 'helmet';
 import path from 'node:path';
-import { ZodError } from 'zod';
-import type { StatusDto } from '../shared/api';
+import { ZodError, type z } from 'zod';
+import type { OrderResultDto, StatusDto } from '../shared/api';
 import type { ApiErrorBody } from '../shared/errors';
+import { PHOTO_MAX_BYTES } from '../shared/photo';
 import {
   cancelSchema,
+  contactSchema,
+  customerSearchSchema,
+  customerUpdateSchema,
+  dropSchema,
+  expenseSchema,
+  expenseUpdateSchema,
+  expenseVoidSchema,
   idSchema,
   loginSchema,
   orderCreateSchema,
   orderUpdateSchema,
   paymentSchema,
+  photoQuerySchema,
   pinChangeSchema,
   pinResetSchema,
+  rangeSchema,
+  refundSchema,
+  removePhotoSchema,
   serviceSchema,
   serviceUpdateSchema,
   setupCodeSchema,
@@ -22,14 +34,21 @@ import {
   staffCreateSchema,
   staffUpdateSchema,
   stageSchema,
+  type Meta,
 } from '../shared/schemas';
 import { changeOwnPin, checkSetupCode, createStaff, listStaff, login, resetStaffPin, runSetup, updateStaff } from './accounts';
+import { receivablesDto } from './balances';
 import { createService, updateService, updateShop } from './config';
-import { prismaCode, type Db } from './db';
+import { contextFor, type Context } from './context';
+import { customerDetail, searchCustomers, updateCustomer } from './customers';
+import { databaseIsAway, prismaCode, type Db } from './db';
 import { bootDto, changesDto, visibleBranches } from './dto';
 import type { Env } from './env';
 import { ApiError } from './errors';
-import { addPayment, cancelOrder, changeStage, createOrder, readOrder, updateOrder } from './orders';
+import { createExpense, listExpenses, updateExpense, voidExpense } from './expenses';
+import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, updateOrder } from './orders';
+import { addPhoto, photoFile, removePhoto } from './photos';
+import { reportDto } from './reports';
 import { actorOf, clearSessionCookie, findActor, readToken, requireRole, setSessionCookie } from './security/session';
 import { ipKey } from './security/throttle';
 
@@ -173,27 +192,77 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
     if (!(await db.branch.findFirst({ where: { id, ...visibleBranches(actorOf(res)) }, select: { id: true } }))) throw new ApiError('NOT_FOUND');
     next();
   });
-  const context = (req: Request, res: express.Response) => ({ db, branchId: param(req, 'branchId'), accountId: actorOf(res).id, now: new Date() });
+  const context = (req: Request, res: express.Response, meta?: Meta) => contextFor(db, param(req, 'branchId'), actorOf(res).id, meta);
   branch.get('/changes', async (req, res) => {
     res.json(await changesDto(db, param(req, 'branchId'), sinceSchema.parse(req.query).since));
   });
+
   branch.post('/orders', async (req, res) => {
-    res.status(201).json(await createOrder(context(req, res), orderCreateSchema.parse(req.body)));
+    const input = orderCreateSchema.parse(req.body);
+    res.status(201).json(await createOrder(await context(req, res, input.meta), input));
   });
   branch.get('/orders/:id', async (req, res) => {
     res.json(await readOrder(db, param(req, 'branchId'), param(req, 'id')));
   });
   branch.put('/orders/:id', async (req, res) => {
-    res.json(await updateOrder(context(req, res), param(req, 'id'), orderUpdateSchema.parse(req.body)));
+    const input = orderUpdateSchema.parse(req.body);
+    res.json(await updateOrder(await context(req, res, input.meta), param(req, 'id'), input));
   });
-  branch.post('/orders/:id/stage', async (req, res) => {
-    res.json(await changeStage(context(req, res), param(req, 'id'), stageSchema.parse(req.body)));
+  /** Perubahan satu pesanan: alamat, bentuk isian, dan pelaksananya. */
+  const orderAction = <S extends z.ZodType<{ meta?: Meta }>>(name: string, schema: S, run: (ctx: Context, orderId: string, input: z.output<S>) => Promise<OrderResultDto>) =>
+    branch.post(`/orders/:id/${name}`, async (req, res) => {
+      const input = schema.parse(req.body);
+      res.json(await run(await context(req, res, input.meta), param(req, 'id'), input));
+    });
+  orderAction('stage', stageSchema, changeStage);
+  orderAction('payments', paymentSchema, addPayment);
+  orderAction('refunds', refundSchema, addRefund);
+  orderAction('drops', dropSchema, recordDrop);
+  orderAction('contacts', contactSchema, recordContact);
+  orderAction('cancel', cancelSchema, cancelOrder);
+
+  branch.put('/orders/:id/photos/:photoId', express.raw({ type: 'image/jpeg', limit: PHOTO_MAX_BYTES }), async (req, res) => {
+    const { after = null, ...meta } = photoQuerySchema.parse(req.query);
+    res.json(await addPhoto(await context(req, res, { ...meta, after }), env.photoDir, param(req, 'id'), param(req, 'photoId'), req.body));
   });
-  branch.post('/orders/:id/payments', async (req, res) => {
-    res.json(await addPayment(context(req, res), param(req, 'id'), paymentSchema.parse(req.body)));
+  branch.get('/orders/:id/photos/:photoId', async (req, res) => {
+    const file = await photoFile(db, param(req, 'branchId'), param(req, 'id'), param(req, 'photoId'));
+    res.sendFile(file.name, { root: path.join(env.photoDir, file.root), cacheControl: false, headers: { 'Content-Type': 'image/jpeg' } });
   });
-  branch.post('/orders/:id/cancel', async (req, res) => {
-    res.json(await cancelOrder(context(req, res), param(req, 'id'), cancelSchema.parse(req.body)));
+  branch.post('/orders/:id/photos/:photoId/remove', async (req, res) => {
+    const { eventId } = removePhotoSchema.parse(req.body);
+    res.json(await removePhoto(await context(req, res), env.photoDir, param(req, 'id'), param(req, 'photoId'), eventId));
+  });
+
+  branch.get('/customers', async (req, res) => {
+    res.json(await searchCustomers(db, param(req, 'branchId'), customerSearchSchema.parse(req.query)));
+  });
+  branch.get('/customers/:id', async (req, res) => {
+    res.json(await customerDetail(db, param(req, 'branchId'), param(req, 'id')));
+  });
+  branch.put('/customers/:id', async (req, res) => {
+    res.json(await updateCustomer(db, param(req, 'branchId'), actorOf(res).id, param(req, 'id'), customerUpdateSchema.parse(req.body)));
+  });
+
+  // Kasir perlu tahu siapa yang masih berutang; omzet dan laba tidak.
+  branch.get('/receivables', async (req, res) => {
+    res.json(await receivablesDto(db, param(req, 'branchId')));
+  });
+  branch.get('/expenses', async (req, res) => {
+    res.json(await listExpenses(db, param(req, 'branchId'), actorOf(res), rangeSchema.parse(req.query)));
+  });
+  branch.post('/expenses', async (req, res) => {
+    const input = expenseSchema.parse(req.body);
+    res.status(201).json(await createExpense(await context(req, res, input.meta), input));
+  });
+  branch.put('/expenses/:id', async (req, res) => {
+    res.json(await updateExpense(await context(req, res), actorOf(res), param(req, 'id'), expenseUpdateSchema.parse(req.body)));
+  });
+  branch.post('/expenses/:id/void', async (req, res) => {
+    res.json(await voidExpense(await context(req, res), actorOf(res), param(req, 'id'), expenseVoidSchema.parse(req.body)));
+  });
+  branch.get('/reports', ownerOnly, async (req, res) => {
+    res.json(await reportDto(db, param(req, 'branchId'), rangeSchema.parse(req.query)));
   });
   api.use('/branches/:branchId', branch);
 
@@ -203,7 +272,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
 
   const onError: ErrorRequestHandler = (error, req, res, _next) => {
     const known = toApiError(error);
-    if (!known) log(`${req.method} ${req.path}`, error);
+    if (!known || known.code === 'UNAVAILABLE') log(`${req.method} ${req.path}`, error);
     const { code, status, extra } = known ?? new ApiError('INTERNAL');
     if (extra.retryAfter) res.set('Retry-After', String(extra.retryAfter));
     res.status(status).json({ error: { code, ...extra } } satisfies ApiErrorBody);
@@ -236,6 +305,7 @@ function toApiError(error: unknown): ApiError | null {
   if (error instanceof ZodError) return new ApiError('VALIDATION', { fields: [...new Set(error.issues.map((i) => i.path.join('.')))].slice(0, 20) });
   // ID dari perangkat yang sudah dipakai baris lain.
   if (prismaCode(error) === 'P2002') return new ApiError('ID_CONFLICT');
+  if (databaseIsAway(error)) return new ApiError('UNAVAILABLE');
   if (error instanceof Error && 'type' in error) {
     if (error.type === 'entity.too.large') return new ApiError('PAYLOAD_TOO_LARGE');
     if (typeof error.type === 'string' && /^(entity|charset|encoding|request)\./.test(error.type)) return new ApiError('VALIDATION');

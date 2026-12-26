@@ -1,14 +1,48 @@
-import { Box, CircularProgress, Typography } from '@mui/material';
-import type { OrderDto } from '../../../shared/api';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
+import type { ReportDto } from '../../../shared/api';
 import { dayKey } from '../../../shared/i18n';
+import { profitOf } from '../../../shared/money';
 import { isLate } from '../../../shared/nota';
+import { useRemote } from '../lib/remote';
+import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { ClaimTag } from '../ui/ClaimTag';
 import { Art, Block } from '../ui/common';
+import { ReadyTag } from '../ui/ReadyContact';
 import { condensed, stageColor } from '../ui/theme';
 
-function Section({ title, orders, empty }: { title: string; orders: OrderDto[]; empty: string }) {
+/** Khusus Owner: uang hari ini, dengan tautan ke laporan lengkap. */
+function MoneyToday({ today }: { today: string }) {
+  const { branch, f } = useSession();
+  const t = useT();
+  const { data } = useRemote<ReportDto>(`/branches/${branch.id}/reports?from=${today}&to=${today}`);
+  return (
+    <a className="menu-row" href="#/money/report" style={{ maxWidth: 560, marginTop: 12 }}>
+      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+        <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
+          {t.today.money}
+        </Typography>
+        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+          {data ? t.today.moneyLine(f.money(data.totals.paidIn), f.money(data.totals.refunded + data.totals.spent)) : t.today.moneyWaiting}
+        </Typography>
+      </Box>
+      {data && (
+        <Box component="span" sx={{ textAlign: 'right' }}>
+          <Typography component="span" variant="body2" sx={{ display: 'block' }}>
+            {t.money.profit}
+          </Typography>
+          <b>{f.money(profitOf(data.totals))}</b>
+        </Box>
+      )}
+      <ChevronRight />
+    </a>
+  );
+}
+
+function Section({ title, orders, empty, tag }: { title: string; orders: OrderView[]; empty: string; tag?: (order: OrderView) => ReactNode }) {
   const t = useT();
   return (
     <Block title={t.today.section(title, orders.length)}>
@@ -17,7 +51,7 @@ function Section({ title, orders, empty }: { title: string; orders: OrderDto[]; 
       ) : (
         <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
           {orders.map((o) => (
-            <ClaimTag key={o.id} order={o} />
+            <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} />}</div>
           ))}
         </Box>
       )}
@@ -26,14 +60,15 @@ function Section({ title, orders, empty }: { title: string; orders: OrderDto[]; 
 }
 
 export function Today() {
-  const { orders, customers, unpaid, boot, branch, f, now, loaded } = useSession();
+  const { orders, customers, unpaid, boot, branch, isOwner, f, now, loaded, online, refresh } = useSession();
   const t = useT();
   const open = orders.filter((o) => !o.cancelledAt && o.stage !== 'picked_up').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const today = dayKey(now, branch.timezone);
 
   const late = open.filter((o) => isLate(o, now));
   const dueToday = open.filter((o) => o.stage !== 'ready' && !isLate(o, now) && dayKey(new Date(o.dueAt), branch.timezone) === today);
-  const ready = open.filter((o) => o.stage === 'ready');
+  // Yang paling lama menunggu diambil di atas.
+  const ready = open.filter((o) => o.stage === 'ready').sort((a, b) => a.stageAt.localeCompare(b.stageAt));
 
   const stats = [
     { label: t.today.late, value: late.length, color: stageColor.washing },
@@ -46,7 +81,11 @@ export function Today() {
       <Typography variant="h1">{t.today.title}</Typography>
       <Typography color="text.secondary">{t.today.greeting(f.longDate(now), boot.me.name)}</Typography>
 
-      {!loaded ? (
+      {!loaded && !online ? (
+        <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" onClick={() => void refresh().catch(() => {})}>{t.common.retry}</Button>}>
+          {t.today.noCopy}
+        </Alert>
+      ) : !loaded ? (
         <Box sx={{ py: 6, textAlign: 'center' }}>
           <CircularProgress aria-label={t.common.loading} />
         </Box>
@@ -73,10 +112,11 @@ export function Today() {
           <Typography variant="body2" sx={{ mt: 1 }}>
             {t.today.unpaid} <b>{f.money(unpaid)}</b>
           </Typography>
+          {isOwner && <MoneyToday today={today} />}
 
           <Section title={t.today.late} orders={late} empty={t.today.noLate} />
           <Section title={t.today.dueToday} orders={dueToday} empty={t.today.noDue} />
-          <Section title={t.today.ready} orders={ready} empty={t.today.noReady} />
+          <Section title={t.today.ready} orders={ready} empty={t.today.noReady} tag={(o) => <ReadyTag order={o} />} />
         </>
       )}
     </>

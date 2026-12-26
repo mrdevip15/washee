@@ -1,4 +1,5 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
 import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import Logout from '@mui/icons-material/Logout';
@@ -13,6 +14,7 @@ import { useSession } from '../../state/app';
 import { useLanguage, useT } from '../../state/language';
 import { useToast } from '../../state/toast';
 import { Block, LanguagePicker, Sheet, Tip } from '../../ui/common';
+import { InstallCard } from '../../ui/InstallCard';
 import { isPinPairReady, NO_PIN, PinFields, PinInput } from '../../ui/PinFields';
 
 function ChangePin({ onClose }: { onClose: () => void }) {
@@ -65,40 +67,46 @@ function ChangePin({ onClose }: { onClose: () => void }) {
 }
 
 export function SettingsMenu({ onTour, onLogout }: { onTour: () => void; onLogout: () => void }) {
-  const { boot, isOwner } = useSession();
+  const { boot, isOwner, ops } = useSession();
   const { t, lang, setLang } = useLanguage();
   const [changingPin, setChangingPin] = useState(false);
 
-  const pages = [
+  const shopPages = [
     { path: '/settings/shop', icon: <StorefrontOutlined color="primary" />, title: t.settings.shop, hint: t.settings.shopHint },
     { path: '/settings/services', icon: <LocalOfferOutlined color="primary" />, title: t.settings.services, hint: t.settings.servicesHint },
     { path: '/settings/staff', icon: <GroupsOutlined color="primary" />, title: t.settings.staff, hint: t.settings.staffHint },
+  ];
+  const pages = [
+    ...(isOwner ? shopPages : []),
+    { path: '/sync', icon: <CloudSyncOutlined color="primary" />, title: t.sync.title, hint: ops.length ? t.sync.menuPending(ops.length) : t.sync.menuDone },
   ];
 
   return (
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
       <Typography variant="h1">{t.settings.title}</Typography>
-      {isOwner && (
-        <Stack spacing={1} sx={{ mt: 2 }}>
-          {pages.map((p) => (
-            <a key={p.path} className="menu-row" href={`#${p.path}`}>
-              {p.icon}
-              <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-                <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-                  {p.title}
-                </Typography>
-                <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-                  {p.hint}
-                </Typography>
-              </Box>
-              <ChevronRight />
-            </a>
-          ))}
-        </Stack>
-      )}
+      <Stack spacing={1} sx={{ mt: 2 }}>
+        {pages.map((p) => (
+          <a key={p.path} className="menu-row" href={`#${p.path}`}>
+            {p.icon}
+            <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+              <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
+                {p.title}
+              </Typography>
+              <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+                {p.hint}
+              </Typography>
+            </Box>
+            <ChevronRight />
+          </a>
+        ))}
+      </Stack>
 
       <Block title={t.settings.appLanguage}>
         <LanguagePicker value={lang} onChange={setLang} label={t.settings.appLanguage} />
+      </Block>
+
+      <Block title={t.install.title}>
+        <InstallCard />
       </Block>
 
       <Block title={t.settings.account}>

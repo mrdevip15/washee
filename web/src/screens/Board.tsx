@@ -1,16 +1,19 @@
-import { Box, Chip, Stack, Typography, useMediaQuery } from '@mui/material';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import { Box, Chip, InputAdornment, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
-import type { OrderDto } from '../../../shared/api';
 import { STAGES, type Stage } from '../../../shared/domain';
 import { dayKey } from '../../../shared/i18n';
+import { phoneKey } from '../../../shared/phone';
+import { tagText, tempCode } from '../../../shared/temp-code';
 import { tab } from '../lib/storage';
+import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { AdvanceButton } from '../ui/AdvanceButton';
 import { ClaimTag } from '../ui/ClaimTag';
 import { stageColor } from '../ui/theme';
 
-function Card({ order, compact }: { order: OrderDto; compact?: boolean }) {
+function Card({ order, compact }: { order: OrderView; compact?: boolean }) {
   return (
     <Stack spacing={0.5}>
       <ClaimTag order={order} compact={compact} />
@@ -19,10 +22,32 @@ function Card({ order, compact }: { order: OrderDto; compact?: boolean }) {
   );
 }
 
+/** Mencari nomor tag, kode sementara, nama, atau nomor HP di antara pesanan yang ada di perangkat. */
+function useFound(query: string): OrderView[] | null {
+  const { orders, customer } = useSession();
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  const digits = q.replace(/\D/g, '').replace(/^(62|0)/, '');
+  return orders
+    .filter((o) => {
+      const who = customer(o.customerId);
+      return (
+        tagText(o).toLowerCase().includes(q) ||
+        tempCode(o.id).toLowerCase() === q ||
+        !!who?.name.toLowerCase().includes(q) ||
+        (digits.length >= 3 && !!who && phoneKey(who.phone).includes(digits))
+      );
+    })
+    .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+    .slice(0, 30);
+}
+
 export function Board() {
   const { orders, branch, now } = useSession();
   const t = useT();
   const wide = useMediaQuery('(min-width:900px)');
+  const [query, setQuery] = useState('');
+  const found = useFound(query);
   const [selected, setSelected] = useState<Stage>(() => STAGES.find((s) => s === tab.get('stage')) ?? 'received');
 
   // Kolom terakhir hanya memuat yang diambil hari ini, supaya papan tidak menumpuk.
@@ -39,11 +64,31 @@ export function Board() {
 
   return (
     <>
-      <Typography variant="h1" sx={{ mb: 2 }}>
-        {t.board.title}
-      </Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mb: 2, justifyContent: 'space-between' }}>
+        <Typography variant="h1">{t.board.title}</Typography>
+        <TextField
+          type="search"
+          label={t.board.search}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          sx={{ width: { xs: '100%', sm: 320 } }}
+          slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' }, input: { startAdornment: <InputAdornment position="start"><SearchOutlined /></InputAdornment> } }}
+        />
+      </Stack>
 
-      {wide ? (
+      {found ? (
+        <Box role="status" aria-live="polite">
+          {found.length === 0 ? (
+            <Typography color="text.secondary">{t.board.notFound}</Typography>
+          ) : (
+            <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+              {found.map((o) => (
+                <ClaimTag key={o.id} order={o} />
+              ))}
+            </Box>
+          )}
+        </Box>
+      ) : wide ? (
         <Box sx={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(148px, 1fr)', gap: 1.5, overflowX: 'auto', pb: 2, alignItems: 'start' }}>
           {STAGES.map((stage) => {
             const list = inStage(stage);

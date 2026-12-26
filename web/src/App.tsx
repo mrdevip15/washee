@@ -1,17 +1,23 @@
 import Add from '@mui/icons-material/Add';
+import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import Logout from '@mui/icons-material/Logout';
+import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
+import PeopleAltOutlined from '@mui/icons-material/PeopleAltOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import TodayOutlined from '@mui/icons-material/TodayOutlined';
 import ViewKanbanOutlined from '@mui/icons-material/ViewKanbanOutlined';
 import { Alert, Box, Button, CircularProgress, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import type { OrderDto } from '../../shared/api';
 import { BRAND } from '../../shared/i18n';
 import { api, errorText, failedWith } from './lib/api';
-import { go, useRoute } from './lib/router';
+import { go, useFilling, useRoute } from './lib/router';
+import type { OrderView } from './offline/project';
 import { Board } from './screens/Board';
+import { CustomerPage } from './screens/CustomerPage';
+import { Customers } from './screens/Customers';
 import { Login } from './screens/Login';
+import { Money } from './screens/Money';
 import { OrderDetail } from './screens/OrderDetail';
 import { OrderForm } from './screens/OrderForm';
 import { Setup } from './screens/Setup';
@@ -19,33 +25,48 @@ import { SettingsMenu } from './screens/settings/Menu';
 import { ServicesSettings } from './screens/settings/Services';
 import { ShopSettings } from './screens/settings/Shop';
 import { StaffSettings } from './screens/settings/Staff';
+import { Sync } from './screens/Sync';
 import { Today } from './screens/Today';
 import { Tour } from './screens/Tour';
 import { SessionProvider, useApp, useSession } from './state/app';
 import { useT } from './state/language';
 import { useToast } from './state/toast';
 import { ConfirmDialog, IconAction, Tip } from './ui/common';
+import { STATUS_HEIGHT, StatusBar, useStatus } from './ui/StatusBar';
 import { ink } from './ui/theme';
 
 /** Tinggi pita satu baris; bilah samping dikurangi sebesar ini supaya kakinya tidak terpotong. */
 const STRIP = 27;
 
-function Strip({ children, color = ink }: { children: ReactNode; color?: string }) {
-  return <Box sx={{ bgcolor: color, color: '#fff', textAlign: 'center', minHeight: STRIP, lineHeight: '19px', py: 0.5, px: 1, fontSize: '0.78rem', fontWeight: 700 }}>{children}</Box>;
+function Strip({ children }: { children: ReactNode }) {
+  return <Box sx={{ bgcolor: ink, color: '#fff', textAlign: 'center', minHeight: STRIP, lineHeight: '19px', py: 0.5, px: 1, fontSize: '0.78rem', fontWeight: 700 }}>{children}</Box>;
 }
 
 /** Versi baru tidak dipasang diam-diam, supaya isian kasir tidak hilang di tengah pesanan. */
 function UpdatePrompt() {
   const t = useT();
+  const filling = useFilling();
+  // Versi baru sudah aktif, misalnya disetujui lewat tab lain. Halaman ini menyusul begitu isiannya selesai.
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (due && !filling) location.reload();
+  }, [due, filling]);
   const {
     needRefresh: [ready],
     updateServiceWorker,
   } = useRegisterSW({
+    onNeedReload: () => setDue(true),
     onRegisteredSW: (_url, registration) => {
       if (registration) setInterval(() => void registration.update().catch(() => {}), 3_600_000);
     },
   });
-  if (!ready) return null;
+  if (!ready && !due) return null;
+  if (filling)
+    return (
+      <Alert severity="info" sx={{ borderRadius: 0 }}>
+        {t.app.updateAfterForm}
+      </Alert>
+    );
   return (
     <Alert
       severity="info"
@@ -59,6 +80,21 @@ function UpdatePrompt() {
     >
       {t.app.updateReady}
     </Alert>
+  );
+}
+
+/** Layar yang hanya berisi satu pesan dan satu tombol. */
+function Notice({ title, body, action, onAction }: { title: string; body: string; action: string; onAction: () => void }) {
+  return (
+    <Center>
+      <Box sx={{ maxWidth: 360 }}>
+        <Typography variant="h1">{title}</Typography>
+        <Typography sx={{ my: 2 }}>{body}</Typography>
+        <Button variant="contained" size="large" onClick={onAction}>
+          {action}
+        </Button>
+      </Box>
+    </Center>
   );
 }
 
@@ -76,8 +112,9 @@ function Spinner() {
 }
 
 export function App() {
-  const { phase, start } = useApp();
+  const { phase, start, logout } = useApp();
   const t = useT();
+  const { notifyError } = useToast();
   const demo = phase.kind === 'login' ? phase.status.demo : phase.kind === 'ready' && phase.boot.shop.demo;
   const column = phase.kind === 'ready' ? { display: 'flex', flexDirection: 'column', minHeight: '100dvh' } : undefined;
   return (
@@ -85,20 +122,14 @@ export function App() {
       {demo && <Strip>{t.app.demoBanner}</Strip>}
       <UpdatePrompt />
       {phase.kind === 'loading' && <Spinner />}
-      {phase.kind === 'unreachable' && (
-        <Center>
-          <Box sx={{ maxWidth: 360 }}>
-            <Typography variant="h1">{t.app.unreachable}</Typography>
-            <Typography sx={{ my: 2 }}>{t.app.unreachableHint}</Typography>
-            <Button variant="contained" size="large" onClick={() => void start()}>
-              {t.common.retry}
-            </Button>
-          </Box>
-        </Center>
-      )}
+      {phase.kind === 'unreachable' && <Notice title={t.app.unreachable} body={t.app.unreachableHint} action={t.common.retry} onAction={() => void start()} />}
+      {phase.kind === 'blocked' && <Notice title={t.app.blocked} body={t.app.blockedHint} action={t.common.retry} onAction={() => location.reload()} />}
       {phase.kind === 'setup' && <Setup />}
       {phase.kind === 'login' && <Login status={phase.status} ended={phase.ended} />}
-      {phase.kind === 'ready' && (
+      {phase.kind === 'ready' && phase.boot.branches.length === 0 && (
+        <Notice title={t.app.noBranch} body={t.app.noBranchHint} action={t.settings.logout} onAction={() => void logout().catch(notifyError)} />
+      )}
+      {phase.kind === 'ready' && phase.boot.branches.length > 0 && (
         <SessionProvider key={phase.boot.me.id} boot={phase.boot}>
           <Shell />
         </SessionProvider>
@@ -108,7 +139,7 @@ export function App() {
 }
 
 /** Pesanan dari data di layar; pesanan lama yang tidak ikut termuat diambil dari server. */
-function WithOrder({ id, children }: { id: string; children: (order: OrderDto) => ReactNode }) {
+function WithOrder({ id, children }: { id: string; children: (order: OrderView) => ReactNode }) {
   const { order, loaded, fetchOrder } = useSession();
   const t = useT();
   const [failure, setFailure] = useState<unknown>(null);
@@ -142,8 +173,8 @@ function WithOrder({ id, children }: { id: string; children: (order: OrderDto) =
 }
 
 function Shell() {
-  const { boot, branch, isOwner, online, setBoot } = useSession();
-  const { leave } = useApp();
+  const { boot, branch, isOwner, ops, setBoot } = useSession();
+  const { logout } = useApp();
   const t = useT();
   const { notifyError } = useToast();
   const path = useRoute();
@@ -151,16 +182,8 @@ function Shell() {
   const [leaving, setLeaving] = useState(false);
   const [replay, setReplay] = useState(false);
 
-  const logout = async () => {
-    try {
-      await api('POST', '/auth/logout');
-      go('/');
-      await leave(false);
-    } catch (error) {
-      // Sesi di server masih hidup, jadi jangan berpura-pura sudah keluar.
-      notifyError(error);
-    }
-  };
+  const status = useStatus();
+  const unsent = ops.filter((op) => op.by === boot.me.id || op.takeover === boot.me.id).length;
   const endTour = () => {
     setReplay(false);
     if (boot.me.tourSeen) return;
@@ -171,19 +194,21 @@ function Shell() {
 
   const nav = [
     { path: '/', label: t.nav.today, icon: <TodayOutlined /> },
-    { path: '/board', label: t.nav.board, icon: <ViewKanbanOutlined /> },
+    { path: '/board', label: wide ? t.nav.board : t.nav.boardShort, icon: <ViewKanbanOutlined /> },
+    { path: '/customers', label: t.nav.customers, icon: <PeopleAltOutlined /> },
+    { path: '/money', label: t.nav.money, icon: <PaymentsOutlined /> },
     { path: '/settings', label: t.nav.settings, icon: <SettingsOutlined /> },
   ];
-  const [, section, id] = path.split('/');
-  const main = section === '' || section === 'board' || (section === 'settings' && !id);
+  const [, section, id, more] = path.split('/');
+  const main = section === '' || section === 'board' || section === 'money' || ((section === 'settings' || section === 'customers') && !id);
   const form = section === 'new' || section === 'edit';
   const links = nav.map((item) => (
-    <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={path === item.path ? 'page' : section === 'settings' && item.path === '/settings' ? 'true' : undefined}>
+    <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={path === item.path ? 'page' : section && item.path === `/${section}` ? 'true' : undefined}>
       {item.icon}
       {item.label}
     </a>
   ));
-  const strips = Number(boot.shop.demo) + Number(!online);
+  const above = (boot.shop.demo ? STRIP : 0) + (status ? STATUS_HEIGHT : 0);
   const jobTitle = boot.me.jobTitle || t.roles[boot.me.role];
 
   const settings = () => {
@@ -195,20 +220,23 @@ function Shell() {
   };
   const screen = () => {
     if (section === 'board') return <Board />;
-    if (section === 'new') return <OrderForm key="new" />;
+    if (section === 'new') return <OrderForm key={`new-${id ?? ''}`} customerId={id} />;
     if (section === 'edit' && id) return <WithOrder id={id}>{(order) => <OrderForm key={order.id} editing={order} />}</WithOrder>;
     if (section === 'order' && id) return <WithOrder id={id}>{(order) => <OrderDetail key={order.id} order={order} />}</WithOrder>;
+    if (section === 'customers') return id ? <CustomerPage key={id} id={id} /> : <Customers />;
+    if (section === 'money') return <Money tab={id} period={more} />;
+    if (section === 'sync') return <Sync />;
     if (section === 'settings') return settings();
     return <Today />;
   };
 
   return (
     <>
-      {!online && <Strip color="#b3261e">{t.app.offline}</Strip>}
+      {status && <StatusBar status={status} />}
       <Box sx={{ display: 'flex', flex: 1 }}>
         {wide && (
           <Box component="aside" sx={{ width: 232, flex: '0 0 auto', borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-            <Stack spacing={1} sx={{ position: 'sticky', top: 0, height: `calc(100dvh - ${strips * STRIP}px)`, overflowY: 'auto', p: 2 }}>
+            <Stack spacing={1} sx={{ position: 'sticky', top: 0, height: `calc(100dvh - ${above}px)`, overflowY: 'auto', p: 2 }}>
               <Typography variant="h1" component="p">
                 {BRAND}
               </Typography>
@@ -258,7 +286,7 @@ function Shell() {
       </Box>
 
       {!wide && main && (
-        <Box sx={{ position: 'fixed', insetInline: 0, bottom: 0, zIndex: 3, bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', px: 2, pt: 1, pb: 'calc(6px + env(safe-area-inset-bottom))' }}>
+        <Box sx={{ position: 'fixed', insetInline: 0, bottom: 0, zIndex: 3, bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', px: 1, pt: 1, pb: 'calc(6px + env(safe-area-inset-bottom))' }}>
           <Tip title={t.nav.newOrderTip}>
             <Button fullWidth variant="contained" size="large" startIcon={<Add />} onClick={() => go('/new')} sx={{ minHeight: 56, fontSize: '1.1rem' }}>
               {t.nav.newOrder}
@@ -271,8 +299,30 @@ function Shell() {
       )}
 
       {(replay || !boot.me.tourSeen) && <Tour owner={isOwner} onDone={endTour} />}
-      <ConfirmDialog open={leaving} title={t.settings.logoutTitle} confirmLabel={t.settings.logout} onClose={() => setLeaving(false)} onConfirm={() => void logout()}>
-        {t.settings.logoutBody}
+      <ConfirmDialog
+        open={leaving}
+        title={unsent ? t.sync.logoutTitle : t.settings.logoutTitle}
+        confirmLabel={unsent ? t.sync.logoutAnyway : t.settings.logout}
+        onClose={() => setLeaving(false)}
+        onConfirm={() => void logout().catch(notifyError)}
+      >
+        {unsent ? (
+          <>
+            <Typography sx={{ mb: 2 }}>{t.sync.logoutBody(unsent)}</Typography>
+            <Button
+              variant="outlined"
+              startIcon={<CloudSyncOutlined />}
+              onClick={() => {
+                setLeaving(false);
+                go('/sync');
+              }}
+            >
+              {t.sync.logoutSendFirst}
+            </Button>
+          </>
+        ) : (
+          t.settings.logoutBody
+        )}
       </ConfirmDialog>
     </>
   );
