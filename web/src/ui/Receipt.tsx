@@ -14,8 +14,8 @@ function Row({ label, value, strong }: { label: ReactNode; value: ReactNode; str
   );
 }
 
-/** Nota kertas di layar; isinya sama dengan teks WhatsApp dan hasil cetaknya. */
-export function Receipt({ nota, lang }: { nota: Nota; lang: Lang }) {
+/** Nota kertas di layar; isinya sama dengan teks WhatsApp dan hasil cetaknya. `extra` untuk QR yang tidak ikut teks. */
+export function Receipt({ nota, lang, extra }: { nota: Nota; lang: Lang; extra?: ReactNode }) {
   return (
     <div className="receipt" lang={lang}>
       <Box sx={{ textAlign: 'center' }}>
@@ -73,6 +73,12 @@ export function Receipt({ nota, lang }: { nota: Nota; lang: Lang }) {
       {nota.track && (
         <Typography variant="body2" sx={{ textAlign: 'center', overflowWrap: 'anywhere', mb: 1 }}>
           {DICTIONARIES[lang].nota.track}: {nota.track}
+        </Typography>
+      )}
+      {extra}
+      {nota.qrisLine && (
+        <Typography variant="body2" sx={{ textAlign: 'center', overflowWrap: 'anywhere', mt: 1 }}>
+          {nota.qrisLine}
         </Typography>
       )}
       <Typography variant="body2" sx={{ textAlign: 'center' }}>

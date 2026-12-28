@@ -52,6 +52,8 @@ export async function seedOnline(demo: Demo, config: PinConfig): Promise<void> {
   const today = dayOf(now, ZONE);
   const open = [0, 1, 2].flatMap((n) => SLOTS.map((slot) => ({ day: addDays(today, n), slot }))).filter(({ day, slot }) => isSlotOpen(day, slot, now, ZONE));
   const home = 'Jl. Contoh No. 27, pagar hijau, sebelah warung';
+  // Contoh di sekitar pusat Makassar, bukan rumah sungguhan. Dipasang sebelum pesanan supaya kurir demo punya arah.
+  await db.customer.update({ where: { id: melati.id }, data: { address: home, lat: -5.147665, lng: 119.432732 } });
   const work = { speed: 'regular' as const, note: '', promoCode: null, pickup: true, delivery: true, address: home, ...open[4] };
 
   await db.account.create({

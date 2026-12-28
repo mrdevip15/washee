@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'prompt',
       manifest: {
         id: '/',
-        name: 'Tag Laundry',
-        short_name: 'Tag Laundry',
+        name: 'Washee',
+        short_name: 'Washee',
         lang: 'id',
         start_url: '/',
         scope: '/',

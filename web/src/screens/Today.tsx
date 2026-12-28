@@ -1,8 +1,10 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import MoveToInboxOutlined from '@mui/icons-material/MoveToInboxOutlined';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ReportDto } from '../../../shared/api';
 import { isOpenTrip } from '../../../shared/domain';
 import { dayKey } from '../../../shared/i18n';
@@ -13,9 +15,8 @@ import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { ClaimTag } from '../ui/ClaimTag';
-import { Art, Block } from '../ui/common';
+import { Art, Block, Tip } from '../ui/common';
 import { ReadyTag } from '../ui/ReadyContact';
-import { condensed, stageColor } from '../ui/theme';
 import { useBecoming } from './Bookings';
 
 /** Khusus Owner: uang hari ini, dengan tautan ke laporan lengkap. */
@@ -74,20 +75,13 @@ function OnlineToday({ today }: { today: string }) {
   ));
 }
 
-function Section({ title, orders, empty, tag }: { title: string; orders: OrderView[]; empty: string; tag?: (order: OrderView) => ReactNode }) {
-  const t = useT();
+function Cards({ orders, tag }: { orders: OrderView[]; tag?: (order: OrderView) => ReactNode }) {
   return (
-    <Block title={t.today.section(title, orders.length)}>
-      {orders.length === 0 ? (
-        <Typography color="text.secondary">{empty}</Typography>
-      ) : (
-        <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
-          {orders.map((o) => (
-            <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} />}</div>
-          ))}
-        </Box>
-      )}
-    </Block>
+    <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+      {orders.map((o) => (
+        <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} />}</div>
+      ))}
+    </Box>
   );
 }
 
@@ -101,12 +95,13 @@ export function Today() {
   const dueToday = open.filter((o) => o.stage !== 'ready' && !isLate(o, now) && dayKey(new Date(o.dueAt), branch.timezone) === today);
   // Yang paling lama menunggu diambil di atas.
   const ready = open.filter((o) => o.stage === 'ready').sort((a, b) => a.stageAt.localeCompare(b.stageAt));
-
-  const stats = [
-    { label: t.today.late, value: late.length, color: stageColor.washing },
-    { label: t.today.dueTodayShort, value: dueToday.length, color: stageColor.received },
-    { label: t.today.ready, value: ready.length, color: stageColor.ready },
-  ];
+  const queues: { id: string; title: string; orders: OrderView[]; tag?: (order: OrderView) => ReactNode }[] = [
+    { id: 'late', title: t.today.late, orders: late },
+    { id: 'ready', title: t.today.ready, orders: ready, tag: (o: OrderView) => <ReadyTag order={o} /> },
+    { id: 'due', title: t.today.dueToday, orders: dueToday },
+  ].filter((q) => q.orders.length > 0);
+  const [primary, ...rest] = queues;
+  const [extra, setExtra] = useState<string | null>(null);
 
   return (
     <>
@@ -131,25 +126,43 @@ export function Today() {
         </Box>
       ) : (
         <>
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, mt: 2, maxWidth: 560 }}>
-            {stats.map((s) => (
-              <Box key={s.label} sx={{ bgcolor: s.color, borderRadius: 2, p: 1.25 }}>
-                <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '2rem', lineHeight: 1 }}>{f.int(s.value)}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                  {s.label}
-                </Typography>
-              </Box>
-            ))}
-          </Box>
-          <Typography variant="body2" sx={{ mt: 1 }}>
-            {t.today.unpaid} <b>{f.money(unpaid)}</b>
-          </Typography>
           <OnlineToday today={today} />
+          {primary ? (
+            <Block title={t.today.section(primary.title, primary.orders.length)}>
+              <Cards orders={primary.orders} tag={primary.tag} />
+            </Block>
+          ) : (
+            <Typography color="text.secondary" sx={{ mt: 2 }}>
+              {t.today.clear}
+            </Typography>
+          )}
+          {rest.map((q) => (
+            <Box key={q.id} sx={{ maxWidth: 560, mt: 1.5 }}>
+              <Tip title={q.title}>
+                <Button
+                  fullWidth
+                  variant="outlined"
+                  endIcon={extra === q.id ? <ExpandLess /> : <ExpandMore />}
+                  onClick={() => setExtra(extra === q.id ? null : q.id)}
+                  aria-expanded={extra === q.id}
+                  sx={{ justifyContent: 'space-between', minHeight: 44, textTransform: 'none', color: 'text.primary' }}
+                >
+                  {t.today.section(q.title, q.orders.length)}
+                </Button>
+              </Tip>
+              {extra === q.id && (
+                <Box sx={{ mt: 1.25 }}>
+                  <Cards orders={q.orders} tag={q.tag} />
+                </Box>
+              )}
+            </Box>
+          ))}
+          {unpaid > 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+              {t.today.unpaid} <b>{f.money(unpaid)}</b>
+            </Typography>
+          )}
           {isOwner && <MoneyToday today={today} />}
-
-          <Section title={t.today.late} orders={late} empty={t.today.noLate} />
-          <Section title={t.today.dueToday} orders={dueToday} empty={t.today.noDue} />
-          <Section title={t.today.ready} orders={ready} empty={t.today.noReady} tag={(o) => <ReadyTag order={o} />} />
         </>
       )}
     </>

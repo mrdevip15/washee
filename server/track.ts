@@ -66,7 +66,7 @@ export async function trackDto(db: Db, token: string, ip: string, now = new Date
   if (order) {
     // Nama yang ditulis pengirimnya sendiri: formulir umum tidak boleh menjadi cara mencari nama pemilik sebuah nomor.
     const customerName = order.booking?.source === 'public' ? order.booking.name : order.customer.name;
-    return { ...base, branch: branchDto(order.branch), customerName, order: withoutAddress(publicOrderDto(order)), booking: null };
+    return { ...base, branch: branchDto(order.branch), customerName, order: withoutAddress(publicOrderDto(order, shop.qrisStatic)), booking: null };
   }
   const services = await db.service.findMany();
   return { ...base, branch: branchDto(booking.branch), customerName: booking.name, order: null, booking: withoutAddress(publicBookingDto(booking, services, true)) };

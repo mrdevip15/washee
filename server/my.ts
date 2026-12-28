@@ -20,14 +20,15 @@ const WALLET = 100;
 
 const isFinished = { OR: [{ cancelledAt: { not: null } }, { stage: 'picked_up' }] } satisfies Prisma.OrderWhereInput;
 
-async function finishedOrders(db: Db, customerId: string, before?: string): Promise<{ orders: PublicOrderDto[]; more: boolean }> {
+async function finishedOrders(db: Db, customerId: string, before?: string, qrisStatic?: string): Promise<{ orders: PublicOrderDto[]; more: boolean }> {
+  const code = qrisStatic ?? (await db.shop.findUnique({ where: { id: 1 }, select: { qrisStatic: true } }))?.qrisStatic ?? '';
   const rows = await db.order.findMany({
     where: { customerId, ...isFinished, ...(before ? { receivedAt: { lt: new Date(before) } } : {}) },
     include: publicOrderInclude,
     orderBy: [{ receivedAt: 'desc' }, { id: 'asc' }],
     take: FINISHED + 1,
   });
-  return { orders: rows.slice(0, FINISHED).map(publicOrderDto), more: rows.length > FINISHED };
+  return { orders: rows.slice(0, FINISHED).map((row) => publicOrderDto(row, code)), more: rows.length > FINISHED };
 }
 export const olderOrders = finishedOrders;
 
@@ -53,7 +54,7 @@ export async function myDto(db: Db, customerId: string, now = new Date()): Promi
     (p.quota === null || (used.get(p.id) ?? 0) < p.quota) &&
     (p.perCustomer === null || (mine.get(p.id) ?? 0) < p.perCustomer));
   const running = await db.order.findMany({ where: { customerId, NOT: isFinished }, include: publicOrderInclude, orderBy: [{ receivedAt: 'desc' }, { id: 'asc' }] });
-  const finished = await finishedOrders(db, customerId);
+  const finished = await finishedOrders(db, customerId, undefined, shop.qrisStatic);
   // Yang sudah menjadi pesanan tampil sebagai pesanan; yang ditolak atau batal masih terlihat seminggu, beserta alasannya.
   const bookings = await db.booking.findMany({
     where: { customerId, source: { not: 'public' }, OR: [{ status: { in: ['new', 'accepted'] } }, { status: { in: ['rejected', 'cancelled'] }, handledAt: { gt: new Date(now.getTime() - 7 * DAY) } }] },
@@ -61,11 +62,11 @@ export async function myDto(db: Db, customerId: string, now = new Date()): Promi
     orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     take: 20,
   });
-  const { name, phone, address, balance, points, pointHold, packages } = customerDto(customer);
+  const { name, phone, address, pin, balance, points, pointHold, packages } = customerDto(customer);
   return {
     shop: { name: shop.name, demo: shop.demo, lang: shop.noteLang },
     branch: branchDto(customer.branch),
-    me: { name, phone, address },
+    me: { name, phone, address, pin },
     balance,
     points,
     pointHold,
@@ -74,7 +75,7 @@ export async function myDto(db: Db, customerId: string, now = new Date()): Promi
     services: services.filter((s) => s.active).map(serviceDto),
     // Sisa kuota adalah urusan toko; pelanggan cukup tahu bila kodenya sudah habis.
     promos: eligible.map((p) => ({ ...promoDto(p), quota: null })),
-    orders: [...running.map(publicOrderDto), ...finished.orders],
+    orders: [...running.map((row) => publicOrderDto(row, shop.qrisStatic)), ...finished.orders],
     moreOrders: finished.more,
     bookings: bookings.map((b) => publicBookingDto(b, services)),
     now: now.toISOString(),

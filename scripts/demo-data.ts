@@ -8,15 +8,17 @@ import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DEMO_ACCOUNTS } from '../shared/demo';
-import { EMPTY_CONTENTS, PAY_METHODS, STAGES, type Contents, type ExpenseCategory, type PayMethod, type Speed, type Stage } from '../shared/domain';
+import { EMPTY_CONTENTS, PAY_METHODS, STAGES, type Contents, type ExpenseCategory, type PayMethod, type Speed, type Stage, type SupplyUnit } from '../shared/domain';
 import { priceLines, sumAmounts } from '../shared/pricing';
 import { SERVICE_PRESETS } from '../shared/presets';
 import type { Db } from '../server/db';
 import { createExpense, updateExpense, voidExpense } from '../server/expenses';
+import { createSupply, moveSupply } from '../server/supplies';
 import { addPayment, addRefund, cancelOrder, changeStage, createOrder, recordContact } from '../server/orders';
 import { addPhoto } from '../server/photos';
 import { recordPrice } from '../server/prices';
 import { hashPin, type PinConfig } from '../server/security/pin';
+import { DEMO_QRIS_STATIC } from './demo-qris';
 import { DEMO_RULES, seedOffers, seedOnline } from './demo-online';
 
 interface Seed {
@@ -88,7 +90,7 @@ export async function removeDemoPhotos(db: Db, photoDir: string): Promise<void> 
 
 export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }, now = new Date()): Promise<void> {
   const branchId = randomUUID();
-  await db.shop.create({ data: { id: 1, name: 'Laundry Contoh', demo: true, ...DEMO_RULES } });
+  await db.shop.create({ data: { id: 1, name: 'Laundry Contoh', demo: true, qrisStatic: DEMO_QRIS_STATIC, ...DEMO_RULES } });
   await db.branch.create({ data: { id: branchId, name: 'Laundry Contoh', address: 'Jl. Contoh No. 1', phone: '0800-0000-0000', timezone: 'Asia/Makassar', lastTagNo: 127 } });
 
   const accounts: string[] = [];
@@ -137,6 +139,22 @@ export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }
   const twice = randomUUID();
   await createExpense(at(now.getTime() - 2 * 24 * HOUR, cashier), { id: twice, category: 'transport', method: 'cash', amount: 25_000, note: 'Bensin antar jemput', day: null });
   await voidExpense(at(now.getTime() - 2 * 24 * HOUR + 5 * 60_000, cashier), { id: cashier, role: 'ADMIN' }, twice, { eventId: randomUUID(), reason: 'Tercatat dua kali' });
+
+  // Sisa barang, terpisah dari uang di atas. Satu di bawah batas, satu pas di batas, satu sudah habis.
+  const stockAt = (daysAgo: number) => at(now.getTime() - daysAgo * 24 * HOUR, cashier);
+  const supplies: [string, SupplyUnit, number, number, number, string, number][] = [
+    ['Sabun cair', 'liter', 500, 2000, 350, 'Untuk mesin cuci', 12_000],
+    ['Pewangi', 'bottle', 300, 200, 0, '', 25_000],
+    ['Tabung gas pengering', 'cylinder', 100, 100, 0, 'Untuk pengering', 22_000],
+    ['Plastik kemasan', 'pack', 1000, 4000, 0, '', 15_000],
+    ['Deterjen bubuk', 'kg', 200, 500, 500, '', 18_000],
+  ];
+  for (const [name, unit, lowAt, incoming, used, note, unitCost] of supplies) {
+    const id = randomUUID();
+    await createSupply(stockAt(6), { id, name, unit, lowAt, note, unitCost });
+    if (incoming) await moveSupply(stockAt(6), id, { id: randomUUID(), kind: 'in', qty: incoming, note: '', unitCost });
+    if (used) await moveSupply(stockAt(1), id, { id: randomUUID(), kind: 'out', qty: used, note: '' });
+  }
 
   const planned = SEEDS.map((seed) => {
     const lines = seed.items.map(([name, qty]) => ({ serviceId: services.find((s) => s.name === name)!.id, qtyCenti: Math.round(qty * 100) }));

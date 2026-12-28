@@ -2,12 +2,14 @@ import Add from '@mui/icons-material/Add';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
+import MapOutlined from '@mui/icons-material/MapOutlined';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { CustomerDetailDto, CustomerDto } from '../../../shared/api';
 import { isPhone, phoneKey, waLink, waNumber } from '../../../shared/phone';
 import { errorText, failedWith } from '../lib/api';
+import { mapLink } from '../lib/links';
 import { useRemote } from '../lib/remote';
 import { go } from '../lib/router';
 import { customerCopy, saveCopies } from '../offline/mirror';
@@ -69,6 +71,7 @@ function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; o
           slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24, autoComplete: 'off' } }}
         />
         <TextField label={t.customers.address} value={address} onChange={(e) => setAddress(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 200, autoComplete: 'off' } }} />
+        {customer.pin && address.trim() !== customer.address.trim() && <Alert severity="warning">{t.customers.pinClears}</Alert>}
         {phoneKey(phone) !== phoneKey(customer.phone) && <Alert severity="info">{t.customers.phoneCloses}</Alert>}
         {failure !== null && <Alert severity="error">{errorText(t, failure)}</Alert>}
       </Stack>
@@ -124,6 +127,11 @@ export function CustomerPage({ id }: { id: string }) {
               {customer.address}
             </Typography>
           )}
+          {customer.pin && (
+            <Typography variant="body2" color="text.secondary">
+              {t.customers.pinYes}
+            </Typography>
+          )}
           {data && (
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, mt: 2 }}>
               {[
@@ -154,6 +162,13 @@ export function CustomerPage({ id }: { id: string }) {
               <Alert severity="warning" sx={{ flex: 1 }}>
                 {t.orderForm.phoneNotWa}
               </Alert>
+            )}
+            {customer.pin && (
+              <Tip title={t.customers.openPinTip}>
+                <Button variant="outlined" size="large" startIcon={<MapOutlined />} href={mapLink(customer.address, customer.pin)} target="_blank" rel="noopener noreferrer" sx={{ minHeight: 56, flex: 1 }}>
+                  {t.customers.openPin}
+                </Button>
+              </Tip>
             )}
           </Stack>
           {data && data.sameNumber.length > 0 && (

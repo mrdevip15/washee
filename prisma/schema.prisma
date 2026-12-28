@@ -85,6 +85,22 @@ enum ExpenseEventKind {
   voided
 }
 
+/// Satuan stok bahan. Bukan satuan harga layanan.
+enum SupplyUnit {
+  liter
+  kg
+  bottle
+  cylinder
+  pack
+  piece
+}
+
+enum SupplyMoveKind {
+  in
+  out
+  count
+}
+
 enum PromoKind {
   percent
   amount
@@ -158,6 +174,8 @@ model Shop {
   bookingPublic Boolean @default(false)
   /// Ongkos sekali jalan yang ditawarkan ke pelanggan; staf bisa mengubahnya per tugas.
   tripFee       Int     @default(0)
+  /// Payload QRIS statis. Kosong bila belum dipasang. Nominal ditambahkan saat ditampilkan, bukan disimpan.
+  qrisStatic    String  @default("") @db.VarChar(512)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -184,6 +202,7 @@ model Branch {
   expenses  Expense[]
   bookings  Booking[]
   trips     Trip[]
+  supplies  Supply[]
 }
 
 model Account {
@@ -220,6 +239,8 @@ model Account {
   trips         Trip[]
   tripEvents    TripEvent[]     @relation("tripRecordedBy")
   tripMade      TripEvent[]     @relation("tripMadeBy")
+  supplyMoves   SupplyMove[]    @relation("supplyRecordedBy")
+  supplyMade    SupplyMove[]    @relation("supplyMadeBy")
 }
 
 model AccountBranch {
@@ -316,6 +337,9 @@ model Customer {
   /// Bentuk baku nomornya (lihat phoneKey di shared/phone.ts): 0812 dan +62 812 dianggap satu orang.
   phoneKey    String    @default("") @db.VarChar(24)
   address     String    @default("") @db.VarChar(200)
+  /// Titik rumah. Keduanya kosong atau keduanya terisi. Tidak pernah dikirim lewat link lacak.
+  lat         Float?
+  lng         Float?
   /// Jumlah semua baris WalletEntry-nya; tidak pernah minus (dijaga CHECK di migrasi).
   balance     Int       @default(0)
   points      Int       @default(0)
@@ -369,6 +393,10 @@ model Order {
   others        Int       @default(0)
   othersNote    String    @default("") @db.VarChar(100)
   note          String    @default("") @db.VarChar(500)
+  /// Cara bayar yang dipilih kasir. Null pada pesanan lama. Bukan tanda lunas.
+  payMethod     PayMethod?
+  /// now = QR di layar kasir. later = QR di nota. Hanya bila payMethod adalah qris.
+  qrisWhen      String?   @db.VarChar(5)
   receivedAt    DateTime  @db.Timestamptz(3)
   dueAt         DateTime  @db.Timestamptz(3)
   stageAt       DateTime  @db.Timestamptz(3)
@@ -516,6 +544,60 @@ model ExpenseEvent {
   madeBy  Account? @relation("expenseMadeBy", fields: [madeById], references: [id], onDelete: Restrict)
 
   @@index([expenseId, at])
+}
+
+/// Sisa bahan di cabang. Uang belanjanya tetap di Expense, supaya tidak terhitung dua kali.
+model Supply {
+  id            String     @id @db.Uuid
+  branchId      String     @db.Uuid
+  name          String     @db.VarChar(60)
+  unit          SupplyUnit
+  /// Perseratus satuan: 150 = 1,5 liter. Tidak pernah negatif.
+  onHand        Int        @default(0)
+  /// Peringatan bila sisa sama atau di bawah angka ini.
+  lowAt         Int        @default(0)
+  /// Harga beli per 1 satuan, dalam rupiah. 0 = belum diisi. Nilai sisa memakai harga ini.
+  unitCost      Int        @default(0)
+  note          String     @default("") @db.VarChar(200)
+  active        Boolean    @default(true)
+  version       Int        @default(1)
+  createdDigest String     @db.Char(64)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+
+  branch Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  moves  SupplyMove[]
+
+  @@index([branchId, active])
+}
+
+/// Satu kali masuk, pakai, atau hitung ulang. Tidak dihapus.
+model SupplyMove {
+  id            String         @id @db.Uuid
+  supplyId      String         @db.Uuid
+  branchId      String         @db.Uuid
+  kind          SupplyMoveKind
+  /// Jumlah yang diketik: barang masuk, yang dipakai, atau sisa hasil hitungan.
+  qty           Int
+  /// Perubahan sisa. Hitung ulang bisa nol bila angkanya sama.
+  delta         Int
+  onHandAfter   Int
+  /// Harga per satuan yang dipakai gerakan ini. 0 = belum diketahui. Tidak berubah bila harga terakhir diganti.
+  unitCost      Int            @default(0)
+  note          String         @default("") @db.VarChar(200)
+  accountId     String         @db.Uuid
+  madeById      String?        @db.Uuid
+  at            DateTime       @db.Timestamptz(3)
+  recordedAt    DateTime       @default(now()) @db.Timestamptz(3)
+  clockDoubt    Boolean        @default(false)
+  createdDigest String         @db.Char(64)
+
+  supply  Supply   @relation(fields: [supplyId], references: [id], onDelete: Restrict)
+  account Account  @relation("supplyRecordedBy", fields: [accountId], references: [id], onDelete: Restrict)
+  madeBy  Account? @relation("supplyMadeBy", fields: [madeById], references: [id], onDelete: Restrict)
+
+  @@index([supplyId, at])
+  @@index([branchId, at])
 }
 
 /// Jejak perubahan pesanan. `data` terstruktur, kalimatnya disusun di layar sesuai bahasa pembaca.
@@ -701,6 +783,9 @@ model Booking {
   phone         String        @db.VarChar(24)
   phoneKey      String        @db.VarChar(24)
   address       String        @default("") @db.VarChar(200)
+  /// Salinan titik rumah bila tulisan alamatnya sama. Kosong bila perjalanan ini ke tempat lain.
+  lat           Float?
+  lng           Float?
   speed         Speed
   /// [{ serviceId, qtyCenti | null }]: perkiraan pelanggan, bukan timbangan.
   items         Json
@@ -750,6 +835,9 @@ model Trip {
   name       String     @db.VarChar(60)
   phone      String     @db.VarChar(24)
   address    String     @db.VarChar(200)
+  /// Salinan titik rumah bila tulisan alamatnya sama. Kosong bila perjalanan ini ke tempat lain.
+  lat        Float?
+  lng        Float?
   /// Null = belum dijadwalkan, misalnya antaran yang menunggu cuciannya siap.
   day        String?    @db.Char(10)
   slot       String?    @db.VarChar(5)

@@ -1,19 +1,42 @@
-# Tag Laundry
+# Washee
 
 Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, nota WhatsApp, antar-jemput, dan
 aplikasi untuk pelanggannya, dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
 
-Yang sudah ada (Milestone 1 sampai 3):
+## Demo
+
+Demo publik berisi data contoh, bukan toko sungguhan: https://washee.digiserv.id
+Aplikasi pelanggannya: https://washee.digiserv.id/c/
+
+Akun contoh tertulis di layar masuk. QRIS di demo memakai cetakan yang bisa dipindai sungguhan, jadi uang bisa masuk ke
+merchant yang tercetak. Aplikasi tidak menandai lunas sendiri; kasir tetap menekan Catat setelah dana masuk.
+
+Tangkapan layar HP dari demo. QR pembayaran ditutup supaya tidak bisa dipindai.
+
+<p>
+<img src="docs/demo/01-hari-ini.png" width="180" alt="Hari ini">
+<img src="docs/demo/02-papan.png" width="180" alt="Papan tahap">
+<img src="docs/demo/03-pesanan.png" width="180" alt="Pesanan">
+<img src="docs/demo/04-nota-qris.png" width="180" alt="Kirim nota">
+<img src="docs/demo/05-pelanggan.png" width="180" alt="Halaman pelanggan">
+<img src="docs/demo/06-pelanggan-qris.png" width="180" alt="Bayar QRIS">
+<img src="docs/demo/07-uang.png" width="180" alt="Laporan uang">
+</p>
+
+## Yang sudah ada
 
 **Sisi toko.** Setup awal, login PIN, hak akses Owner/Admin di server, pesanan sampai lunas dan diambil, foto cucian, isi
 cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan "siap diambil", pelanggan dan riwayatnya, laporan uang,
-pengeluaran, piutang, pengembalian, serta mode offline yang mengirim sendiri begitu tersambung.
+pengeluaran, piutang, pengembalian, serta mode offline yang mengirim sendiri begitu tersambung. Stok bahan dan harga beli,
+HPP di laporan Owner, titik rumah untuk arah kurir, dan QRIS dari kode statis toko. Di Kirim Nota, pilih QRIS bila
+pelanggan mau bayar lewat situ: QR untuk sisa tagihan ikut di nota, di cetakan, dan di halaman lacak (tombol Bayar QRIS).
 
 **Sisi pelanggan.** Link lacak dan nota tanpa pasang aplikasi, pesan dari rumah dengan atau tanpa akun, antar-jemput
 dengan layar kurir, saldo, paket kiloan, poin, dan kode promo. Aplikasinya dibuka di `/c/`. Pesan online dan poin mati
 sampai Owner menyalakannya di Pengaturan > Pesan online, antar-jemput, poin.
 
-Belum ada: paket deploy dan cadangan otomatis. Alasan tiap pilihan ada di
+Belum dibangun: QR di tas, rak, absensi, banyak cabang di layar staf, penghitung mesin, dan ringkasan AI. Paket produksi
+toko sungguhan (cadangan dan runbook) masih Milestone 5. Demo di atas bukan pintu itu. Alasan tiap pilihan ada di
 [keputusan](docs/decisions.md); cara mencoba offline dan pemasangan di HP ada di [uji di HP](docs/uji-di-hp.md).
 
 ## Menyiapkan di PC baru

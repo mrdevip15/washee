@@ -95,6 +95,8 @@ export function createOrder(ctx: Context, { meta: _, ...input }: z.output<typeof
         trackIssuedAt: asked ? asked.booking.trackIssuedAt : ctx.recordedAt ?? new Date(),
         ...input.contents,
         note: input.note,
+        payMethod: input.intent?.method ?? null,
+        qrisWhen: input.intent?.method === 'qris' ? (input.intent.when ?? null) : null,
         receivedAt: now,
         dueAt: dueFrom(now, lines),
         stageAt: now,
@@ -278,6 +280,9 @@ function noteEvent(context: Context, orderId: string, eventId: string, event: Ev
   });
 }
 export const recordContact = (ctx: Context, orderId: string, { eventId, about }: z.output<typeof contactSchema>) => noteEvent(ctx, orderId, eventId, { kind: 'contacted', data: { about } });
+/** Nota yang benar-benar dikirim atau dibuka. Sidiknya menolak kiriman kedua dengan teks yang sama. */
+export const recordNotaSend = (ctx: Context, orderId: string, eventId: string, digest: string) =>
+  noteEvent(ctx, orderId, eventId, { kind: 'contacted', data: { about: 'nota', digest } });
 export const recordDrop = (ctx: Context, orderId: string, { eventId, what, method, amount }: z.output<typeof dropSchema>) =>
   noteEvent(ctx, orderId, eventId, { kind: 'money_dropped', data: { what, method, amount } });
 /** Mematikan link lacak, atau menggantinya dengan yang baru; link lamanya langsung tidak berlaku. */

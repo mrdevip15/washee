@@ -11,6 +11,7 @@ import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { FormSheet } from '../ui/FormSheet';
 import { MoneyField } from '../ui/MoneyField';
+import { QrisCode } from '../ui/QrisCode';
 import { MethodPicker } from './OrderDialogs';
 
 export type WalletAction = 'topup' | 'package' | 'redeem' | 'withdraw';
@@ -58,7 +59,7 @@ export function TopUpDialog({ customer, onClose }: { customer: CustomerDto; onCl
       </Typography>
       <MethodPicker value={method} onChange={setMethod} label={t.pay.method} />
       <MoneyField label={t.wallet.amount} value={amount} onValue={setAmount} />
-      {method !== 'cash' && <Alert severity="info">{method === 'qris' ? t.pay.qrisHint : t.pay.transferHint}</Alert>}
+      {method === 'qris' ? <QrisCode amount={value} /> : method !== 'cash' && <Alert severity="info">{t.pay.transferHint}</Alert>}
       <Typography variant="body2" color="text.secondary">
         {t.wallet.topUpHint}
       </Typography>
@@ -160,7 +161,7 @@ export function BuyPackageDialog(props: Props) {
       </TextField>
       {plan && <Typography>{t.wallet.planLine(`${f.qty(plan.qtyCenti)} kg`, service ? localName(service, lang) : '', plan.validDays ? t.wallet.validDays(plan.validDays) : t.wallet.noExpiry)}</Typography>}
       <MethodPicker value={method} onChange={setMethod} label={t.pay.method} />
-      {method !== 'cash' && <Alert severity="info">{method === 'qris' ? t.pay.qrisHint : t.pay.transferHint}</Alert>}
+      {method === 'qris' && plan ? <QrisCode amount={plan.price} /> : method !== 'cash' && <Alert severity="info">{t.pay.transferHint}</Alert>}
     </FormSheet>
   );
 }

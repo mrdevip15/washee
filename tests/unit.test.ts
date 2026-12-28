@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { EnvError, readEnv } from '../server/env';
+import { notaDigest, notaSendDecision } from '../server/wa';
 import { hashPin, PIN_COST, verifyPin } from '../server/security/pin';
 import { ipKey } from '../server/security/throttle';
 import { phoneKey, waLink, waNumber } from '../shared/phone';
 import { isWeakPin } from '../shared/pin';
 import { dueFrom, lineAmount, parseQty, priceLines, sameWork, type PricedService } from '../shared/pricing';
-import { customerSchema, loginSchema, usernameSchema } from '../shared/schemas';
+import { mapsUrl } from '../shared/place';
+import { customerSchema, loginSchema, placeSchema, usernameSchema } from '../shared/schemas';
 import { assertTestDatabase } from './harness';
 
 const service = (over: Partial<PricedService> = {}): PricedService => ({
@@ -105,7 +107,33 @@ describe('batas per alamat', () => {
 describe('setelan server', () => {
   const base = { DATABASE_URL: 'postgresql://u:rahasia@localhost/x', PIN_PEPPER: 'p'.repeat(32), APP_ORIGINS: 'https://laundry.example.com' };
   test('bawaannya produksi dengan cookie aman', () => {
-    expect(readEnv(base)).toMatchObject({ mode: 'production', secure: true, trustProxy: 0, pinCost: 16 });
+    expect(readEnv(base)).toMatchObject({ mode: 'production', secure: true, trustProxy: 0, pinCost: 16, gowa: null });
+  });
+  test('GoWA kosong, lengkap, atau ditolak', () => {
+    const local = { ...base, APP_MODE: 'local' as const, APP_ORIGINS: 'http://127.0.0.1:5390', ALLOW_INSECURE_HTTP: 'true' };
+    expect(readEnv({ ...local, GOWA_URL: 'http://127.0.0.1:3010/', GOWA_USER: 'washee', GOWA_PASSWORD: 'gowa-test-secret' }).gowa).toEqual({
+      url: 'http://127.0.0.1:3010',
+      user: 'washee',
+      password: 'gowa-test-secret',
+    });
+    expect(() => readEnv({ ...base, GOWA_URL: 'http://127.0.0.1:3010', GOWA_PASSWORD: 'gowa-test-secret' })).toThrow(EnvError);
+    expect(() => readEnv({ ...base, GOWA_URL: 'http://washee:gowa-test-secret@127.0.0.1:3010', GOWA_USER: 'washee', GOWA_PASSWORD: 'gowa-test-secret' })).toThrow(EnvError);
+    try {
+      readEnv({ ...base, GOWA_URL: 'https://wa.example.com', GOWA_USER: 'washee', GOWA_PASSWORD: 'gowa-test-secret' });
+      expect.unreachable();
+    } catch (error) {
+      expect(String(error)).toMatch(/komputer ini/);
+      expect(String(error)).not.toMatch(/gowa-test-secret/);
+    }
+  });
+  test('nota yang sama tidak dikirim dua kali', () => {
+    const digest = notaDigest('6281234567890', 'Halo');
+    expect(digest).toHaveLength(16);
+    expect(notaSendDecision(false, digest, digest, false)).toBe('already');
+    expect(notaSendDecision(false, digest, digest, true)).toBe('send');
+    expect(notaSendDecision(true, null, digest, true)).toBe('already');
+    expect(notaSendDecision(false, null, digest, false)).toBe('send');
+    expect(notaDigest('6281234567890', 'Halo')).not.toBe(notaDigest('6281234567890', 'Halo lagi'));
   });
   test('produksi menolak setelan lokal yang tertinggal', () => {
     expect(() => readEnv({ ...base, ALLOW_INSECURE_HTTP: 'true' })).toThrow(EnvError);
@@ -139,5 +167,16 @@ describe('validasi input', () => {
     expect(usernameSchema.parse(' Sari.02 ')).toBe('sari.02');
     for (const bad of ['ab', 'sari owner', '.sari', 'x'.repeat(33)]) expect(usernameSchema.safeParse(bad).success).toBe(false);
     expect(loginSchema.safeParse({ username: 'a', pin: '1', role: 'OWNER' }).success).toBe(false);
+  });
+});
+
+describe('titik rumah', () => {
+  test('arah ke titik, atau cari tulisan alamat, dan koordinat dibulatkan', () => {
+    expect(mapsUrl('Jl. A', null)).toBe('https://www.google.com/maps/search/?api=1&query=Jl.%20A');
+    expect(mapsUrl('Jl. A', { lat: -5.147665, lng: 119.432732 })).toBe('https://www.google.com/maps/dir/?api=1&destination=-5.147665,119.432732');
+    expect(placeSchema.parse({ lat: -5.14766549, lng: 119.4327316 })).toEqual({ lat: -5.147665, lng: 119.432732 });
+    expect(placeSchema.parse({ lat: null, lng: null })).toEqual({ lat: null, lng: null });
+    expect(placeSchema.safeParse({ lat: 1, lng: null }).success).toBe(false);
+    expect(placeSchema.safeParse({ lat: 91, lng: 0 }).success).toBe(false);
   });
 });

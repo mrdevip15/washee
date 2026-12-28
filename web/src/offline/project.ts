@@ -56,6 +56,8 @@ function created(op: OpOf<'create'>): OrderView {
     paidByBalance: 0,
     track: null,
     note: body.note,
+    payMethod: body.intent?.method ?? null,
+    qrisWhen: body.intent?.method === 'qris' ? (body.intent.when ?? null) : null,
     receivedAt: op.shownAt,
     dueAt: view.dueAt,
     stageAt: op.shownAt,
@@ -173,7 +175,7 @@ export function project({ orders, customers, bookings, trips }: Copies, ops: Op[
     if (!isOrderOp(op)) continue;
     if (op.kind === 'create' || op.kind === 'update') {
       const { customer } = op.view;
-      if (!people.has(customer.id)) people.set(customer.id, { ...customer, address: '', balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: op.shownAt });
+      if (!people.has(customer.id)) people.set(customer.id, { ...customer, address: '', pin: null, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: op.shownAt });
     }
     let order = view.get(op.orderId);
     if (!owedBefore.has(op.orderId)) owedBefore.set(op.orderId, order ? dueOf(order) : 0);

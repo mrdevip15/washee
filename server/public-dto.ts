@@ -1,6 +1,8 @@
 /** Yang boleh dilihat pelanggan: tanpa nama staf, catatan dalam, foto, atau pelanggan lain. */
 import type { PublicBookingDto, PublicOrderDto, PublicTripDto } from '../shared/api';
 import { isOpenBooking, STAGES, type Stage } from '../shared/domain';
+import { dueOf } from '../shared/money';
+import { dynamicQris } from '../shared/qris';
 import type { Slot } from '../shared/slots';
 import { bookingDto, orderDto, orderInclude, type BookingRow } from './dto';
 import type { Prisma, Trip } from './generated/prisma/client';
@@ -11,6 +13,7 @@ export const publicOrderInclude = { ...orderInclude, trips: tripsInOrder } satis
 export const publicBookingInclude = { handledBy: { select: { name: true } }, trips: tripsInOrder } satisfies Prisma.BookingInclude;
 export type PublicOrderRow = Prisma.OrderGetPayload<{ include: typeof publicOrderInclude }>;
 
+/** Tanpa titik rumah. Koordinat tidak boleh ikut ke halaman yang bisa diteruskan ke orang lain. */
 const publicTripDto = (t: Trip): PublicTripDto => ({ id: t.id, kind: t.kind, status: t.status, address: t.address, day: t.day, slot: t.slot as Slot | null, fee: t.fee, statusAt: t.statusAt.toISOString() });
 
 /** Kapan tiap tahap terakhir kali tercapai. Tahap yang dimundurkan staf menghapus tahap sesudahnya. */
@@ -25,13 +28,17 @@ function reachedOf(order: PublicOrderRow): Partial<Record<Stage, string>> {
   return reached;
 }
 
-export function publicOrderDto(order: PublicOrderRow): PublicOrderDto {
-  const { id, tagNo, speed, stage, lines, contents, subtotal, covered, discount, fee, total, promoCode, cover, paid, refunded, receivedAt, dueAt, stageAt, cancelledAt } = orderDto(order);
+export function publicOrderDto(order: PublicOrderRow, qrisStatic = ''): PublicOrderDto {
+  const dto = orderDto(order);
+  const { id, tagNo, speed, stage, lines, contents, subtotal, covered, discount, fee, total, promoCode, cover, paid, refunded, receivedAt, dueAt, stageAt, cancelledAt } = dto;
   return {
     ...{ id, tagNo, speed, stage, lines, contents, subtotal, covered, discount, fee, total, promoCode, cover, paid, refunded, receivedAt, dueAt, stageAt, cancelledAt },
     reached: reachedOf(order),
     // Jemputan milik orang sebelumnya tidak ikut bila pesanannya dipindah ke pelanggan lain.
     trips: order.trips.filter((t) => t.customerId === order.customerId).map(publicTripDto),
+    // QR di nota pelanggan hanya untuk "bayar nanti", atau pesanan lama yang belum punya pilihan.
+    // "Bayar sekarang" tetap di layar kasir. Keduanya kosong setelah sisa tagihan habis.
+    qrisPay: (dto.payMethod === 'qris' && dto.qrisWhen === 'later') || dto.payMethod === null ? dynamicQris(qrisStatic, dueOf(dto)) : '',
   };
 }
 

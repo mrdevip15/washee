@@ -196,7 +196,7 @@ interface Session {
   save: (...items: NewOp[]) => Promise<Saved>;
   moveTo: (order: OrderDto, to: Stage) => Promise<Saved>;
   contacted: (order: OrderDto, about: ContactKind) => void;
-  /** Naik setiap ada perubahan apa pun di cabang ini, termasuk pengeluaran: tanda bagi layar untuk memuat ulang. */
+  /** Naik setiap ada perubahan apa pun di cabang ini, termasuk pengeluaran dan stok: tanda bagi layar untuk memuat ulang. */
   rev: number;
   /** Mengirim antrean lalu memuat keadaan terbaru sekarang juga. */
   refresh: () => Promise<void>;

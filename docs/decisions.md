@@ -32,12 +32,19 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Keputusan | Alasan |
 | --- | --- |
 | Laba = uang masuk - pengembalian - pengeluaran | Berbasis kas, sama dengan isi laci dan rekening. Rumusnya tertulis di layar laporan |
+| QRIS di kasir memakai kode statis toko, lalu nominal pesanan disisipkan ke QR | Sama dengan pola UMKM POS, tanpa akun payment gateway. Aplikasi tidak menerima kabar dari bank, jadi kasir tetap menekan Catat setelah dana masuk |
 | Omzet ditampilkan terpisah: nilai pesanan yang diterima pada rentang itu, sudah dibayar atau belum, tanpa pesanan batal | Omzet dan uang masuk hampir selalu berbeda; menyamakannya membuat piutang terlihat seperti laba |
-| Laporan omzet dan laba hanya untuk Owner, ditegakkan di server | Admin mendapat tab Uang yang isinya Pengeluaran dan Piutang |
+| Laporan omzet dan laba hanya untuk Owner, ditegakkan di server | Admin mendapat tab Uang yang isinya Pengeluaran, Piutang, dan Stok |
 | Admin boleh mencatat pengeluaran dan pengembalian di cabangnya, dan hanya melihat serta mengoreksi pengeluarannya sendiri | Bawaan yang bisa diubah. Kasir perlu mencatat beli plastik tanpa menunggu Owner, tetapi tidak perlu tahu gaji orang lain |
 | Pengeluaran tidak pernah dihapus | Koreksi menyimpan nilai lama dan baru, pembatalan wajib beralasan |
 | Piutang dihitung per pesanan | Kelebihan bayar di satu pesanan tidak menutupi utang di pesanan lain |
 | Pengeluaran baru bisa dicatat saat offline; mengoreksi, membatalkan, dan membuka laporan butuh sambungan | Beli plastik terjadi kapan saja, sedangkan laporan dari data setengah lengkap menyesatkan |
+| Stok bahan terpisah dari pengeluaran | Pengeluaran adalah uang yang keluar. Stok adalah sisa barang (sabun, pewangi, tabung gas, plastik). Membeli sabun tetap dicatat sebagai pengeluaran, lalu jumlah barangnya masuk lewat Barang masuk, supaya tidak terhitung dua kali |
+| Harga beli per satuan untuk nilai sisa dan HPP bahan | Harga terakhir disimpan di bahan. Barang masuk boleh mengisi harga baru. Pakai dan hitung ulang memakai harga yang berlaku saat itu, dan harga yang sudah tercatat tidak ditimpa. Nilai sisa = sisa × harga terakhir. HPP bahan = nilai yang dicatat dipakai pada rentang laporan. Hitung ulang tidak masuk HPP. Laba kas tidak berubah. Laba setelah HPP mengurangi pengeluaran selain belanja bahan, lalu mengurangi HPP, supaya uang belanja tidak terhitung dua kali. Harga 0 berarti belum diisi |
+| Peringatan saat sisa sama atau di bawah batas bahan itu | Habis ikut terhitung. Bahan yang baru dibuat, atau yang dihentikan, tidak memunculkan peringatan |
+| Stok tidak dihapus | Bahan yang tidak dipakai lagi dihentikan. Masuk, pakai, dan hitung ulang meninggalkan jejak |
+| Satuan terkunci setelah ada gerakan | 5 liter tidak boleh berubah menjadi 5 tabung. Salah satuan diperbaiki dengan menghentikan bahan itu dan membuat yang baru |
+| Semua staf cabang melihat stok yang sama, dan perubahannya butuh sambungan | Kasir dan kurir yang mengganti tabung perlu sisa yang sama. Dua perangkat yang putus bisa bentrok, tidak seperti catat pengeluaran baru |
 
 ## Akun pelanggan dan link
 
@@ -66,6 +73,7 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Total yang dicocokkan dengan perangkat tidak memuat ongkos | Kurir bisa mengubah jadwal sambil kasir mengedit pesanan, tanpa keduanya saling menolak |
 | Status kurir ikut antrean offline; menjadwalkan dan menyetujui butuh sambungan | Kurir sering di tempat tanpa sinyal, sedangkan jadwal dipakai bersama |
 | Layar "Online & antar" dibuka dari ikon truk di atas (HP) atau menu samping (desktop) | Lima tab bawah sudah penuh di layar 360 px |
+| Titik rumah (lintang dan bujur) disimpan di pelanggan dan disalin ke perjalanan hanya bila tulisan alamatnya sama. Link lacak tidak membawanya. Kurir membuka Google Maps ke titik itu, tanpa kunci berbayar. Staf yang mengganti tulisan alamat menghapus titiknya; alamat sekali jalan yang berbeda tidak menghapus titik rumah | Mencari tulisan alamat sering meleset dari rumah. Satu antar ke tempat lain tidak boleh mengirim kurir ke titik rumah |
 
 ## Saldo, paket, poin, dan promo
 

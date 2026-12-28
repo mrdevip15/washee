@@ -34,6 +34,7 @@ export const testEnv: Env = {
   secure: false,
   trustProxy: 1,
   photoDir: '',
+  gowa: null,
 };
 
 const migrations = path.resolve('prisma/migrations');

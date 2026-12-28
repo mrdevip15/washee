@@ -16,7 +16,7 @@ import { useSubmit } from '../lib/submit';
 import { useLanguage } from '../state/language';
 import { Art, IconAction, Tip } from '../ui/common';
 import { PinInput } from '../ui/PinFields';
-import { Spinner, Strip } from '../ui/Screens';
+import { Spinner } from '../ui/Screens';
 import { LoadFailed, PublicHead, ShopChat } from './parts';
 import { useCustomer, usePublic } from './state';
 
@@ -65,7 +65,6 @@ export function Landing() {
   if (!shop) return instead;
   return (
     <>
-      {shop.demo && <Strip>{t.app.demoBanner}</Strip>}
       <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 2, py: 2 }}>
         <PublicHead name={shop.name} />
         <Art name="ready" width={260} />
@@ -129,7 +128,6 @@ export function SignIn({ ended }: { ended: boolean }) {
   };
   return (
     <>
-      {shop.demo && <Strip>{t.app.demoBanner}</Strip>}
       <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 2, py: 2 }}>
         <PublicHead name={shop.name} />
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: -1 }}>

@@ -15,7 +15,7 @@ const PRINTABLE: Record<PaperWidth, number> = { 58: 48, 80: 72 };
 const PX_PER_MM = 96 / 25.4;
 
 /** Mengembalikan isi yang harus dirender, dan fungsi untuk mencetaknya. */
-export function usePrintNota(nota: Nota, lang: Lang, paper: PaperWidth) {
+export function usePrintNota(nota: Nota, lang: Lang, paper: PaperWidth, qrisSvg = '') {
   const slip = useRef<HTMLDivElement>(null);
   const print = async () => {
     if (!slip.current) return;
@@ -87,6 +87,8 @@ export function usePrintNota(nota: Nota, lang: Lang, paper: PaperWidth) {
         <b>{nota.balance.value}</b>
       </div>
       <hr />
+      {qrisSvg && <div className="slip-center slip-qr" dangerouslySetInnerHTML={{ __html: qrisSvg }} />}
+      {nota.qrisLine && <div className="slip-center">{nota.qrisLine}</div>}
       <div className="slip-center">{nota.thanks}</div>
     </div>,
     document.body,

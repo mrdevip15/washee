@@ -38,6 +38,8 @@ const shared: Shot[] = [
   { name: 'pengeluaran', route: '/money/expenses' },
   { name: 'pengeluaran-baru', route: '/money/expenses', act: press((d) => d.t.expense.add) },
   { name: 'piutang', route: '/money/owed' },
+  { name: 'stok', route: '/money/stock' },
+  { name: 'stok-baru', route: '/money/stock', act: press((d) => d.t.stock.add) },
   { name: 'sinkronisasi', route: '/sync' },
   { name: 'pengaturan', route: '/settings' },
 ];

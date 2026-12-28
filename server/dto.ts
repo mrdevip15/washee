@@ -1,4 +1,5 @@
 import type { BookingDto, BootDto, BranchDto, ChangesDto, CustomerDto, OrderDto, OrderEventDto, PlanDto, PromoDto, RulesDto, ServiceDto, TraceDto, TripDto } from '../shared/api';
+import { placeOf } from '../shared/place';
 import { validTrack } from '../shared/links';
 import { addDays, dayOf } from '../shared/days';
 import type { BookingStatus, Timezone, TripStatus } from '../shared/domain';
@@ -91,6 +92,8 @@ export const orderDto = (o: OrderRow): OrderDto => ({
   paidByBalance: netBalance(o),
   track: validTrack(o.trackIssuedAt, o.cancelledAt ?? (o.stage === 'picked_up' ? o.stageAt : null)) ? o.trackToken : null,
   note: o.note,
+  payMethod: o.payMethod === 'cash' || o.payMethod === 'qris' || o.payMethod === 'balance' ? o.payMethod : null,
+  qrisWhen: o.qrisWhen === 'now' || o.qrisWhen === 'later' ? o.qrisWhen : null,
   receivedAt: o.receivedAt.toISOString(),
   dueAt: o.dueAt.toISOString(),
   stageAt: o.stageAt.toISOString(),
@@ -112,6 +115,7 @@ export const customerDto = (c: CustomerRow): CustomerDto => ({
   name: c.name,
   phone: c.phone,
   address: c.address,
+  pin: placeOf(c),
   balance: c.balance,
   points: c.points,
   pointHold: c.pointHold,
@@ -130,6 +134,7 @@ export const bookingDto = (b: BookingRow): BookingDto => ({
   name: b.name,
   phone: b.phone,
   address: b.address,
+  pin: placeOf(b),
   speed: b.speed,
   items: b.items as unknown as BookingDto['items'],
   note: b.note,
@@ -161,6 +166,7 @@ export const tripDto = (trip: TripRow): TripDto => ({
   name: trip.name,
   phone: trip.phone,
   address: trip.address,
+  pin: placeOf(trip),
   day: trip.day,
   slot: trip.slot as Slot | null,
   fee: trip.fee,
@@ -223,7 +229,7 @@ export const visibleBranches = (actor: Pick<Actor, 'id' | 'role'>): Prisma.Branc
 });
 
 /** Bekal awal aplikasi setelah masuk. */
-export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>): Promise<BootDto> {
+export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>, waGateway = false): Promise<BootDto> {
   const account = await db.account.findUniqueOrThrow({ where: { id: actor.id } });
   const shop = await db.shop.findUniqueOrThrow({ where: { id: 1 } });
   const branches = await db.branch.findMany({ where: visibleBranches(actor), orderBy: { createdAt: 'asc' } });
@@ -240,7 +246,7 @@ export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>): P
   });
   return {
     me: { id: account.id, name: account.name, username: account.username, jobTitle: account.jobTitle, role: account.role, tourSeen: account.tourSeenAt !== null },
-    shop: { name: shop.name, noteLang: shop.noteLang, demo: shop.demo, configRev: shop.configRev },
+    shop: { name: shop.name, noteLang: shop.noteLang, demo: shop.demo, configRev: shop.configRev, qrisStatic: shop.qrisStatic, waGateway },
     branches: branches.map(branchDto),
     services: services.map(serviceDto),
     rules: rulesDto(shop),

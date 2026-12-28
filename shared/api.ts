@@ -7,8 +7,12 @@ import type {
   Contents,
   ExpenseCategory,
   Lang,
+  SupplyMoveKind,
+  SupplyUnit,
+  OrderIntent,
   OrderPayMethod,
   PayMethod,
+  QrisWhen,
   Role,
   Speed,
   Stage,
@@ -91,7 +95,7 @@ export interface PersonDto {
 
 export interface BootDto {
   me: MeDto;
-  shop: { name: string; noteLang: Lang; demo: boolean; configRev: number };
+  shop: { name: string; noteLang: Lang; demo: boolean; configRev: number; qrisStatic: string; waGateway: boolean };
   branches: BranchDto[];
   services: ServiceDto[];
   rules: RulesDto;
@@ -113,6 +117,8 @@ export interface CustomerDto {
   name: string;
   phone: string;
   address: string;
+  /** Titik rumah. Null = kurir mencari dari tulisan alamat. Tidak ada di link lacak. */
+  pin: { lat: number; lng: number } | null;
   /** Uang titipan. */
   balance: number;
   points: number;
@@ -165,7 +171,7 @@ export type OrderEventDto = TraceDto & (
   | { kind: 'refunded'; data: { method: OrderPayMethod; amount: number; reason: string } }
   | { kind: 'photo_added'; data: { photoId: string } }
   | { kind: 'photo_removed'; data: { photoId: string } }
-  | { kind: 'contacted'; data: { about: ContactKind } }
+  | { kind: 'contacted'; data: { about: ContactKind; digest?: string } }
   | { kind: 'money_dropped'; data: { what: 'payment' | 'refund'; method: OrderPayMethod; amount: number } }
   | { kind: 'track_link'; data: { on: boolean } }
 );
@@ -196,6 +202,10 @@ export interface OrderDto {
   /** Kunci link lacak untuk pelanggan. Null = dimatikan, atau pesanannya belum sampai ke server. */
   track: string | null;
   note: string;
+  /** Cara bayar yang dipilih. Null pada pesanan lama. Bukan tanda lunas. */
+  payMethod: OrderIntent | null;
+  /** now = QR di layar kasir. later = QR di nota. Null bila bukan QRIS. */
+  qrisWhen: QrisWhen | null;
   receivedAt: string;
   dueAt: string;
   stageAt: string;
@@ -232,6 +242,8 @@ export interface BookingDto {
   name: string;
   phone: string;
   address: string;
+  /** Salinan titik rumah bila alamatnya sama. */
+  pin: { lat: number; lng: number } | null;
   speed: Speed;
   items: { serviceId: string; qtyCenti: number | null }[];
   note: string;
@@ -265,6 +277,8 @@ export interface TripDto {
   name: string;
   phone: string;
   address: string;
+  /** Salinan titik rumah bila alamatnya sama. */
+  pin: { lat: number; lng: number } | null;
   day: string | null;
   slot: Slot | null;
   fee: number;
@@ -287,6 +301,12 @@ export interface TripResultDto {
 export interface OrderResultDto {
   order: OrderDto;
   customer: CustomerDto;
+}
+
+/** Jawaban Kirim Nota. `link` = WhatsApp belum dipasang di server, jadi perangkat membuka chat sekali. */
+export interface NotaSendDto extends OrderResultDto {
+  status: 'sent' | 'already' | 'link';
+  text?: string;
 }
 
 export interface StaffDto {
@@ -393,6 +413,41 @@ export interface ExpenseDto {
   version: number;
 }
 
+export interface SupplyMoveDto {
+  id: string;
+  kind: SupplyMoveKind;
+  /** Perseratus satuan. */
+  qty: number;
+  delta: number;
+  onHandAfter: number;
+  note: string;
+  /** Harga beli per 1 satuan saat gerakan ini. 0 = belum diisi. */
+  unitCost: number;
+  by: string;
+  at: string;
+}
+
+/** Sisa bahan sekarang. `low` sudah memperhitungkan bahan yang dihentikan. */
+export interface SupplyDto {
+  id: string;
+  name: string;
+  unit: SupplyUnit;
+  onHand: number;
+  lowAt: number;
+  /** Harga beli terakhir per 1 satuan, dalam rupiah. 0 = belum diisi. */
+  unitCost: number;
+  /** Sisa dikali harga beli terakhir. */
+  value: number;
+  note: string;
+  active: boolean;
+  low: boolean;
+  /** Pernah ada gerakan, jadi satuannya tidak boleh diganti. */
+  moved: boolean;
+  version: number;
+  /** Paling baru di depan, paling banyak 20. */
+  moves: SupplyMoveDto[];
+}
+
 export interface MoneyTotals {
   /** Jumlah pesanan yang diterima, tanpa yang batal. */
   orders: number;
@@ -422,6 +477,20 @@ export interface ReportDto {
   owedBack: number;
   /** Saldo pelanggan yang masih dititipkan di toko. */
   held: number;
+  /** HPP bahan. Bukan bagian dari laba kas. */
+  materials: MaterialTotals;
+}
+
+/** Nilai bahan yang kepakai, terpisah dari uang yang keluar saat belanja. */
+export interface MaterialTotals {
+  /** Nilai pemakaian (`out`) pada rentang laporan. Hitung ulang tidak masuk. */
+  used: number;
+  /** Pemakaian yang harganya masih 0, jadi belum masuk `used`. */
+  unpriced: number;
+  /** Sisa seluruh bahan sekarang, dikali harga beli terakhir. */
+  stockValue: number;
+  /** Pengeluaran jenis bahan pada rentang yang sama. Sudah termasuk di `spent`. */
+  suppliesSpent: number;
 }
 
 /** ---- Aplikasi pelanggan: hanya data miliknya, tanpa nama staf, catatan dalam, atau pelanggan lain. ---- */
@@ -445,6 +514,8 @@ export type PublicOrderDto = Pick<
   /** Kapan tiap tahap terakhir kali tercapai. */
   reached: Partial<Record<Stage, string>>;
   trips: PublicTripDto[];
+  /** Payload QRIS untuk sisa tagihan ini. Kosong bila toko belum punya kode atau tagihannya sudah lunas. */
+  qrisPay: string;
 };
 
 export interface PublicBookingDto {
@@ -502,7 +573,7 @@ export type MyEntryDto = Pick<WalletEntryDto, 'id' | 'at' | 'kind' | 'balance' |
 export interface MyDto {
   shop: { name: string; demo: boolean; lang: Lang };
   branch: BranchDto;
-  me: { name: string; phone: string; address: string };
+  me: { name: string; phone: string; address: string; pin: { lat: number; lng: number } | null };
   balance: number;
   points: number;
   pointHold: number;

@@ -7,6 +7,7 @@
 import type { MoneyTotals, ReportDto } from '../shared/api';
 import { addDays, dayStart, daysBetween, UTC_OFFSET } from '../shared/days';
 import type { ExpenseCategory, PayMethod, Timezone, WalletKind } from '../shared/domain';
+import { supplyValue } from '../shared/money';
 import { balanceTotals } from './balances';
 import type { Db } from './db';
 import { ApiError } from './errors';
@@ -42,6 +43,17 @@ export async function reportDto(db: Db, branchId: string, { from, to }: { from: 
     FROM "WalletEntry" w JOIN "Customer" c ON c.id = w."customerId"
     WHERE c."branchId" = ${branchId}::uuid AND w.kind IN ('topup', 'withdraw', 'package_bought', 'package_closed', 'redeem') AND w.at >= ${start} AND w.at < ${end} GROUP BY 1, 2, 3`;
   const held = await db.customer.aggregate({ where: { branchId }, _sum: { balance: true } });
+  const outs = await db.supplyMove.findMany({
+    where: { branchId, kind: 'out', at: { gte: start, lt: end } },
+    select: { qty: true, unitCost: true },
+  });
+  const stock = await db.supply.findMany({ where: { branchId }, select: { onHand: true, unitCost: true } });
+  let used = 0;
+  let unpriced = 0;
+  for (const row of outs) {
+    if (row.unitCost <= 0) unpriced += 1;
+    else used += supplyValue(row.qty, row.unitCost);
+  }
 
   const days = new Map(Array.from({ length: span + 1 }, (_, i) => [addDays(from, i), { ...ZERO }]));
   const totals = { ...ZERO };
@@ -88,6 +100,7 @@ export async function reportDto(db: Db, branchId: string, { from, to }: { from: 
     redeemed,
     discounts: orders.reduce((sum, r) => sum + r.discounts, 0),
     held: held._sum.balance ?? 0,
+    materials: { used, unpriced, stockValue: stock.reduce((sum, row) => sum + supplyValue(row.onHand, row.unitCost), 0), suppliesSpent: categories.get('supplies') ?? 0 },
     ...(await balanceTotals(db, branchId)),
   };
 }

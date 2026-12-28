@@ -11,7 +11,7 @@ const KEEP_DONE = 3 * DAY;
 export const KEEP_CUSTOMER = 180 * DAY;
 
 /** Tanpa hitungan pesanan dan tagihan, yang hanya dihitung server untuk daftar pelanggan. */
-export const customerCopy = ({ id, name, phone, address, balance, points, pointHold, packages, lastOrderAt }: CustomerDto): CustomerDto => ({ id, name, phone, address, balance, points, pointHold, packages, lastOrderAt });
+export const customerCopy = ({ id, name, phone, address, pin, balance, points, pointHold, packages, lastOrderAt }: CustomerDto): CustomerDto => ({ id, name, phone, address, pin, balance, points, pointHold, packages, lastOrderAt });
 
 /**
  * Menyimpan jawaban server; versi yang lebih lama tidak menimpa yang lebih baru.

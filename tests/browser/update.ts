@@ -36,7 +36,7 @@ await step('memenuhi syarat pasang menurut Chrome: manifest, ikon, dan service w
   const manifest = await cdp.send('Page.getAppManifest');
   assert.deepEqual(manifest.errors, []);
   const { name, start_url, display, icons } = JSON.parse(manifest.data!);
-  assert.deepEqual([name, start_url, display], ['Tag Laundry', '/', 'standalone']);
+  assert.deepEqual([name, start_url, display], ['Washee', '/', 'standalone']);
   assert.ok(icons.some((i: { purpose: string }) => i.purpose === 'maskable'));
   for (const icon of icons) assert.equal((await hp.page.request.get(`${site.url}${icon.src}`)).status(), 200);
 });

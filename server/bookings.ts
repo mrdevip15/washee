@@ -15,6 +15,7 @@ import { bookingInclude, type BookingRow } from './dto';
 import { ApiError } from './errors';
 import { newToken } from './order-store';
 import { takePromo } from './promos';
+import { pinMatching, rememberAddress } from './place';
 import { addTrip, cancelTrips, requireCourier, requireSlot, setTripStatus, todayIn, tripResult } from './trips';
 
 /** Permintaan yang masih terbuka untuk satu orang. */
@@ -66,9 +67,9 @@ export function askBooking(ctx: Context, asker: Asker, work: Work): Promise<Book
     if (work.promoCode) await takePromo(tx, work.promoCode, { customer: asker.customerId ? { id: asker.customerId, phoneKey: key } : null, day: await todayIn(tx, ctx), base: null });
 
     const row = rowOf(work);
-    if (asker.customerId && row.address) await tx.customer.update({ where: { id: asker.customerId }, data: { address: row.address, rev } });
+    const place = asker.customerId && row.address ? await rememberAddress(tx, asker.customerId, row.address, rev) : { lat: null, lng: null };
     const tripFee = work.pickup || work.delivery ? shop.tripFee : 0;
-    return tx.booking.create({ data: { ...row, ...asker, branchId, source, phoneKey: key, tripFee, trackToken: newToken(), trackIssuedAt: ctx.now, createdDigest, createdAt: ctx.now, rev }, include: bookingInclude });
+    return tx.booking.create({ data: { ...row, ...place, ...asker, branchId, source, phoneKey: key, tripFee, trackToken: newToken(), trackIssuedAt: ctx.now, createdDigest, createdAt: ctx.now, rev }, include: bookingInclude });
   });
 }
 
@@ -81,7 +82,8 @@ interface Plan {
 
 /** Jemputannya dijadwalkan sekarang; antarannya menunggu cuciannya siap. */
 async function planTrips(tx: Tx, ctx: Context, rev: number, booking: Pick<BookingRow, 'id' | 'pickup' | 'delivery' | 'name' | 'phone' | 'address'>, customerId: string, { day, slot, fee, courierId }: Plan): Promise<void> {
-  const base = { bookingId: booking.id, customerId, status: 'planned' as const, name: booking.name, phone: booking.phone, address: booking.address, fee };
+  const place = await pinMatching(tx, customerId, booking.address);
+  const base = { bookingId: booking.id, customerId, status: 'planned' as const, name: booking.name, phone: booking.phone, address: booking.address, ...place, fee };
   if (booking.pickup) await addTrip(tx, ctx, rev, { ...base, kind: 'pickup', day, slot, courierId });
   if (booking.delivery) await addTrip(tx, ctx, rev, { ...base, kind: 'delivery' });
 }
@@ -102,9 +104,9 @@ export function createStaffBooking(ctx: Context, { customer, fee, courierId, ...
     const { name, phone, phoneKey: key } = await tx.customer.findUniqueOrThrow({ where: { id: customerId } });
     if (work.promoCode) await takePromo(tx, work.promoCode, { customer: { id: customerId, phoneKey: key }, day: await todayIn(tx, ctx), base: null });
     const row = rowOf(work);
-    if (row.address) await tx.customer.update({ where: { id: customerId }, data: { address: row.address, rev } });
+    const place = row.address ? await rememberAddress(tx, customerId, row.address, rev) : { lat: null, lng: null };
     const booking = await tx.booking.create({
-      data: { ...row, customerId, name, phone, phoneKey: key, branchId, source: 'staff', status: 'accepted', tripFee: fee, handledById: ctx.accountId, handledAt: ctx.now, trackToken: newToken(), trackIssuedAt: ctx.now, createdDigest, createdAt: ctx.now, rev },
+      data: { ...row, ...place, customerId, name, phone, phoneKey: key, branchId, source: 'staff', status: 'accepted', tripFee: fee, handledById: ctx.accountId, handledAt: ctx.now, trackToken: newToken(), trackIssuedAt: ctx.now, createdDigest, createdAt: ctx.now, rev },
     });
     await planTrips(tx, ctx, rev, booking, customerId, { day: work.day, slot: work.slot, fee, courierId });
     return tripResult(tx, branchId, { bookingId: booking.id, orderId: null });
@@ -153,7 +155,8 @@ export function acceptBooking(ctx: Context, id: string, { customer, day, slot, f
     if (booking.customerId && booking.customerId !== customer.id) throw new ApiError('VALIDATION', { fields: ['customer'] });
     const customerId = await resolveCustomer(tx, branchId, customer, rev);
     if (booking.address) await tx.customer.updateMany({ where: { id: customerId, address: '' }, data: { address: booking.address, rev } });
-    await tx.booking.update({ where: { id }, data: { status: 'accepted', customerId, day, slot, tripFee: fee, handledById: ctx.accountId, handledAt: ctx.now, version: { increment: 1 }, rev } });
+    const place = await pinMatching(tx, customerId, booking.address);
+    await tx.booking.update({ where: { id }, data: { status: 'accepted', customerId, day, slot, tripFee: fee, handledById: ctx.accountId, handledAt: ctx.now, ...place, version: { increment: 1 }, rev } });
     await planTrips(tx, ctx, rev, booking, customerId, { day, slot, fee, courierId });
     return result();
   });

@@ -7,13 +7,13 @@ import { ApiError } from './errors';
 import { recordPrice } from './prices';
 
 export async function updateShop(db: Db, actorId: string, branchId: string, input: z.output<typeof shopUpdateSchema>): Promise<void> {
-  const { shopName, noteLang, ...place } = input;
+  const { shopName, noteLang, qrisStatic, ...place } = input;
   await db.$transaction(async (tx) => {
     await lockShop(tx);
     const branch = await tx.branch.findUnique({ where: { id: branchId } });
     if (!branch) throw new ApiError('NOT_FOUND');
     const onlyBranch = (await tx.branch.count()) === 1;
-    await tx.shop.update({ where: { id: 1 }, data: { name: shopName, noteLang } });
+    await tx.shop.update({ where: { id: 1 }, data: { name: shopName, noteLang, ...(qrisStatic !== undefined ? { qrisStatic } : {}) } });
     await tx.branch.update({ where: { id: branchId }, data: { ...place, ...(onlyBranch ? { name: shopName } : {}) } });
     await bumpConfig(tx);
     await audit(tx, actorId, 'shop.updated', input);

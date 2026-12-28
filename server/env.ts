@@ -18,6 +18,8 @@ export interface Env {
   trustProxy: number;
   /** Folder foto cucian. Ikut dicadangkan bersama database. */
   photoDir: string;
+  /** Null = Kirim Nota hanya membuka chat. Isi = server yang mengirim, lewat GoWA di komputer ini. */
+  gowa: { url: string; user: string; password: string } | null;
 }
 
 export class EnvError extends Error {}
@@ -31,7 +33,27 @@ const schema = z.object({
   ALLOW_INSECURE_HTTP: z.enum(['true', 'false']).default('false'),
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   PHOTO_DIR: z.string().min(1).default('uploads/photos'),
+  GOWA_URL: z.string().optional(),
+  GOWA_USER: z.string().optional(),
+  GOWA_PASSWORD: z.string().optional(),
 });
+
+/** Kosongkan semuanya, atau isi ketiganya. Kata sandi tidak boleh menumpang di alamat. */
+function gowaOf(mode: 'production' | 'local', url: string | undefined, user: string | undefined, password: string | undefined): Env['gowa'] {
+  const address = url?.trim() ?? '';
+  const name = user?.trim() ?? '';
+  const secret = password?.trim() ?? '';
+  if (!address && !name && !secret) return null;
+  if (!address || !name || !secret) throw new EnvError('GOWA_URL, GOWA_USER, dan GOWA_PASSWORD harus diisi bersama, atau dikosongkan semua.');
+  const parsed = URL.parse(address);
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) throw new EnvError('GOWA_URL harus alamat lengkap, misalnya http://127.0.0.1:3010.');
+  if (parsed.username || parsed.password) throw new EnvError('GOWA_URL tidak boleh berisi kata sandi. Pakai GOWA_USER dan GOWA_PASSWORD.');
+  const host = parsed.hostname;
+  if (mode === 'production' && host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') {
+    throw new EnvError('Di mode produksi, GOWA_URL hanya boleh mengarah ke komputer ini.');
+  }
+  return { url: parsed.origin, user: name, password: secret };
+}
 
 export function readEnv(source: Record<string, string | undefined>): Env {
   const parsed = schema.safeParse(source);
@@ -63,5 +85,16 @@ export function readEnv(source: Record<string, string | undefined>): Env {
     throw new EnvError('Alamat http:// butuh ALLOW_INSECURE_HTTP=true (hanya untuk uji di jaringan sendiri).');
   }
 
-  return { mode: e.APP_MODE, databaseUrl: e.DATABASE_URL, pinPepper: e.PIN_PEPPER, pinCost: PIN_COST, listen, origins, secure: !insecure, trustProxy: e.TRUST_PROXY, photoDir: path.resolve(e.PHOTO_DIR) };
+  return {
+    mode: e.APP_MODE,
+    databaseUrl: e.DATABASE_URL,
+    pinPepper: e.PIN_PEPPER,
+    pinCost: PIN_COST,
+    listen,
+    origins,
+    secure: !insecure,
+    trustProxy: e.TRUST_PROXY,
+    photoDir: path.resolve(e.PHOTO_DIR),
+    gowa: gowaOf(e.APP_MODE, e.GOWA_URL, e.GOWA_USER, e.GOWA_PASSWORD),
+  };
 }

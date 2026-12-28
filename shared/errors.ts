@@ -52,6 +52,7 @@ export const ERROR_CODES = [
   'ORDER_HAS_BALANCE',
   'PHONE_HAS_ACCOUNT',
   'PHONE_NOT_WHATSAPP',
+  'WHATSAPP_OFFLINE',
   'LINK_INVALID',
   'BOOKING_OFF',
   'BOOKING_LIMIT',
@@ -60,6 +61,8 @@ export const ERROR_CODES = [
   'TRIP_CLOSED',
   'TRIP_OPEN',
   'ORDER_NOT_READY',
+  'STOCK_TOO_LOW',
+  'SUPPLY_INACTIVE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

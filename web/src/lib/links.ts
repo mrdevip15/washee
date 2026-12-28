@@ -7,5 +7,5 @@ export const trackLink = (token: string) => trackUrl(location.origin, token);
 export const activationLink = (token: string) => activationUrl(location.origin, token);
 /** Untuk disisipkan ke pesan lain: hanya bila pelanggan benar-benar bisa membukanya. */
 export const sharedTrackLink = (token: string | null) => (token && !linksAreLocal ? trackLink(token) : null);
-/** Halaman peta untuk satu alamat; tanpa kunci atau layanan berbayar. */
-export const mapLink = (address: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+/** Arah ke titik rumah, atau pencarian tulisan alamat bila titiknya belum ada. Tanpa kunci berbayar. */
+export { mapsUrl as mapLink } from '../../../shared/place';

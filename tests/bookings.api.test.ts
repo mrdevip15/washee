@@ -1,7 +1,7 @@
 /** Pesanan online dan antar-jemput. */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import type { AccessLinkDto, BookingDto, ChangesDto, MyDto, OrderDto, OrderResultDto, TrackDto, TripDto, TripResultDto } from '../shared/api';
+import type { AccessLinkDto, BookingDto, ChangesDto, CustomerDetailDto, MyDto, OrderDto, OrderResultDto, TrackDto, TripDto, TripResultDto } from '../shared/api';
 import type { MyBookingInput, PublicBookingInput } from '../shared/schemas';
 import { draftFor, metaOf, stageBody } from './fixtures';
 import { PIN, seedShop, startServer, type Client, type Reply, type Seeded, type TestServer } from './harness';
@@ -266,6 +266,51 @@ test('jemputan gagal bisa dijadwalkan ulang; cucian yang akhirnya diantar sendir
   const o = await order({ customer: { id: rini.id }, bookingId: input.id });
   expect(o).toMatchObject({ fee: 0, total: 36_000 });
   expect((await changes()).trips).toMatchObject([{ status: 'cancelled', orderId: o.id }]);
+});
+
+test('titik rumah ikut ke kurir hanya bila alamatnya sama, dan tidak ikut ke link lacak', async () => {
+  const phone = await account();
+  const pin = { lat: -5.14766549, lng: 119.4327316 };
+  const rounded = { lat: -5.147665, lng: 119.432732 };
+  expect((await phone.post('/my/place', { lat: 91, lng: 0 })).code).toBe('VALIDATION');
+  expect((await phone.post('/my/place', { lat: 1, lng: null })).code).toBe('VALIDATION');
+  expect((await phone.post<MyDto>('/my/place', pin)).body.me).toMatchObject({ address: '', pin: rounded });
+
+  const home = work();
+  await phone.post('/my/bookings', home);
+  expect((await phone.get<MyDto>('/my')).body.me).toMatchObject({ address: 'Jl. Contoh 5', pin: rounded });
+  const accepted = await accept(home.id, { customer: { id: rini.id } });
+  expect(accepted.body.booking?.pin).toEqual(rounded);
+  expect(accepted.body.trips.every((t) => t.pin?.lat === rounded.lat && t.pin.lng === rounded.lng)).toBe(true);
+
+  const seen = (await server.client().post<TrackDto>('/public/track', { token: accepted.body.booking!.track })).body;
+  expect(seen.booking?.address).toBe('');
+  const dumped = JSON.stringify(seen);
+  expect(dumped).not.toContain('-5.147665');
+  expect(dumped).not.toContain('119.432732');
+
+  const other = work({ address: 'Jl. Lain 9' });
+  await phone.post('/my/bookings', other);
+  expect((await phone.get<MyDto>('/my')).body.me).toMatchObject({ address: 'Jl. Contoh 5', pin: rounded });
+  const elsewhere = await accept(other.id, { customer: { id: rini.id } });
+  expect(elsewhere.body.booking?.pin).toBeNull();
+  expect(elsewhere.body.trips.every((t) => t.pin === null)).toBe(true);
+
+  const pickup = accepted.body.trips[0];
+  const plan = (version: number, address: string) => ({ baseVersion: version, address, day: pickup.day, slot: pickup.slot, fee: pickup.fee, note: '', courierId: null });
+  const moved = await kasir.put<TripResultDto>(`${base}/trips/${pickup.id}`, plan(pickup.version, 'Jl. Sekali 2'));
+  expect(moved.body.trips.find((t) => t.id === pickup.id)?.pin).toBeNull();
+  const back = await kasir.put<TripResultDto>(`${base}/trips/${pickup.id}`, plan(pickup.version + 1, 'Jl. Contoh 5'));
+  expect(back.body.trips.find((t) => t.id === pickup.id)?.pin).toEqual(rounded);
+
+  expect((await phone.post<MyDto>('/my/place', { lat: null, lng: null })).body.me.pin).toBeNull();
+  expect((await changes()).trips.find((t) => t.id === pickup.id)?.pin).toBeNull();
+  await phone.post('/my/place', pin);
+  expect((await changes()).trips.find((t) => t.id === pickup.id)?.pin).toEqual(rounded);
+
+  const detail = await kasir.put<CustomerDetailDto>(`${base}/customers/${rini.id}`, { name: rini.name, phone: rini.phone, address: 'Jl. Pindah 1' });
+  expect(detail.body.customer.pin).toBeNull();
+  expect((await changes()).trips.find((t) => t.id === pickup.id)?.pin).toEqual(rounded);
 });
 
 test('perangkat staf menerima permintaan dan perjalanan lewat kursor yang sama', async () => {

@@ -51,6 +51,8 @@ export interface Nota {
   balance: NotaRow;
   /** Alamat halaman lacak, bila sudah bisa dibuka pelanggan. */
   track: string | null;
+  /** Kalimat bayar QRIS. Kosong bila staf tidak memilihnya atau tagihan sudah lunas. */
+  qrisLine: string | null;
   thanks: string;
 }
 
@@ -66,9 +68,11 @@ interface NotaInput {
   lang: Lang;
   now: Date;
   track?: string | null;
+  /** Tulis cara bayar QRIS. Diabaikan bila tidak ada sisa tagihan. */
+  qris?: boolean;
 }
 
-export function buildNota({ order, customer, branch, shopName, demo, lang, now, track = null }: NotaInput): Nota {
+export function buildNota({ order, customer, branch, shopName, demo, lang, now, track = null, qris = false }: NotaInput): Nota {
   const t = DICTIONARIES[lang];
   const f = formatters(lang, branch.timezone);
   const due = dueOf(order);
@@ -105,6 +109,7 @@ export function buildNota({ order, customer, branch, shopName, demo, lang, now, 
     ],
     balance: due ? { label: t.nota.remaining, value: f.money(due) } : back ? { label: t.nota.owedBack, value: f.money(back) } : { label: t.nota.status_, value: order.cancelledAt ? t.tag.cancelled : t.nota.fullyPaid },
     track,
+    qrisLine: qris && due ? `${t.nota.qrisOnNota}${track ? ` ${t.nota.qrisOnLink}` : ''}` : null,
     thanks: t.nota.thanks(shopName),
   };
 }
@@ -129,7 +134,9 @@ export function notaText(nota: Nota, lang: Lang): string {
     `${nota.total.label}: *${nota.total.value}*`,
     ...nota.paid.map(row),
     `${nota.balance.label}: *${nota.balance.value}*`,
-    ...(nota.track ? ['', `${DICTIONARIES[lang].nota.track}: ${nota.track}`] : []),
+    ...(nota.track || nota.qrisLine ? [''] : []),
+    ...(nota.track ? [`${DICTIONARIES[lang].nota.track}: ${nota.track}`] : []),
+    ...(nota.qrisLine ? [nota.qrisLine] : []),
     '',
     nota.thanks,
   ].join('\n');

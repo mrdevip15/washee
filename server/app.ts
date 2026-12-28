@@ -22,6 +22,7 @@ import {
   loginSchema,
   orderCreateSchema,
   orderUpdateSchema,
+  notaSendSchema,
   paymentSchema,
   photoQuerySchema,
   pinChangeSchema,
@@ -36,6 +37,9 @@ import {
   refundSchema,
   removePhotoSchema,
   rulesSchema,
+  supplyMoveSchema,
+  supplySchema,
+  supplyUpdateSchema,
   serviceSchema,
   serviceUpdateSchema,
   setupCodeSchema,
@@ -67,7 +71,9 @@ import { bootDto, changesDto, visibleBranches } from './dto';
 import type { Env } from './env';
 import { ApiError } from './errors';
 import { createExpense, listExpenses, updateExpense, voidExpense } from './expenses';
+import { createSupply, listSupplies, moveSupply, updateSupply } from './supplies';
 import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, setTrackLink, updateOrder } from './orders';
+import { sendNota } from './wa';
 import { addPhoto, photoFile, removePhoto } from './photos';
 import { createPlan, createPromo, listPromos, updatePlan, updatePromo, updateRules } from './promos';
 import { reportDto } from './reports';
@@ -85,6 +91,7 @@ export interface AppOptions {
 }
 
 export function createApp({ db, env, webDir, log = console.error }: AppOptions) {
+  const boot = (actor: Parameters<typeof bootDto>[1]) => bootDto(db, actor, env.gowa !== null);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.trustProxy);
@@ -141,7 +148,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   api.post('/setup', async (req, res) => {
     const { token, ownerId } = await runSetup(db, env, setupSchema.parse(req.body), clientIp(req));
     setSessionCookie(res, env, token);
-    res.status(201).json(await bootDto(db, { id: ownerId, role: 'OWNER' }));
+    res.status(201).json(await boot({ id: ownerId, role: 'OWNER' }));
   });
 
   api.post('/auth/login', async (req, res) => {
@@ -152,7 +159,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
     setSessionCookie(res, env, token);
     const actor = await findActor(db, token);
     if (!actor) throw new ApiError('LOGIN_FAILED');
-    res.json(await bootDto(db, actor));
+    res.json(await boot(actor));
   });
 
   api.post('/auth/logout', async (req, res) => {
@@ -166,7 +173,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   const ownerOnly = requireRole(db, env, 'OWNER');
 
   api.get('/me', staffOnly, async (_req, res) => {
-    res.json(await bootDto(db, actorOf(res)));
+    res.json(await boot(actorOf(res)));
   });
 
   api.post('/me/tour-seen', staffOnly, async (_req, res) => {
@@ -184,15 +191,15 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   settings.use(ownerOnly);
   settings.put('/branches/:branchId', async (req, res) => {
     await updateShop(db, actorOf(res).id, param(req, 'branchId'), shopUpdateSchema.parse(req.body));
-    res.json(await bootDto(db, actorOf(res)));
+    res.json(await boot(actorOf(res)));
   });
   settings.post('/services', async (req, res) => {
     await createService(db, actorOf(res).id, serviceSchema.parse(req.body));
-    res.status(201).json(await bootDto(db, actorOf(res)));
+    res.status(201).json(await boot(actorOf(res)));
   });
   settings.put('/services/:id', async (req, res) => {
     await updateService(db, actorOf(res).id, param(req, 'id'), serviceUpdateSchema.parse(req.body));
-    res.json(await bootDto(db, actorOf(res)));
+    res.json(await boot(actorOf(res)));
   });
   settings.get('/staff', async (_req, res) => {
     res.json(await listStaff(db));
@@ -218,15 +225,15 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   });
   settings.post('/plans', async (req, res) => {
     await createPlan(db, actorOf(res).id, planSchema.parse(req.body));
-    res.status(201).json(await bootDto(db, actorOf(res)));
+    res.status(201).json(await boot(actorOf(res)));
   });
   settings.put('/plans/:id', async (req, res) => {
     await updatePlan(db, actorOf(res).id, param(req, 'id'), planUpdateSchema.parse(req.body));
-    res.json(await bootDto(db, actorOf(res)));
+    res.json(await boot(actorOf(res)));
   });
   settings.put('/rules', async (req, res) => {
     await updateRules(db, actorOf(res).id, rulesSchema.parse(req.body));
-    res.json(await bootDto(db, actorOf(res)));
+    res.json(await boot(actorOf(res)));
   });
   api.use('/settings', settings);
 
@@ -264,6 +271,10 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   orderAction('refunds', refundSchema, addRefund);
   orderAction('drops', dropSchema, recordDrop);
   orderAction('contacts', contactSchema, recordContact);
+  branch.post('/orders/:id/nota', async (req, res) => {
+    const input = notaSendSchema.parse(req.body);
+    res.json(await sendNota(await context(req, res, input.meta), param(req, 'id'), input, env));
+  });
   orderAction('cancel', cancelSchema, cancelOrder);
   orderAction('track', trackLinkSchema, setTrackLink);
 
@@ -347,6 +358,20 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   branch.post('/expenses/:id/void', async (req, res) => {
     res.json(await voidExpense(await context(req, res), actorOf(res), param(req, 'id'), expenseVoidSchema.parse(req.body)));
   });
+  branch.get('/supplies', async (req, res) => {
+    res.json(await listSupplies(await context(req, res)));
+  });
+  branch.post('/supplies', async (req, res) => {
+    const input = supplySchema.parse(req.body);
+    res.status(201).json(await createSupply(await context(req, res), input));
+  });
+  branch.put('/supplies/:id', async (req, res) => {
+    res.json(await updateSupply(await context(req, res), param(req, 'id'), supplyUpdateSchema.parse(req.body)));
+  });
+  branch.post('/supplies/:id/moves', async (req, res) => {
+    const input = supplyMoveSchema.parse(req.body);
+    res.status(201).json(await moveSupply(await context(req, res), param(req, 'id'), input));
+  });
   branch.get('/reports', ownerOnly, async (req, res) => {
     res.json(await reportDto(db, param(req, 'branchId'), rangeSchema.parse(req.query)));
   });
@@ -372,7 +397,7 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
     /** Aplikasi pelanggan terpasang dengan nama tokonya, bukan nama aplikasi kasir. */
     app.get('/c/app.webmanifest', async (_req, res) => {
       const shop = await db.shop.findUnique({ where: { id: 1 }, select: { name: true, noteLang: true } });
-      const name = shop?.name ?? 'Tag Laundry';
+      const name = shop?.name ?? 'Washee';
       const icon = (file: string, size: number, purpose: string) => ({ src: `/icons/${file}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose });
       res.set('Cache-Control', 'no-cache').type('application/manifest+json').json({
         id: '/c/',

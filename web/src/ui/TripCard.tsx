@@ -101,6 +101,11 @@ export function TripCard({ trip, bare }: { trip: TripView; bare?: boolean }) {
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
         {trip.address}
       </Typography>
+      {trip.pin && (
+        <Typography variant="body2" color="text.secondary">
+          {t.trip.pinSaved}
+        </Typography>
+      )}
       <Typography variant="body2" color="text.secondary">
         {[courier ? t.trip.by(courier.name) : t.trip.noCourier, trip.fee ? t.trip.feeOf(f.money(trip.fee)) : t.trip.free].join(' · ')}
       </Typography>
@@ -120,9 +125,9 @@ export function TripCard({ trip, bare }: { trip: TripView; bare?: boolean }) {
         <>
           <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 1.5 }}>
             <ChatButton phone={trip.phone} text={tripText({ shopName: boot.shop.name, demo: boot.shop.demo, lang: boot.shop.noteLang, branch }, trip, track)} label={t.trip.chat} tip={t.trip.chatTip} sx={{ flex: '1 1 130px' }} />
-            <Tip title={t.trip.mapTip}>
-              <Button variant="outlined" startIcon={<MapOutlined />} href={mapLink(trip.address)} target="_blank" rel="noopener noreferrer" sx={{ flex: '1 1 130px' }}>
-                {t.trip.map}
+            <Tip title={trip.pin ? t.trip.mapPinTip : t.trip.mapTip}>
+              <Button variant="outlined" startIcon={<MapOutlined />} href={mapLink(trip.address, trip.pin)} target="_blank" rel="noopener noreferrer" sx={{ flex: '1 1 130px' }}>
+                {trip.pin ? t.trip.mapPin : t.trip.map}
               </Button>
             </Tip>
           </Stack>

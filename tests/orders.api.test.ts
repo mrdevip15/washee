@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import type { ChangesDto, OrderDto } from '../shared/api';
+import { DEMO_QRIS_STATIC } from '../scripts/demo-qris';
+import type { ChangesDto, OrderDto, TrackDto } from '../shared/api';
+import { dynamicQris } from '../shared/qris';
 import type { OrderCreateInput } from '../shared/schemas';
 import { seedShop, startServer, type Client, type Seeded, type TestServer } from './harness';
 
@@ -210,4 +212,46 @@ test('total piutang mencakup pesanan lama yang tidak ikut dimuat, tanpa pesanan 
   expect(fresh.unpaid! - first.unpaid!).toBe(30_000);
   // Tidak ada perubahan = tidak perlu dihitung ulang.
   expect(((await adminA.get(`${url}?since=${fresh.rev}`)).body as ChangesDto).unpaid).toBeNull();
+});
+
+test('cara bayar tidak membuat pesanan lunas; QR pelanggan hanya untuk bayar nanti dan pesanan lama', async () => {
+  const shop = await server.db.shop.findFirstOrThrow();
+  await server.db.shop.update({ where: { id: shop.id }, data: { qrisStatic: DEMO_QRIS_STATIC } });
+  const guest = server.client();
+  const qrisOf = async (order: OrderDto) => {
+    const reply = await guest.post<TrackDto>('/public/track', { token: order.track });
+    expect(reply.status).toBe(200);
+    return reply.body.order?.qrisPay ?? '';
+  };
+  try {
+    const now = await create({ intent: { method: 'qris', when: 'now' } });
+    const later = await create({ intent: { method: 'qris', when: 'later' } });
+    const cash = await create({ intent: { method: 'cash' } });
+    const balance = await create({ intent: { method: 'balance' } });
+    const old = await create();
+    for (const order of [now, later, cash, balance, old]) expect(order.paid).toBe(0);
+    expect(now).toMatchObject({ payMethod: 'qris', qrisWhen: 'now', payments: [] });
+    expect(later).toMatchObject({ payMethod: 'qris', qrisWhen: 'later' });
+    expect(cash).toMatchObject({ payMethod: 'cash', qrisWhen: null });
+    expect(balance).toMatchObject({ payMethod: 'balance', qrisWhen: null });
+    expect(old).toMatchObject({ payMethod: null, qrisWhen: null });
+
+    const bill = dynamicQris(DEMO_QRIS_STATIC, 36_000);
+    expect(await qrisOf(now)).toBe('');
+    expect(await qrisOf(cash)).toBe('');
+    expect(await qrisOf(balance)).toBe('');
+    expect(await qrisOf(later)).toBe(bill);
+    expect(await qrisOf(old)).toBe(bill);
+
+    expect((await adminA.post(orders, draft({ intent: { method: 'qris' } }))).code).toBe('VALIDATION');
+    expect((await adminA.post(orders, draft({ intent: { method: 'cash', when: 'later' } }))).code).toBe('VALIDATION');
+    expect((await adminA.post(orders, draft({ intent: { method: 'balance', when: 'now' } }))).code).toBe('VALIDATION');
+    expect((await adminA.post(orders, { ...draft(), intent: { method: 'transfer' } })).code).toBe('VALIDATION');
+
+    const recorded = await create({ intent: { method: 'qris', when: 'later' }, payment: { id: randomUUID(), method: 'cash', amount: null } });
+    expect(recorded).toMatchObject({ paid: 36_000, payMethod: 'qris', qrisWhen: 'later' });
+    expect(await qrisOf(recorded)).toBe('');
+  } finally {
+    await server.db.shop.update({ where: { id: shop.id }, data: { qrisStatic: '' } });
+  }
 });

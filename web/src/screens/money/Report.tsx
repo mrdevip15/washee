@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { MoneyTotals, ReportDto } from '../../../../shared/api';
 import { dayStart } from '../../../../shared/days';
 import { PAY_METHODS } from '../../../../shared/domain';
-import { profitOf } from '../../../../shared/money';
+import { profitAfterMaterials, profitOf } from '../../../../shared/money';
 import { useRemote } from '../../lib/remote';
 import { replace } from '../../lib/router';
 import { useSession } from '../../state/app';
@@ -79,6 +79,33 @@ function Days({ report }: { report: ReportDto }) {
   );
 }
 
+function Materials({ report }: { report: ReportDto }) {
+  const { f } = useSession();
+  const t = useT();
+  const after = profitAfterMaterials(report.totals, report.materials);
+  return (
+    <Block title={t.money.materials}>
+      <Box sx={card}>
+        <Line label={t.money.materialsUsed} value={f.money(report.materials.used)} hint={t.money.materialsHint} />
+        {report.materials.suppliesSpent > 0 && <Line label={t.money.suppliesSpent} value={f.money(report.materials.suppliesSpent)} hint={t.money.suppliesSpentHint} />}
+        <Line label={t.money.stockValueNow} value={f.money(report.materials.stockValue)} hint={t.money.stockValueHint} />
+        <Box sx={{ borderTop: '2px dashed', borderColor: 'divider', mt: 0.5, pt: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+          <Typography sx={{ fontWeight: 800 }}>{t.money.profitAfter}</Typography>
+          <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '1.5rem', lineHeight: 1.1, textAlign: 'right', color: after < 0 ? 'error.main' : 'success.main' }}>{f.money(after)}</Typography>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          {t.money.profitAfterFormula}
+        </Typography>
+      </Box>
+      {report.materials.unpriced > 0 && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {t.money.materialsUnpriced(report.materials.unpriced)}
+        </Alert>
+      )}
+    </Block>
+  );
+}
+
 function Content({ report, period }: { report: ReportDto; period: Period }) {
   const { f } = useSession();
   const t = useT();
@@ -87,6 +114,7 @@ function Content({ report, period }: { report: ReportDto; period: Period }) {
   return (
     <>
       <ProfitCard totals={totals} />
+      <Materials report={report} />
 
       <Block title={t.money.revenue}>
         <Box sx={card}>

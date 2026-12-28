@@ -15,6 +15,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   TOO_MANY_ATTEMPTS: 429,
   INTERNAL: 500,
   UNAVAILABLE: 503,
+  WHATSAPP_OFFLINE: 503,
 };
 
 /** Galat yang sengaja dikirim ke web. Selain ini menjadi INTERNAL dan rinciannya hanya masuk log. */

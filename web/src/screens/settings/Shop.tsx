@@ -1,6 +1,7 @@
-import { Alert, Box, Button, Typography } from '@mui/material';
+import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import type { BootDto } from '../../../../shared/api';
+import { isStaticQris, qrisMerchant } from '../../../../shared/qris';
 import type { ProfileInput } from '../../../../shared/schemas';
 import { errorText } from '../../lib/api';
 import { go, useLeaveGuard } from '../../lib/router';
@@ -18,20 +19,24 @@ export function ShopSettings() {
   const [saved] = useState<ProfileInput>({ shopName: boot.shop.name, address: branch.address, phone: branch.phone, timezone: branch.timezone });
   const [profile, setProfile] = useState(saved);
   const [noteLang, setNoteLang] = useState(boot.shop.noteLang);
+  const [qrisStatic, setQrisStatic] = useState(boot.shop.qrisStatic);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
+  const qrisClean = qrisStatic.replace(/[\r\n\t]/g, '').trim();
+  const merchant = qrisMerchant(qrisClean);
+  const qrisInvalid = qrisClean !== '' && !isStaticQris(qrisClean);
 
-  const guard = useLeaveGuard(JSON.stringify(profile) !== JSON.stringify(saved) || noteLang !== boot.shop.noteLang);
+  const guard = useLeaveGuard(JSON.stringify(profile) !== JSON.stringify(saved) || noteLang !== boot.shop.noteLang || qrisClean !== boot.shop.qrisStatic);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    if (!isProfileReady(profile) || busy) return;
+    if (!isProfileReady(profile) || qrisInvalid || busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      setBoot(await call<BootDto>('PUT', `/settings/branches/${branch.id}`, { ...profile, noteLang }));
+      setBoot(await call<BootDto>('PUT', `/settings/branches/${branch.id}`, { ...profile, noteLang, qrisStatic: qrisClean }));
       notify(t.settings.saved);
       guard.release();
       go('/settings');
@@ -47,6 +52,18 @@ export function ShopSettings() {
         <ProfileFields value={profile} onChange={setProfile} tried={tried} />
         <Typography sx={{ fontWeight: 700, mt: 3, mb: 1 }}>{t.settings.noteLanguage}</Typography>
         <LanguagePicker value={noteLang} onChange={setNoteLang} label={t.settings.noteLanguage} />
+        <Typography sx={{ fontWeight: 700, mt: 3, mb: 1 }}>{t.settings.qris}</Typography>
+        <TextField
+          label={t.settings.qris}
+          value={qrisStatic}
+          onChange={(e) => setQrisStatic(e.target.value)}
+          error={tried && qrisInvalid}
+          helperText={qrisInvalid ? t.settings.qrisBad : merchant ? t.settings.qrisOk(merchant.name, merchant.city) : t.settings.qrisHint}
+          fullWidth
+          multiline
+          minRows={2}
+          slotProps={{ htmlInput: { maxLength: 512, spellCheck: false, autoComplete: 'off' } }}
+        />
         {failure !== null && (
           <Alert severity="error" sx={{ mt: 2 }}>
             {errorText(t, failure)}

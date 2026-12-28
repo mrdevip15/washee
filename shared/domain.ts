@@ -22,6 +22,12 @@ export type PayMethod = (typeof PAY_METHODS)[number];
 /** Pesanan juga bisa dibayar dari saldo titipan; uangnya sudah dihitung masuk saat saldonya diisi. */
 export const ORDER_PAY_METHODS = [...PAY_METHODS, 'balance'] as const;
 export type OrderPayMethod = (typeof ORDER_PAY_METHODS)[number];
+/** Cara yang dipilih saat pesanan dibuat. Bukan tanda uang sudah masuk. */
+export const ORDER_INTENTS = ['cash', 'qris', 'balance'] as const;
+export type OrderIntent = (typeof ORDER_INTENTS)[number];
+/** QRIS sekarang tampil di layar kasir. QRIS nanti ikut nota. Keduanya hilang setelah ditandai lunas. */
+export const QRIS_WHEN = ['now', 'later'] as const;
+export type QrisWhen = (typeof QRIS_WHEN)[number];
 
 /** Hitungan potong saat cucian diterima, supaya tidak ada barang hilang. Semua 0 = belum dihitung. */
 export const GARMENTS = ['tops', 'bottoms', 'underwear', 'others'] as const;
@@ -38,6 +44,14 @@ export const isDone = (stage: Stage) => stage === 'picked_up';
 
 export const EXPENSE_CATEGORIES = ['supplies', 'utilities', 'salary', 'rent', 'maintenance', 'transport', 'other'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Satuan sisa bahan. Jumlahnya disimpan dalam perseratus, sama seperti qty layanan. */
+export const SUPPLY_UNITS = ['liter', 'kg', 'bottle', 'cylinder', 'pack', 'piece'] as const;
+export type SupplyUnit = (typeof SUPPLY_UNITS)[number];
+export const SUPPLY_MOVE_KINDS = ['in', 'out', 'count'] as const;
+export type SupplyMoveKind = (typeof SUPPLY_MOVE_KINDS)[number];
+/** 150 = 1,5 satuan. Batasnya 100.000 satuan. */
+export const MAX_SUPPLY_CENTI = 10_000_000;
 
 /** Alasan chat WhatsApp dibuka dari aplikasi. */
 export const CONTACT_KINDS = ['nota', 'ready', 'reminder'] as const;

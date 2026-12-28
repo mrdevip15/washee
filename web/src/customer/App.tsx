@@ -6,7 +6,7 @@ import { Box, Typography, useMediaQuery } from '@mui/material';
 import { useEffect } from 'react';
 import { useRoute } from '../lib/router';
 import { useT } from '../state/language';
-import { Notice, Spinner, Strip } from '../ui/Screens';
+import { Notice, Spinner } from '../ui/Screens';
 import { Account } from './Account';
 import { Activate } from './Activate';
 import { MyBooking, PublicBooking } from './Book';
@@ -64,7 +64,6 @@ function Shell({ section, id }: { section: string; id?: string }) {
   };
   return (
     <>
-      {my.shop.demo && <Strip>{t.app.demoBanner}</Strip>}
       {wide && (
         <Box component="header" sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
           <Box sx={{ maxWidth: 720, mx: 'auto', px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1 }}>

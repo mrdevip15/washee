@@ -10,6 +10,7 @@ import { IconAction } from '../ui/common';
 import { Expenses } from './money/Expenses';
 import { Receivables } from './money/Receivables';
 import { Report } from './money/Report';
+import { Supplies } from './money/Supplies';
 
 export interface Period {
   /** 2026-12-26 untuk satu hari, 2026-12 untuk satu bulan. */
@@ -67,6 +68,7 @@ export function Money({ tab, period }: { tab?: string; period?: string }) {
     ...(isOwner ? [{ id: 'report', label: t.money.report }] : []),
     { id: 'expenses', label: t.money.expenses },
     { id: 'owed', label: t.money.owed },
+    { id: 'stock', label: t.money.stock },
   ];
   const wanted = tab ?? tabs[0].id;
   const current = tabs.some((x) => x.id === wanted) ? wanted : null;
@@ -83,6 +85,7 @@ export function Money({ tab, period }: { tab?: string; period?: string }) {
       {current === 'report' && <Report period={period} />}
       {current === 'expenses' && <Expenses period={period} />}
       {current === 'owed' && <Receivables />}
+      {current === 'stock' && <Supplies />}
       {current === null && (
         <Alert severity="warning" sx={{ mt: 2 }}>
           {t.settings.ownerOnly}

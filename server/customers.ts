@@ -102,11 +102,13 @@ export async function updateCustomer(db: Db, branchId: string, actorId: string, 
     const { name, phone, address = before.address } = input;
     if (before.name === name && before.phone === phone && before.address === address) return;
     const key = phoneKey(phone);
-    await tx.customer.update({ where: { id }, data: { name, phone, address, phoneKey: key, rev } });
+    const addressChanged = address !== before.address;
+    await tx.customer.update({ where: { id }, data: { name, phone, address, phoneKey: key, rev, ...(addressChanged ? { lat: null, lng: null } : {}) } });
     await tx.account.updateMany({ where: { customerId: id }, data: { name } });
     // Nomornya adalah kunci masuk, jadi pemegang nomor lama tidak boleh tetap bisa membuka akunnya.
     const closed = key !== before.phoneKey && (await closeAccess(tx, id));
-    await audit(tx, actorId, 'customer.updated', { customerId: id, before: { name: before.name, phone: before.phone, address: before.address }, after: { name, phone, address }, ...(closed ? { accessClosed: true } : {}) });
+    const pinCleared = addressChanged && before.lat !== null;
+    await audit(tx, actorId, 'customer.updated', { customerId: id, before: { name: before.name, phone: before.phone, address: before.address }, after: { name, phone, address }, ...(closed ? { accessClosed: true } : {}), ...(pinCleared ? { pinCleared: true } : {}) });
   });
   return customerDetail(db, branchId, id);
 }

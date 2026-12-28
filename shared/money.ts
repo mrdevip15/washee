@@ -11,3 +11,16 @@ export const owedBackOf = (o: Balance) => Math.max(0, o.paid - (o.cancelledAt ? 
 
 /** Laba berbasis uang: hanya yang benar-benar masuk dan keluar. Piutang belum dihitung. */
 export const profitOf = (m: Pick<MoneyTotals, 'paidIn' | 'refunded' | 'spent'>) => m.paidIn - m.refunded - m.spent;
+
+/** Nilai rupiah dari jumlah perseratus satuan kali harga per 1 satuan. */
+export const supplyValue = (centi: number, unitCost: number) => Math.round((centi * unitCost) / 100);
+
+/**
+ * Laba bila bahan dihitung saat kepakai, bukan saat dibeli.
+ * Belanja bahan yang sudah ada di pengeluaran tidak dikurangi lagi.
+ * Bila angka belanja bahan lebih besar dari seluruh pengeluaran, yang dikecualikan dibatasi supaya tidak menambah laba.
+ */
+export const profitAfterMaterials = (
+  m: Pick<MoneyTotals, 'paidIn' | 'refunded' | 'spent'>,
+  materials: { used: number; suppliesSpent: number },
+) => m.paidIn - m.refunded - (m.spent - Math.min(Math.max(0, materials.suppliesSpent), m.spent)) - materials.used;

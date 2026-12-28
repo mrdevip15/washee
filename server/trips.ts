@@ -12,6 +12,7 @@ import { bookingDto, bookingInclude, tripDto, tripInclude, type OrderRow, type T
 import { ApiError } from './errors';
 import type { Prisma } from './generated/prisma/client';
 import { addEvent, loadOrder, notBefore, orderResult, recharge, touch } from './order-store';
+import { matchingPin, pinMatching, rememberAddress } from './place';
 import { settlePoints } from './wallet';
 
 export async function timezoneOf(tx: Tx, branchId: string): Promise<Timezone> {
@@ -92,8 +93,9 @@ export function createDelivery(ctx: Context, { orderId, ...plan }: z.output<type
     await requireSlot(tx, ctx, plan.day, plan.slot);
     await requireCourier(tx, branchId, plan.courierId);
     const customer = await tx.customer.findUniqueOrThrow({ where: { id: order.customerId } });
-    await addTrip(tx, ctx, rev, { ...plan, kind: 'delivery', status: 'planned', orderId, customerId: customer.id, name: customer.name, phone: customer.phone });
-    if (!customer.address) await tx.customer.update({ where: { id: customer.id }, data: { address: plan.address, rev } });
+    if (!customer.address && plan.address) await tx.customer.update({ where: { id: customer.id }, data: { address: plan.address, rev } });
+    const place = matchingPin({ ...customer, address: customer.address || plan.address }, plan.address);
+    await addTrip(tx, ctx, rev, { ...plan, kind: 'delivery', status: 'planned', orderId, customerId: customer.id, name: customer.name, phone: customer.phone, ...place });
     await recharge(tx, ctx, rev, orderId);
     return tripResult(tx, branchId, { bookingId: null, orderId });
   });
@@ -114,8 +116,9 @@ export function askDelivery(ctx: Context, customerId: string, orderId: string, {
     if (!shop.bookingOpen) throw new ApiError('BOOKING_OFF');
     await requireDeliverable(tx, order);
     await requireSlot(tx, ctx, day, slot);
-    const { name, phone } = await tx.customer.update({ where: { id: customerId }, data: { address, rev } });
-    await addTrip(tx, ctx, rev, { id, kind: 'delivery', status: 'asked', orderId, customerId, name, phone, address, day, slot, fee: shop.tripFee });
+    const { name, phone } = await tx.customer.findUniqueOrThrow({ where: { id: customerId }, select: { name: true, phone: true } });
+    const place = await rememberAddress(tx, customerId, address, rev);
+    await addTrip(tx, ctx, rev, { id, kind: 'delivery', status: 'asked', orderId, customerId, name, phone, address, day, slot, fee: shop.tripFee, ...place });
   });
 }
 
@@ -140,7 +143,8 @@ export function planTrip(ctx: Context, id: string, { baseVersion, ...plan }: z.o
     // Jadwal lama yang tidak disentuh tetap sah walau jamnya sudah lewat.
     if (plan.day !== trip.day || plan.slot !== trip.slot) await requireSlot(tx, ctx, plan.day, plan.slot);
     if (plan.courierId !== trip.courierId) await requireCourier(tx, branchId, plan.courierId);
-    await tx.trip.update({ where: { id }, data: { ...plan, version: { increment: 1 }, rev } });
+    const place = plan.address.trim() === trip.address.trim() ? { lat: trip.lat, lng: trip.lng } : trip.customerId ? await pinMatching(tx, trip.customerId, plan.address) : { lat: null, lng: null };
+    await tx.trip.update({ where: { id }, data: { ...plan, ...place, version: { increment: 1 }, rev } });
     if (trip.status === 'asked' || trip.status === 'failed') await setTripStatus(tx, ctx, rev, id, 'planned');
     if (trip.orderId) await recharge(tx, ctx, rev, trip.orderId);
     return tripResult(tx, branchId, trip);

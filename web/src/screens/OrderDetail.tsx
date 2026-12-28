@@ -23,6 +23,7 @@ import { useSession } from '../state/app';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
 import { AdvanceButton, useMove } from '../ui/AdvanceButton';
+import { QrisCode } from '../ui/QrisCode';
 import { TagStub } from '../ui/TagStub';
 import { ChargeRows } from '../ui/ChargeRows';
 import { ConfirmDialog, IconAction, Tip } from '../ui/common';
@@ -106,6 +107,14 @@ export function OrderDetail({ order }: { order: OrderView }) {
           {!finished && active && (
             <Typography sx={{ fontWeight: 700, color: late ? 'error.main' : 'text.primary', mt: 0.5 }}>{(late ? t.tag.late : t.order.readyBy)(f.when(order.dueAt, now))}</Typography>
           )}
+          {due > 0 && (
+            <Typography sx={{ fontWeight: 800, fontSize: '1.35rem', lineHeight: 1.2, mt: 0.5 }}>
+              {t.order.remaining} {f.money(due)}
+            </Typography>
+          )}
+          {due === 0 && back === 0 && active && (
+            <Typography sx={{ fontWeight: 800, color: 'success.main', mt: 0.5 }}>{t.order.fullyPaid}</Typography>
+          )}
           {active && finished && (
             <Box sx={{ mt: 1 }}>
               <span className={justReady ? 'stamp stamp-in' : 'stamp'}>{order.stage === 'ready' ? t.order.stampReady : t.order.stampPickedUp}</span>
@@ -113,6 +122,12 @@ export function OrderDetail({ order }: { order: OrderView }) {
           )}
         </Box>
       </div>
+
+      {active && due > 0 && order.payMethod === 'qris' && order.qrisWhen === 'now' && (
+        <Box sx={{ mt: 2 }}>
+          <QrisCode amount={due} />
+        </Box>
+      )}
 
       {order.check > 0 && (
         <Alert severity="error" icon={<ReportOutlined />} sx={{ mt: 2 }} action={<Button color="inherit" onClick={() => go('/sync')}>{t.sync.review}</Button>}>
@@ -175,14 +190,28 @@ export function OrderDetail({ order }: { order: OrderView }) {
             </div>
           ))}
           <Box sx={dashed}>
+            {(due > 0 || back > 0 || active) && (
+              <Box className="receipt-row" sx={{ color: due || back ? 'error.main' : 'success.main', fontWeight: 800, fontSize: '1.15rem' }}>
+                <span>{due ? t.order.remaining : back ? t.order.owedBack : t.order.status}</span>
+                <span>{due ? f.money(due) : back ? f.money(back) : t.order.fullyPaid}</span>
+              </Box>
+            )}
             <ChargeRows of={order} f={f} />
             <div className="receipt-row">
-              <span>{t.order.total}</span>
-              <b>{f.money(order.total)}</b>
+              <Typography component="span" variant="body2" color="text.secondary">
+                {t.order.total}
+              </Typography>
+              <Typography component="span" variant="body2">
+                {f.money(order.total)}
+              </Typography>
             </div>
             <div className="receipt-row">
-              <span>{t.order.paid}</span>
-              <span>{f.money(order.paid + order.refunded)}</span>
+              <Typography component="span" variant="body2" color="text.secondary">
+                {t.order.paid}
+              </Typography>
+              <Typography component="span" variant="body2">
+                {f.money(order.paid + order.refunded)}
+              </Typography>
             </div>
             {order.paidByBalance > 0 && (
               <div className="receipt-row">
@@ -192,15 +221,13 @@ export function OrderDetail({ order }: { order: OrderView }) {
             )}
             {order.refunded > 0 && (
               <div className="receipt-row">
-                <span>{t.order.refunded}</span>
-                <span>{f.money(order.refunded)}</span>
+                <Typography component="span" variant="body2" color="text.secondary">
+                  {t.order.refunded}
+                </Typography>
+                <Typography component="span" variant="body2">
+                  {f.money(order.refunded)}
+                </Typography>
               </div>
-            )}
-            {(due > 0 || back > 0 || active) && (
-              <Box className="receipt-row" sx={{ color: due || back ? 'error.main' : 'success.main', fontWeight: 800 }}>
-                <span>{due ? t.order.remaining : back ? t.order.owedBack : t.order.status}</span>
-                <span>{due ? f.money(due) : back ? f.money(back) : t.order.fullyPaid}</span>
-              </Box>
             )}
           </Box>
           <Box sx={dashed}>
@@ -231,7 +258,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
         <Stack spacing={1}>
           {back > 0 && (
             <Tip title={t.refund.tip}>
-              <Button variant="contained" color="error" size="large" startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')} sx={{ minHeight: 56 }}>
+              <Button variant="outlined" color="error" size="large" startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')} sx={{ minHeight: 44 }}>
                 {t.refund.action(f.money(back))}
               </Button>
             </Tip>
@@ -239,7 +266,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
           {active && order.stage === 'ready' && (
             <>
               <Tip title={t.contact.tip}>
-                <Button variant="contained" size="large" startIcon={<WhatsApp />} onClick={() => setDialog('message')} sx={{ minHeight: 56 }}>
+                <Button variant="outlined" size="large" startIcon={<WhatsApp />} onClick={() => setDialog('message')} sx={{ minHeight: 44 }}>
                   {contacted ? t.contact.remind : t.contact.ready}
                 </Button>
               </Tip>
@@ -250,14 +277,14 @@ export function OrderDetail({ order }: { order: OrderView }) {
           )}
           {active && due > 0 && (
             <Tip title={t.order.payTip}>
-              <Button variant="contained" size="large" startIcon={<PaymentsOutlined />} onClick={() => setDialog('pay')} sx={{ minHeight: 56 }}>
+              <Button variant="outlined" size="large" startIcon={<PaymentsOutlined />} onClick={() => setDialog('pay')} sx={{ minHeight: 44 }}>
                 {t.order.pay(f.money(due))}
               </Button>
             </Tip>
           )}
           {active && (
             <Tip title={t.order.sendNoteTip}>
-              <Button variant="outlined" size="large" startIcon={<ReceiptLongOutlined />} onClick={() => setDialog('nota')} sx={{ minHeight: 56 }}>
+              <Button variant="outlined" size="large" startIcon={<ReceiptLongOutlined />} onClick={() => setDialog('nota')} sx={{ minHeight: 44 }}>
                 {t.order.sendNote}
               </Button>
             </Tip>

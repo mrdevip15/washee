@@ -3,8 +3,9 @@ import AssignmentReturnOutlined from '@mui/icons-material/AssignmentReturnOutlin
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import PhoneOutlined from '@mui/icons-material/PhoneOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
+import QrCode2Outlined from '@mui/icons-material/QrCode2Outlined';
 import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { BranchDto, PublicBookingDto, PublicOrderDto, PublicTripDto } from '../../../shared/api';
 import { STAGES } from '../../../shared/domain';
 import { localName, type Dictionary, type Formatters } from '../../../shared/i18n';
@@ -15,6 +16,7 @@ import { errorText, failedWith } from '../lib/api';
 import { useLanguage, useT } from '../state/language';
 import { Block, LanguagePicker, Tip } from '../ui/common';
 import { usePrintNota } from '../ui/PrintNota';
+import { QrisPicture, useQrisSvg } from '../ui/QrisPicture';
 import { Receipt } from '../ui/Receipt';
 import { Notice } from '../ui/Screens';
 import { TagStub } from '../ui/TagStub';
@@ -156,8 +158,10 @@ interface OrderPageProps {
 /** Satu pesanan dari sisi pemiliknya: tag, perjalanan, antar-jemput, dan nota. */
 export function OrderPage({ order, shop, branch, customerName, f, now, actions, tripAction }: OrderPageProps) {
   const { t, lang } = useLanguage();
+  const [showQris, setShowQris] = useState(false);
   const nota = buildNota({ order, customer: { name: customerName }, branch, shopName: shop.name, demo: shop.demo, lang, now });
-  const { print, content } = usePrintNota(nota, lang, 80);
+  const { svg } = useQrisSvg(showQris ? order.qrisPay : '');
+  const { print, content } = usePrintNota(nota, lang, 80, svg);
   const finished = order.stage === 'ready' || order.stage === 'picked_up';
   const active = !order.cancelledAt;
   return (
@@ -186,8 +190,15 @@ export function OrderPage({ order, shop, branch, customerName, f, now, actions, 
       )}
       <TripLines trips={order.trips} f={f} now={now} action={tripAction} />
       <Block title={t.my.receipt}>
-        <Receipt nota={nota} lang={lang} />
+        <Receipt nota={nota} lang={lang} extra={showQris && order.qrisPay ? <QrisPicture payload={order.qrisPay} money={f.money} /> : undefined} />
         <Stack spacing={1} sx={{ mt: 2 }}>
+          {order.qrisPay && (
+            <Tip title={t.my.payQrisTip}>
+              <Button variant="outlined" fullWidth startIcon={<QrCode2Outlined />} aria-pressed={showQris} onClick={() => setShowQris((open) => !open)}>
+                {showQris ? t.my.payQrisHide : t.my.payQris}
+              </Button>
+            </Tip>
+          )}
           <Tip title={t.my.printTip}>
             <Button variant="outlined" fullWidth startIcon={<PrintOutlined />} onClick={() => void print()}>
               {t.my.print}

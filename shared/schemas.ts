@@ -1,11 +1,12 @@
 /** Bentuk permintaan API. Dipakai server untuk menolak input aneh, dan web untuk tipe serta cek awal. */
 import { z } from 'zod';
 import { PROMO_CODE_PATTERN, promoCode } from './charge';
-import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, ORDER_PAY_METHODS, PAY_METHODS, PROMO_KINDS, SPEEDS, STAFF_ROLES, STAGES, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
+import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, MAX_SUPPLY_CENTI, ORDER_INTENTS, ORDER_PAY_METHODS, PAY_METHODS, PROMO_KINDS, QRIS_WHEN, SPEEDS, STAFF_ROLES, STAGES, SUPPLY_MOVE_KINDS, SUPPLY_UNITS, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
 import { TOKEN_PATTERN } from './links';
 import { isPhone } from './phone';
 import { PIN_PATTERN, USERNAME_PATTERN } from './pin';
 import { MAX_TOTAL } from './pricing';
+import { isStaticQris } from './qris';
 import { SLOTS } from './slots';
 
 /** Teks satu baris: spasi dirapikan, karakter kendali ditolak. */
@@ -77,7 +78,13 @@ export const setupSchema = z.strictObject({
   staff: z.array(staffCreateSchema).max(20),
 });
 
-export const shopUpdateSchema = z.strictObject({ ...profileSchema.shape, noteLang: z.enum(LANGS) });
+const qrisStaticField = z
+  .string()
+  .max(800)
+  .transform((s) => s.replace(/[\r\n\t]/g, '').trim())
+  .pipe(z.string().max(512).refine((s) => s === '' || isStaticQris(s)));
+
+export const shopUpdateSchema = z.strictObject({ ...profileSchema.shape, noteLang: z.enum(LANGS), qrisStatic: qrisStaticField.optional() });
 
 const count = z.int().min(0).max(999);
 export const contentsSchema = z
@@ -133,11 +140,18 @@ const work = {
   promoCode: code.nullable().optional(),
 };
 
+/** Cara bayar yang dipilih. QRIS wajib menyebut sekarang atau nanti. Ini tidak mencatat uang. */
+const orderIntent = z
+  .strictObject({ method: z.enum(ORDER_INTENTS), when: z.enum(QRIS_WHEN).optional() })
+  .refine((v) => (v.method === 'qris') === (v.when !== undefined), { path: ['when'] });
+
 export const orderCreateSchema = z.strictObject({
   id,
   ...work,
   /** `amount: null` berarti lunas penuh menurut hitungan server. */
   payment: z.strictObject({ id, method: z.enum(ORDER_PAY_METHODS), amount: z.int().min(1).max(MAX_TOTAL).nullable() }).nullable(),
+  /** Tidak dikirim pada antrean lama. Memilih cara bayar tidak membuat pesanan lunas. */
+  intent: orderIntent.optional(),
   /** Pakai harga yang berlaku pada configRev ini, untuk pesanan yang terlanjur disepakati saat offline. */
   pricesAt: z.int().min(0).optional(),
   /** Pesanan online yang cuciannya sekarang ditimbang. */
@@ -165,6 +179,8 @@ export const paymentSchema = z.strictObject({ id, ...money, customerId: id.optio
 export const refundSchema = z.strictObject({ id, ...money, customerId: id.optional(), reason: text(200), meta });
 export const dropSchema = z.strictObject({ eventId: id, what: z.enum(['payment', 'refund']), ...money, meta });
 export const contactSchema = z.strictObject({ eventId: id, about: z.enum(CONTACT_KINDS), meta });
+/** Kirim nota. `again` hanya setelah staf mengiyakan kiriman kedua. */
+export const notaSendSchema = z.strictObject({ eventId: id, lang: z.enum(LANGS), qris: z.boolean(), again: z.boolean().optional(), meta });
 export const cancelSchema = z.strictObject({ eventId: id, reason: text(200), meta });
 
 const day = z.iso.date();
@@ -179,6 +195,15 @@ export const expenseSchema = z.strictObject({ id, ...expenseFields, meta });
 export const expenseUpdateSchema = z.strictObject({ eventId: id, baseVersion: z.int().min(1), ...expenseFields });
 export const expenseVoidSchema = z.strictObject({ eventId: id, reason: text(200, 1) });
 export const rangeSchema = z.object({ from: day, to: day });
+
+const supplyQty = z.int().min(0).max(MAX_SUPPLY_CENTI);
+const supplyFields = { name: text(60, 1), unit: z.enum(SUPPLY_UNITS), lowAt: supplyQty, note: text(200), unitCost: rupiah };
+export const supplySchema = z.strictObject({ id, ...supplyFields });
+export const supplyUpdateSchema = z.strictObject({ baseVersion: z.int().min(1), ...supplyFields, active: z.boolean() });
+/** Hitung ulang boleh nol (rak kosong). Masuk dan pakai minimal 0,01 satuan. Harga hanya dibaca saat barang masuk. */
+export const supplyMoveSchema = z
+  .strictObject({ id, kind: z.enum(SUPPLY_MOVE_KINDS), qty: supplyQty, note: text(200), unitCost: rupiah.optional() })
+  .refine((m) => m.kind === 'count' || m.qty >= 1, { path: ['qty'] });
 
 export const customerUpdateSchema = z.strictObject({ name: text(60, 1), phone: phoneSchema, address: text(200).optional() });
 export const trackLinkSchema = z.strictObject({ eventId: id, on: z.boolean(), meta });
@@ -256,6 +281,9 @@ export const activateSchema = z.strictObject({ token: z.string().regex(TOKEN_PAT
 export const customerLoginSchema = z.strictObject({ phone: z.string().max(40), pin: z.string().max(20) });
 export const myPaymentSchema = z.strictObject({ id, amount });
 export const myDeliverySchema = z.strictObject({ id, address: text(200, 1), day, slot: z.enum(SLOTS) });
+const axis = (min: number, max: number) => z.number().finite().min(min).max(max).transform((n) => Math.round(n * 1e6) / 1e6);
+/** Keduanya kosong (hapus titik) atau keduanya dalam jangkauan peta. */
+export const placeSchema = z.union([z.strictObject({ lat: z.null(), lng: z.null() }), z.strictObject({ lat: axis(-90, 90), lng: axis(-180, 180) })]);
 export const beforeSchema = z.object({ before: time.optional() });
 export const customerSearchSchema = z.object({ q: text(60).default(''), offset: z.coerce.number().int().min(0).max(100_000).default(0) });
 /** Foto dikirim sebagai isi permintaan, jadi bekalnya lewat alamat. */

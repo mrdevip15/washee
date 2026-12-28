@@ -14,7 +14,6 @@ import { useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { BookingFields, bookingError, bookingWork, newBooking } from '../ui/BookingFields';
 import { Block, IconAction, LeaveDialog } from '../ui/common';
-import { Strip } from '../ui/Screens';
 import { rememberRequest, useShop } from './Landing';
 import { PublicHead, ShopChat } from './parts';
 import { useMine } from './state';
@@ -123,12 +122,10 @@ export function MyBooking({ code }: { code?: string }) {
 }
 
 export function PublicBooking() {
-  const t = useT();
   const { shop, instead } = useShop();
   if (!shop) return instead;
   return (
     <>
-      {shop.demo && <Strip>{t.app.demoBanner}</Strip>}
       <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 2, py: 2 }}>
         <PublicHead name={shop.name} />
         {shop.bookingPublic && shop.branches.length > 0 ? <GuestForm shop={shop} /> : shop.branches[0] && <Closed branch={shop.branches[0]} />}

@@ -9,7 +9,7 @@ import { replace } from '../lib/router';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
 import { Art, Block, ConfirmDialog, Tip } from '../ui/common';
-import { Spinner, Strip } from '../ui/Screens';
+import { Spinner } from '../ui/Screens';
 import { LoadFailed, OrderPage, PublicHead, RequestCard, ShopChat, StaleNote } from './parts';
 import { usePublic } from './state';
 
@@ -43,7 +43,6 @@ export function Track({ token }: { token: string }) {
   };
   return (
     <>
-      {shop.demo && <Strip>{t.app.demoBanner}</Strip>}
       <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 2, py: 2 }}>
         <PublicHead name={shop.name} />
         {failure !== null && <StaleNote />}

@@ -197,7 +197,7 @@ await step('harga naik saat HP offline: pesanan disimpan dengan harga yang disep
   await dedi.page.getByRole('button', { name: t.sync.keepPrice('Rp8.000') }).click();
   await resolved();
   const order = await db.order.findUniqueOrThrow({ where: { id }, include: { payments: true } });
-  assert.deepEqual([order.total, order.payments[0].amount], [8_000, 8_000]);
+  assert.deepEqual([order.total, order.payments.length], [8_000, 0]);
 });
 
 await step('dua HP membuat pesanan bersamaan: nomor tag berbeda dan saling terlihat', async () => {

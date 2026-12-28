@@ -21,7 +21,7 @@ async function start() {
     app
       .listen(port, host, (error?: Error) => {
         if (error) fail(error);
-        console.log(`Tag Laundry (${env.mode}) jalan di ${host}:${port}`);
+        console.log(`Washee (${env.mode}) jalan di ${host}:${port}`);
       }),
   );
 

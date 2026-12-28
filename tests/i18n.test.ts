@@ -75,7 +75,7 @@ describe('format', () => {
 
 describe('nota', () => {
   const now = new Date('2026-12-26T03:00:00Z');
-  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001', address: '', balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
+  const customer: CustomerDto = { id: 'c', name: 'Pelanggan Uji', phone: '0800-0000-0001', address: '', pin: null, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
   const order = (stage: Stage, dueAt: string): OrderDto => ({
     id: 'o',
     tagNo: 7,
@@ -96,6 +96,8 @@ describe('nota', () => {
     paidByBalance: 0,
     track: null,
     note: '',
+    payMethod: null,
+    qrisWhen: null,
     receivedAt: '2026-12-24T03:00:00Z',
     dueAt,
     stageAt: '2026-12-24T03:00:00Z',
@@ -140,6 +142,26 @@ describe('nota', () => {
       expect(nota).toContain('Other (scarf): 1');
       expect(nota).not.toMatch(/Halo|Diterima|Layanan|Isi cucian|Sisa|Terima kasih|Cuci/);
     }
+  });
+
+  it('kalimat QRIS hanya tertulis bila diminta, dan nota Inggris tetap Inggris', () => {
+    const base = {
+      order: order('washing', future),
+      customer,
+      branch: { id: 'b', name: 'Toko', address: 'Jl. Contoh', phone: '', timezone: 'Asia/Jakarta' as const },
+      shopName: 'Toko',
+      demo: false,
+      lang: 'en' as const,
+      now,
+      track: 'https://example.test/t/abc',
+    };
+    expect(text('en', 'washing', future)).not.toContain('QRIS');
+    const on = notaText(buildNota({ ...base, qris: true }), 'en');
+    expect(on).toContain('QRIS on this receipt');
+    expect(on).toContain('Pay with QRIS');
+    expect(on).not.toMatch(/Halo|Diterima|Layanan|Isi cucian|Sisa|Terima kasih|Cuci/);
+    expect(notaText(buildNota({ ...base, qris: true, track: null }), 'en')).not.toContain('tracking link');
+    expect(notaText(buildNota({ ...base, qris: true, order: { ...order('washing', future), paid: 36000 } }), 'en')).not.toContain('QRIS');
   });
 
   it('nota demo ditandai di kedua bahasa', () => {

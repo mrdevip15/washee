@@ -40,7 +40,7 @@ import { SessionProvider, useApp, useSession } from './state/app';
 import { useT } from './state/language';
 import { useToast } from './state/toast';
 import { ConfirmDialog, IconAction, Tip } from './ui/common';
-import { Notice, Spinner, Strip, STRIP } from './ui/Screens';
+import { Notice, Spinner } from './ui/Screens';
 import { STATUS_HEIGHT, StatusBar, useStatus } from './ui/StatusBar';
 
 /** Versi baru tidak dipasang diam-diam, supaya isian kasir tidak hilang di tengah pesanan. */
@@ -88,11 +88,9 @@ export function App() {
   const { phase, start, logout } = useApp();
   const t = useT();
   const { notifyError } = useToast();
-  const demo = phase.kind === 'login' ? phase.status.demo : phase.kind === 'ready' && phase.boot.shop.demo;
   const column = phase.kind === 'ready' ? { display: 'flex', flexDirection: 'column', minHeight: '100dvh' } : undefined;
   return (
     <Box sx={column}>
-      {demo && <Strip>{t.app.demoBanner}</Strip>}
       <UpdatePrompt />
       {phase.kind === 'loading' && <Spinner />}
       {phase.kind === 'unreachable' && <Notice title={t.app.unreachable} body={t.app.unreachableHint} action={t.common.retry} onAction={() => void start()} />}
@@ -191,7 +189,7 @@ function Shell() {
       {item.label}
     </a>
   ));
-  const above = (boot.shop.demo ? STRIP : 0) + (status ? STATUS_HEIGHT : 0);
+  const above = status ? STATUS_HEIGHT : 0;
   const jobTitle = boot.me.jobTitle || t.roles[boot.me.role];
 
   const settings = () => {

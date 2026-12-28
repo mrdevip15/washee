@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { BookingDto, CustomerDto, OrderDto } from '../../../shared/api';
 import { bestCover, bookingFee, chargeOf, promoProblem } from '../../../shared/charge';
 import { dayOf } from '../../../shared/days';
-import { countPieces, EMPTY_CONTENTS, GARMENTS, PAY_METHODS, SPEEDS, type Contents, type Garment, type PayMethod, type Speed, type Unit } from '../../../shared/domain';
+import { countPieces, EMPTY_CONTENTS, GARMENTS, ORDER_INTENTS, QRIS_WHEN, SPEEDS, type Contents, type Garment, type OrderIntent, type QrisWhen, type Speed, type Unit } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
 import { isPhone, phoneKey } from '../../../shared/phone';
 import { dueFrom, parseQty, priceLines, sameWork } from '../../../shared/pricing';
@@ -20,13 +20,10 @@ import { useToast } from '../state/toast';
 import { ChargeRows } from '../ui/ChargeRows';
 import { Block, IconAction, LeaveDialog, Tip } from '../ui/common';
 import { CustomerPicker, type Who } from '../ui/CustomerPicker';
-import { MoneyField } from '../ui/MoneyField';
 import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
+import { QrisCode } from '../ui/QrisCode';
 import { Stepper } from '../ui/Stepper';
 import { condensed } from '../ui/theme';
-import { MethodPicker } from './OrderDialogs';
-
-type PayChoice = 'later' | PayMethod | 'deposit' | 'balance';
 
 const STEP: Record<Unit, number> = { kg: 50, item: 100, m2: 100 };
 const MAX_PIECES = 999;
@@ -43,7 +40,7 @@ interface Row {
 const bookedBy = (booking: BookingDto, find: (id: string) => CustomerDto | undefined, nearby: CustomerDto[]): CustomerDto | undefined => {
   const { customerId: id, name, phone, address } = booking;
   if (!id) return nearby.find((c) => phoneKey(c.phone) === phoneKey(phone));
-  return find(id) ?? { id, name, phone, address, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
+  return find(id) ?? { id, name, phone, address, pin: booking.pin, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
 };
 
 export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto; customerId?: string; booking?: BookingDto }) {
@@ -54,7 +51,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const showQty = (centi: number) => (centi ? String(centi / 100).replace('.', decimal) : '');
 
   // ID dibuat sekali per formulir: menekan Simpan lagi setelah sambungan putus tidak menggandakan pesanan.
-  const [ids] = useState(() => ({ order: newId(), customer: newId(), payment: newId() }));
+  const [ids] = useState(() => ({ order: newId(), customer: newId() }));
   // Versi yang dibuka pertama kali; perubahan dari perangkat lain sesudahnya ditolak server, bukan ditimpa.
   const [before] = useState(editing);
 
@@ -69,9 +66,8 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const [note, setNote] = useState(before?.note ?? booking?.note ?? '');
   const [usePackage, setUsePackage] = useState(!before || before.cover.length > 0);
   const [promo, setPromo] = useState(before?.promoCode ?? booking?.promoCode ?? '');
-  const [picked, setChoice] = useState<PayChoice>('later');
-  const [deposit, setDeposit] = useState('');
-  const [depositMethod, setDepositMethod] = useState<PayMethod>('cash');
+  const [method, setMethod] = useState<OrderIntent>('cash');
+  const [qrisWhen, setQrisWhen] = useState<QrisWhen>('now');
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,10 +114,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const charge = chargeOf(lines, { cover, promo: promoError ? null : rule, fee });
   const { total } = charge;
   const [startCover] = useState(() => JSON.stringify(cover));
-  const balance = owner?.balance ?? 0;
-  const choice = picked === 'balance' && !balance ? 'later' : picked;
   const dueAt = before && sameWork(before, { speed, lines }) ? before.dueAt : dueFrom(before ? new Date(before.receivedAt) : now, lines).toISOString();
-  const depositValue = Number(deposit) || 0;
   const pieces = countPieces(contents);
 
   const error =
@@ -139,9 +132,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
                 ? t.errors[priced.error]
                 : promoError
                   ? t.errors[promoError]
-                  : !before && choice === 'deposit' && (depositValue <= 0 || depositValue >= total)
-                    ? t.orderForm.errDeposit
-                    : null;
+                  : null;
   // Total di bawah uang yang sudah dibayar boleh, asal kasir tahu kelebihannya harus dikembalikan.
   const excess = before ? Math.max(0, before.paid - total) : 0;
 
@@ -177,11 +168,11 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
         const { queued } = await send({ orderId: before.id, op: { kind: 'update', body: op, view } });
         return await opened(before.id, queued);
       }
-      // Jumlahnya selalu ditulis, supaya uang yang diterima tidak ikut berubah bila harganya ternyata sudah berganti.
-      const payment = choice === 'later' || total === 0 ? null : { id: ids.payment, ...(choice === 'deposit' ? { method: depositMethod, amount: depositValue } : { method: choice, amount: choice === 'balance' ? Math.min(balance, total) : total }) };
+      // Cara bayar tidak mencatat uang. Lunas hanya lewat tombol Bayar, setelah dana benar-benar masuk.
+      const intent = { method, ...(method === 'qris' ? { when: qrisWhen } : {}) };
       const extras = { ...(cover.length ? { cover } : {}), ...(promo ? { promoCode: promo } : {}), ...(booking ? { bookingId: booking.id } : {}) };
       const { queued } = await send(
-        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extras, payment }, view, configRev: boot.shop.configRev } },
+        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extras, payment: null, intent }, view, configRev: boot.shop.configRev } },
         ...photos.map((p) => photoOp(ids.order, p)),
       );
       return await opened(ids.order, queued);
@@ -363,30 +354,45 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
           <ToggleButtonGroup
             exclusive
             color="primary"
-            value={choice}
-            onChange={(_, v: PayChoice | null) => v && setChoice(v)}
+            value={method}
+            onChange={(_, v: OrderIntent | null) => v && setMethod(v)}
             aria-label={t.orderForm.howToPay}
-            sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 1, '& .MuiToggleButtonGroup-grouped': { border: '1px solid', borderColor: 'divider', borderRadius: '10px !important', m: 0 } }}
+            sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, '& .MuiToggleButtonGroup-grouped': { border: '1px solid', borderColor: 'divider', borderRadius: '10px !important', m: 0 } }}
           >
-            <ToggleButton value="later">{t.orderForm.payLater}</ToggleButton>
-            {PAY_METHODS.map((m) => (
+            {ORDER_INTENTS.map((m) => (
               <ToggleButton key={m} value={m}>
                 {t.payMethods[m]}
               </ToggleButton>
             ))}
-            <ToggleButton value="deposit">{t.orderForm.deposit}</ToggleButton>
-            {balance > 0 && <ToggleButton value="balance">{t.payMethods.balance}</ToggleButton>}
           </ToggleButtonGroup>
-          {choice === 'balance' && (
+          {method === 'qris' && (
+            <Stack spacing={1.5} sx={{ mt: 1.5 }}>
+              <ToggleButtonGroup
+                exclusive
+                fullWidth
+                color="primary"
+                value={qrisWhen}
+                onChange={(_, v: QrisWhen | null) => v && setQrisWhen(v)}
+                aria-label={t.orderForm.qrisWhen}
+              >
+                {QRIS_WHEN.map((w) => (
+                  <ToggleButton key={w} value={w}>
+                    {w === 'now' ? t.orderForm.payNow : t.orderForm.payLater}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+              {qrisWhen === 'now' ? <QrisCode amount={total} /> : <Alert severity="info">{t.orderForm.qrisLaterHint}</Alert>}
+            </Stack>
+          )}
+          {method === 'cash' && (
             <Alert severity="info" sx={{ mt: 1.5 }}>
-              {balance >= total ? t.orderForm.balanceEnough(f.money(total), f.money(balance - total)) : t.orderForm.balanceShort(f.money(balance), f.money(total - balance))}
+              {t.orderForm.cashHint}
             </Alert>
           )}
-          {choice === 'deposit' && (
-            <Stack spacing={1.5} sx={{ mt: 1.5 }}>
-              <MoneyField label={t.orderForm.depositAmount} value={deposit} onValue={setDeposit} error={tried && (depositValue <= 0 || depositValue >= total)} />
-              <MethodPicker value={depositMethod} onChange={setDepositMethod} label={t.orderForm.depositMethod} />
-            </Stack>
+          {method === 'balance' && (
+            <Alert severity="info" sx={{ mt: 1.5 }}>
+              {t.orderForm.balanceLater}
+            </Alert>
           )}
         </Block>
       )}

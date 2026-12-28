@@ -10,7 +10,7 @@ export type Dictionary = Widen<typeof id>;
 export const DICTIONARIES: Record<Lang, Dictionary> = { id, en };
 /** Nama bahasa selalu ditulis dalam bahasanya sendiri. */
 export const LANG_NAMES: Record<Lang, string> = { id: 'Bahasa Indonesia', en: 'English' };
-export const BRAND = 'Tag Laundry';
+export const BRAND = 'Washee';
 
 const LOCALES: Record<Lang, string> = { id: 'id-ID', en: 'en-GB' };
 

@@ -1,6 +1,6 @@
 /** Rute aplikasi pelanggan: yang terbuka untuk umum, dan yang butuh akun pelanggan. */
 import express, { type Request, type Response } from 'express';
-import { activateSchema, beforeSchema, customerLoginSchema, idSchema, myBookingSchema, myDeliverySchema, myPaymentSchema, pinChangeSchema, publicBookingSchema, redeemSchema, tokenSchema } from '../shared/schemas';
+import { activateSchema, beforeSchema, customerLoginSchema, idSchema, myBookingSchema, myDeliverySchema, myPaymentSchema, pinChangeSchema, placeSchema, publicBookingSchema, redeemSchema, tokenSchema } from '../shared/schemas';
 import { activate, checkActivation, phoneUsername } from './access';
 import { changeOwnPin, login } from './accounts';
 import { withdrawBooking } from './bookings';
@@ -9,6 +9,7 @@ import type { Db } from './db';
 import type { Env } from './env';
 import { ApiError } from './errors';
 import { askMyBooking, myDto, myWallet, olderOrders, payMyOrder } from './my';
+import { setMyPlace } from './place';
 import { actorOf, clearSessionCookie, findActor, readToken, requireRole, setSessionCookie } from './security/session';
 import { ipKey, takeAttempt, type Policy } from './security/throttle';
 import { askFromForm, publicShopDto, trackDto, withdrawByToken } from './track';
@@ -100,6 +101,7 @@ export function customerApp(db: Db, env: Env): express.Router {
   });
   change('/trips/:id/cancel', (ctx, me, req) => withdrawDelivery(ctx, me, param(req, 'id')));
   change('/redeem', (ctx, me, req) => redeemPoints(ctx, me, redeemSchema.parse(req.body)));
+  change('/place', (ctx, me, req) => setMyPlace(ctx, me, placeSchema.parse(req.body)));
   my.post('/pin', async (req, res) => {
     setSessionCookie(res, env, await changeOwnPin(db, env, 'customer', actorOf(res).id, pinChangeSchema.parse(req.body)), 'customer');
     res.status(204).end();
