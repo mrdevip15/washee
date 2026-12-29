@@ -19,7 +19,7 @@ import { useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { ClaimTag } from '../ui/ClaimTag';
 import { Block, IconAction, Sheet, Tip } from '../ui/common';
-import { condensed } from '../ui/theme';
+import { numberFont } from '../ui/theme';
 import { CustomerAccess, CustomerWallet } from './CustomerWallet';
 
 function EditCustomer({ customer, onClose, onSaved }: { customer: CustomerDto; onClose: () => void; onSaved: (detail: CustomerDetailDto) => void }) {
@@ -100,7 +100,7 @@ export function CustomerPage({ id }: { id: string }) {
   const gone = failedWith(failure, 'NOT_FOUND', 'VALIDATION') && !customer;
 
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <IconAction label={t.common.back} onClick={() => (history.length > 1 ? history.back() : go('/customers'))}>
           <ArrowBack />
@@ -120,7 +120,8 @@ export function CustomerPage({ id }: { id: string }) {
         </Alert>
       )}
       {customer && (
-        <>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 6fr) minmax(0, 5fr)' }, columnGap: 3, alignItems: 'start' }}>
+          <Box sx={{ minWidth: 0 }}>
           <Typography color="text.secondary">{customer.phone}</Typography>
           {customer.address && (
             <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
@@ -133,17 +134,16 @@ export function CustomerPage({ id }: { id: string }) {
             </Typography>
           )}
           {data && (
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, mt: 2 }}>
-              {[
-                { label: t.customers.total, value: f.int(data.customer.orders) },
-                { label: t.customers.notPicked, value: f.int(data.customer.active) },
-                { label: t.customers.owes, value: f.money(data.customer.owed) },
-              ].map((s) => (
-                <Box key={s.label} sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 1.25 }}>
-                  <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '1.4rem', lineHeight: 1.1 }}>{s.value}</Typography>
-                  <Typography variant="body2">{s.label}</Typography>
-                </Box>
-              ))}
+            <Box sx={{ mt: 2 }}>
+              {/* Hanya utang yang dibesarkan, dan hanya bila ada. */}
+              {data.customer.owed > 0 && (
+                <Typography sx={{ fontFamily: numberFont, fontWeight: 800, fontSize: '1.5rem', lineHeight: 1.2 }}>
+                  {t.customers.owes} {f.money(data.customer.owed)}
+                </Typography>
+              )}
+              <Typography variant="body2" color="text.secondary">
+                {[`${t.customers.total}: ${f.int(data.customer.orders)}`, ...(data.customer.active ? [`${t.customers.notPicked}: ${f.int(data.customer.active)}`] : [])].join(' · ')}
+              </Typography>
             </Box>
           )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 2 }}>
@@ -190,6 +190,8 @@ export function CustomerPage({ id }: { id: string }) {
           </Tip>
           <CustomerWallet customer={customer} detail={data} onChange={put} />
           {data && <CustomerAccess customer={customer} detail={data} onChange={put} />}
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
           <Block title={t.customers.history}>
             {past.length === 0 ? (
               <Typography color="text.secondary">{t.customers.noHistory}</Typography>
@@ -206,8 +208,9 @@ export function CustomerPage({ id }: { id: string }) {
               </Typography>
             )}
           </Block>
+          </Box>
           {editing && <EditCustomer customer={customer} onClose={() => setEditing(false)} onSaved={put} />}
-        </>
+        </Box>
       )}
     </Box>
   );

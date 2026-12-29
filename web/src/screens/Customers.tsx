@@ -1,6 +1,6 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
-import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import type { CustomerDto, CustomerPageDto, CustomerRowDto } from '../../../shared/api';
 import { phoneKey } from '../../../shared/phone';
@@ -71,7 +71,7 @@ export function Customers() {
     setQuery(text);
   };
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Typography variant="h1">{t.customers.title}</Typography>
       <TextField
         type="search"
@@ -79,7 +79,7 @@ export function Customers() {
         value={query}
         onChange={(e) => type(e.target.value)}
         fullWidth
-        sx={{ my: 2 }}
+        sx={{ my: 2, maxWidth: 560, display: 'flex' }}
         slotProps={{
           htmlInput: { maxLength: 60, autoComplete: 'off' },
           input: {
@@ -110,7 +110,7 @@ export function Customers() {
       ) : rows.length === 0 ? (
         <Typography color="text.secondary">{query.trim() ? t.orderForm.notFound : t.customers.empty}</Typography>
       ) : (
-        <Stack spacing={1}>
+        <Box className="cards">
           {rows.map((c) => (
             <a key={c.id} className="menu-row" href={`#/customers/${c.id}`}>
               <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
@@ -131,11 +131,11 @@ export function Customers() {
             </a>
           ))}
           {more && (
-            <Button variant="outlined" loading={busy} onClick={() => void loadMore()}>
+            <Button variant="outlined" loading={busy} onClick={() => void loadMore()} sx={{ gridColumn: '1 / -1' }}>
               {t.customers.more}
             </Button>
           )}
-        </Stack>
+        </Box>
       )}
     </Box>
   );

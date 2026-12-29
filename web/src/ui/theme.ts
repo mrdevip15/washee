@@ -5,15 +5,16 @@ export const ink = '#221d2e';
 export const paper = '#fbf7ef';
 export const line = '#e6ddcc';
 export const stampPurple = '#5b3fbf';
-export const condensed = '"Barlow Condensed", "Arial Narrow", sans-serif';
+export const numberFont = '"Figtree Variable", system-ui, sans-serif';
 
-/** Warna tag per tahap: keluarga kuning, pink, hijau. Nama tahap selalu ikut ditulis. */
+/** Warna hanya untuk arti: hijau = siap diambil. Tahap lain netral; namanya selalu ditulis. */
+const working = '#efe8da';
 export const stageColor: Record<Stage, string> = {
-  received: '#ffd75e',
-  washing: '#ffa3c4',
-  drying: '#ffbd9b',
-  ironing: '#ece36a',
-  ready: '#8fdc9b',
+  received: working,
+  washing: working,
+  drying: working,
+  ironing: working,
+  ready: '#bfe6c6',
   picked_up: '#d9d3c7',
 };
 export const mutedTag = '#d9d3c7';
@@ -33,8 +34,8 @@ export const theme = createTheme({
   shape: { borderRadius: 10 },
   typography: {
     fontFamily: '"Figtree Variable", system-ui, sans-serif',
-    h1: { fontFamily: condensed, fontWeight: 700, fontSize: '2rem', lineHeight: 1.1 },
-    h2: { fontFamily: condensed, fontWeight: 700, fontSize: '1.4rem', lineHeight: 1.2 },
+    h1: { fontWeight: 800, fontSize: '1.5rem', lineHeight: 1.2 },
+    h2: { fontWeight: 800, fontSize: '1.125rem', lineHeight: 1.25 },
     button: { textTransform: 'none', fontWeight: 700 },
   },
   components: {

@@ -1,9 +1,10 @@
 import Add from '@mui/icons-material/Add';
+import { tab } from '../../lib/storage';
 import BlockIcon from '@mui/icons-material/Block';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import CloudOffOutlined from '@mui/icons-material/CloudOffOutlined';
 import { Alert, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useEffect } from 'react';
 import type { ExpenseDto, ExpenseEventDto } from '../../../../shared/api';
 import { dayOf, dayStart } from '../../../../shared/days';
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type PayMethod } from '../../../../shared/domain';
@@ -37,7 +38,9 @@ function changeText(e: ExpenseEventDto, t: Dictionary, f: Formatters): string {
   );
 }
 
-function ExpenseDialog({ expense, day: startDay, onClose, onSaved }: { expense?: ExpenseDto; day: string; onClose: () => void; onSaved: () => void }) {
+type ExpenseDraft = { amount: string; note: string };
+
+function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { expense?: ExpenseDto; draft?: ExpenseDraft | null; day: string; onClose: () => void; onSaved: () => void }) {
   const { branch, now, f, save, call } = useSession();
   const t = useT();
   const { notify } = useToast();
@@ -46,8 +49,8 @@ function ExpenseDialog({ expense, day: startDay, onClose, onSaved }: { expense?:
   const [id] = useState(newId);
   const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? 'supplies');
   const [method, setMethod] = useState<PayMethod>(expense?.method ?? 'cash');
-  const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
-  const [note, setNote] = useState(expense?.note ?? '');
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : (draft?.amount ?? ''));
+  const [note, setNote] = useState(expense?.note ?? draft?.note ?? '');
   const [day, setDay] = useState(oldDay ?? startDay);
   const [reason, setReason] = useState('');
   const [voiding, setVoiding] = useState(false);
@@ -204,7 +207,7 @@ function Rows({ list, onOpen }: { list: ExpenseView[]; onOpen: (e: ExpenseView) 
           <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700, mb: 0.5 }}>
             {f.date(rows[0].spentAt)}
           </Typography>
-          <Stack spacing={1}>
+          <Box className="cards">
             {rows.map((e) => (
               <button key={e.id} type="button" className="menu-row" onClick={() => onOpen(e)}>
                 <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
@@ -223,7 +226,7 @@ function Rows({ list, onOpen }: { list: ExpenseView[]; onOpen: (e: ExpenseView) 
                 <ChevronRight />
               </button>
             ))}
-          </Stack>
+          </Box>
         </Box>
       ))}
     </>
@@ -235,7 +238,9 @@ export function Expenses({ period: key }: { period?: string }) {
   const t = useT();
   const period = usePeriod(key, 'month');
   const remote = useRemote<ExpenseDto[]>(`/branches/${branch.id}/expenses?from=${period.from}&to=${period.to}`);
-  const [open, setOpen] = useState<ExpenseView | 'new' | null>(null);
+  const [draft, setDraft] = useState(() => (tab.get('expense-draft') as ExpenseDraft | null | undefined) ?? null);
+  const [open, setOpen] = useState<ExpenseView | 'new' | null>(draft ? 'new' : null);
+  useEffect(() => tab.set('expense-draft', null), []);
   const today = dayOf(now, branch.timezone);
 
   const inPeriod = (e: ExpenseView) => {
@@ -251,7 +256,7 @@ export function Expenses({ period: key }: { period?: string }) {
     <>
       <PeriodNav period={period} base="/money/expenses" />
       <Tip title={t.expense.addTip}>
-        <Button variant="contained" size="large" fullWidth startIcon={<Add />} onClick={() => setOpen('new')} sx={{ minHeight: 56, mb: 2 }}>
+        <Button variant="contained" size="large" startIcon={<Add />} onClick={() => setOpen('new')} sx={{ minHeight: 56, mb: 2, width: { xs: '100%', sm: 320 }, display: 'flex' }}>
           {t.expense.add}
         </Button>
       </Tip>
@@ -264,7 +269,7 @@ export function Expenses({ period: key }: { period?: string }) {
       <Remote of={remote}>
         {(data) => <Rows list={[...local, ...data].sort((a, b) => b.spentAt.localeCompare(a.spentAt))} onOpen={(e) => (e.local ? (location.hash = '/sync') : setOpen(e))} />}
       </Remote>
-      {open && <ExpenseDialog key={open === 'new' ? 'new' : `${open.id}`} expense={open === 'new' ? undefined : open} day={period.to < today ? period.to : today} onClose={() => setOpen(null)} onSaved={remote.reload} />}
+      {open && <ExpenseDialog key={open === 'new' ? 'new' : `${open.id}`} expense={open === 'new' ? undefined : open} day={period.to < today ? period.to : today} draft={open === 'new' ? draft : null} onClose={() => (setOpen(null), setDraft(null))} onSaved={remote.reload} />}
     </>
   );
 }

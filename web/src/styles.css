@@ -52,9 +52,9 @@ a.tag:focus-visible,
 }
 
 .tag-no {
-  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  font-weight: 700;
-  font-size: 2rem;
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 1.6rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -87,10 +87,10 @@ a.tag:focus-visible,
   color: #1f6b35;
   border-radius: 6px;
   padding: 0 10px;
-  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  font-weight: 700;
-  font-size: 1.5rem;
-  letter-spacing: 0.08em;
+  font-family: 'Figtree Variable', system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
   transform: rotate(-8deg);
 }
 
@@ -158,7 +158,7 @@ a.tag:focus-visible,
   border: 1px solid #e6ddcc;
   border-radius: 14px;
   background: #fffdf8;
-  font: 700 1.9rem 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font: 700 1.9rem 'Figtree Variable', system-ui, sans-serif;
   color: #221d2e;
   cursor: pointer;
 }
@@ -201,7 +201,7 @@ a.tag:focus-visible,
 }
 
 .tag-compact .tag-no {
-  font-size: 1.6rem;
+  font-size: 1.35rem;
 }
 
 .tag-compact .tag-stage {
@@ -258,7 +258,7 @@ a.menu-row:hover {
   gap: 2px;
   min-height: 52px;
   padding: 0;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 /* Pita keadaan sambungan dan antrean; seluruhnya bisa ditekan. */
@@ -328,7 +328,7 @@ a.menu-row:hover {
 }
 
 .slip-tag {
-  font: 700 34pt/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font: 700 34pt/1.1 'Figtree Variable', system-ui, sans-serif;
 }
 
 .slip-row {
@@ -370,10 +370,10 @@ a.menu-row:hover {
 }
 
 .sub-tabs a {
+  min-width: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 0;
   min-height: 48px;
   margin-bottom: -2px;
   padding: 4px 2px;
@@ -381,9 +381,51 @@ a.menu-row:hover {
   color: #221d2e;
   text-align: center;
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  font-size: 0.9rem;
   text-decoration: none;
   font-weight: 700;
+}
+
+/* Rincian yang dibuka hanya kalau perlu. */
+.more > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #43299c;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.more > summary:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+/* Daftar kartu: satu kolom di HP, bertambah kalau layarnya cukup. */
+.cards {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+/* Menu samping sempit untuk tablet. */
+.rail .nav-link {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  margin-bottom: 4px;
+  padding: 6px 2px;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+
+@media (min-width: 700px) {
+  .sub-tabs {
+    max-width: 560px;
+  }
 }
 
 .sub-tabs a[aria-current='page'] {

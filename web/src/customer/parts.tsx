@@ -20,7 +20,7 @@ import { QrisPicture, useQrisSvg } from '../ui/QrisPicture';
 import { Receipt } from '../ui/Receipt';
 import { Notice } from '../ui/Screens';
 import { TagStub } from '../ui/TagStub';
-import { stageColor } from '../ui/theme';
+import { stampPurple } from '../ui/theme';
 import { ChatButton } from '../ui/WhatsAppButton';
 
 export const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
@@ -77,7 +77,7 @@ function Steps({ order, f, now }: { order: PublicOrderDto; f: Formatters; now: D
         const reached = order.reached[stage];
         return (
           <li key={stage} className={i < at ? 'passed' : undefined} aria-current={i === at ? 'step' : undefined}>
-            <span className="step-knot" aria-hidden style={{ background: i <= at ? stageColor[stage] : undefined }} />
+            <span className="step-knot" aria-hidden style={{ background: i <= at ? (stage === 'ready' ? '#1f6b35' : stampPurple) : undefined }} />
             <span>
               <Typography component="span" sx={{ display: 'block', fontWeight: i === at ? 800 : 500, color: i <= at ? 'text.primary' : 'text.secondary' }}>
                 {t.my.steps[stage]}

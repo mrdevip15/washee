@@ -1,4 +1,4 @@
-import { Alert, Box, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import type { MoneyTotals, ReportDto } from '../../../../shared/api';
 import { dayStart } from '../../../../shared/days';
@@ -10,7 +10,7 @@ import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { Block } from '../../ui/common';
 import { Remote } from '../../ui/Remote';
-import { condensed, stampPurple } from '../../ui/theme';
+import { numberFont, stampPurple } from '../../ui/theme';
 import { PeriodNav, usePeriod, type Period } from '../Money';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
@@ -31,23 +31,37 @@ function Line({ label, value, strong, hint }: { label: ReactNode; value: ReactNo
   );
 }
 
-/** Rumus labanya selalu ikut tertulis, supaya angkanya bisa ditelusuri. */
+/** Laba satu-satunya angka besar. Rumusnya dibuka kalau perlu. */
 export function ProfitCard({ totals }: { totals: MoneyTotals }) {
   const { f } = useSession();
   const t = useT();
   const profit = profitOf(totals);
   return (
     <Box sx={card}>
-      <Line label={t.money.paidIn} value={f.money(totals.paidIn)} />
-      <Line label={t.money.lessRefunds} value={f.money(-totals.refunded)} />
-      <Line label={t.money.lessExpenses} value={f.money(-totals.spent)} />
-      <Box sx={{ borderTop: '2px dashed', borderColor: 'divider', mt: 0.5, pt: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
-        <Typography sx={{ fontWeight: 800 }}>{t.money.profit}</Typography>
-        <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '2rem', lineHeight: 1, color: profit < 0 ? 'error.main' : 'success.main' }}>{f.money(profit)}</Typography>
-      </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        {t.money.formula}
+      <Typography variant="body2" color="text.secondary">
+        {t.money.profit}
       </Typography>
+      <Typography sx={{ fontFamily: numberFont, fontWeight: 800, fontSize: '2.25rem', lineHeight: 1.15, color: profit < 0 ? 'error.main' : 'success.main' }}>{f.money(profit)}</Typography>
+      <Box sx={{ borderTop: '2px dashed', borderColor: 'divider', mt: 1, pt: 0.5 }}>
+        <Line label={t.money.paidIn} value={f.money(totals.paidIn)} />
+        {totals.refunded !== 0 && <Line label={t.money.lessRefunds} value={f.money(-totals.refunded)} />}
+        {totals.spent !== 0 && (
+          <Line
+            label={
+              <a className="text-link" href="#/money/expenses">
+                {t.money.lessExpenses}
+              </a>
+            }
+            value={f.money(-totals.spent)}
+          />
+        )}
+      </Box>
+      <details className="more">
+        <summary>{t.money.howCounted}</summary>
+        <Typography variant="body2" color="text.secondary">
+          {t.money.formula}
+        </Typography>
+      </details>
     </Box>
   );
 }
@@ -86,16 +100,16 @@ function Materials({ report }: { report: ReportDto }) {
   return (
     <Block title={t.money.materials}>
       <Box sx={card}>
-        <Line label={t.money.materialsUsed} value={f.money(report.materials.used)} hint={t.money.materialsHint} />
-        {report.materials.suppliesSpent > 0 && <Line label={t.money.suppliesSpent} value={f.money(report.materials.suppliesSpent)} hint={t.money.suppliesSpentHint} />}
-        <Line label={t.money.stockValueNow} value={f.money(report.materials.stockValue)} hint={t.money.stockValueHint} />
-        <Box sx={{ borderTop: '2px dashed', borderColor: 'divider', mt: 0.5, pt: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
-          <Typography sx={{ fontWeight: 800 }}>{t.money.profitAfter}</Typography>
-          <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '1.5rem', lineHeight: 1.1, textAlign: 'right', color: after < 0 ? 'error.main' : 'success.main' }}>{f.money(after)}</Typography>
-        </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          {t.money.profitAfterFormula}
-        </Typography>
+        <Line label={t.money.materialsUsed} value={f.money(report.materials.used)} />
+        <Line strong label={t.money.profitAfter} value={f.money(after)} />
+        <details className="more">
+          <summary>{t.money.howCounted}</summary>
+          {report.materials.suppliesSpent > 0 && <Line label={t.money.suppliesSpent} value={f.money(report.materials.suppliesSpent)} hint={t.money.suppliesSpentHint} />}
+          <Line label={t.money.stockValueNow} value={f.money(report.materials.stockValue)} hint={t.money.stockValueHint} />
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {t.money.materialsHint} {t.money.profitAfterFormula}
+          </Typography>
+        </details>
       </Box>
       {report.materials.unpriced > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>
@@ -116,6 +130,23 @@ function Content({ report, period }: { report: ReportDto; period: Period }) {
       <ProfitCard totals={totals} />
       <Materials report={report} />
 
+      {period.month && (
+        <Block title={t.money.perDay}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            {t.money.perDayHint}
+          </Typography>
+          <Days report={report} />
+        </Block>
+      )}
+
+      {report.owedBack > 0 && (
+        <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" href="#/money/owed">{t.money.owed}</Button>}>
+          {t.money.owedBackHint}
+        </Alert>
+      )}
+
+      <details className="more" style={{ marginTop: 12 }}>
+      <summary>{t.money.otherDetails}</summary>
       <Block title={t.money.revenue}>
         <Box sx={card}>
           <Line strong label={t.money.ordersIn(totals.orders)} value={f.money(totals.revenue)} hint={t.money.revenueHint} />
@@ -158,27 +189,14 @@ function Content({ report, period }: { report: ReportDto; period: Period }) {
         </Block>
       )}
 
-      {period.month && (
-        <Block title={t.money.perDay}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            {t.money.perDayHint}
-          </Typography>
-          <Days report={report} />
-        </Block>
-      )}
-
       <Block title={t.money.balancesNow}>
         <Box sx={card}>
           <Line label={t.money.owedNow} value={f.money(report.owed)} />
           <Line label={t.money.owedBackNow} value={f.money(report.owedBack)} />
           <Line label={t.money.heldNow} value={f.money(report.held)} hint={t.money.heldHint} />
         </Box>
-        {report.owedBack > 0 && (
-          <Alert severity="warning" sx={{ mt: 1 }}>
-            {t.money.owedBackHint}
-          </Alert>
-        )}
       </Block>
+      </details>
     </>
   );
 }
@@ -196,14 +214,17 @@ export function Report({ period: key }: { period?: string }) {
         color="primary"
         value={period.month ? 'month' : 'day'}
         aria-label={t.money.periodLength}
+        style={{ maxWidth: 560, display: 'flex' }}
         onChange={(_, v: 'day' | 'month' | null) => v && replace(`/money/report/${v === 'month' ? period.from.slice(0, 7) : period.key.length === 7 ? 'today' : period.key}`)}
         sx={{ mt: 2 }}
       >
         <ToggleButton value="day">{t.money.daily}</ToggleButton>
         <ToggleButton value="month">{t.money.monthly}</ToggleButton>
       </ToggleButtonGroup>
-      <PeriodNav period={period} base="/money/report" />
-      <Remote of={report}>{(data) => <Content report={data} period={period} />}</Remote>
+      <Box sx={{ maxWidth: 560 }}>
+        <PeriodNav period={period} base="/money/report" />
+        <Remote of={report}>{(data) => <Content report={data} period={period} />}</Remote>
+      </Box>
     </>
   );
 }

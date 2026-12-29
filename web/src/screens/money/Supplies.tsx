@@ -1,4 +1,6 @@
 import Add from '@mui/icons-material/Add';
+import { tab } from '../../lib/storage';
+import { go } from '../../lib/router';
 import ArrowBack from '@mui/icons-material/ArrowBack';
 import BlockIcon from '@mui/icons-material/Block';
 import ChevronRight from '@mui/icons-material/ChevronRight';
@@ -63,13 +65,15 @@ function SupplyDialog({ item, onClose, onSaved }: { item?: SupplyDto; onClose: (
   const lowCenti = lowAt.trim() === '' ? 0 : fieldToCenti(lowAt);
   const moveCenti = fieldToCenti(qty);
 
-  const run = async (work: () => Promise<string>) => {
+  // Setelah barang masuk, uang belanjanya ditawarkan untuk dicatat sekalian.
+  const [spend, setSpend] = useState<{ amount: string; note: string } | null>(null);
+  const run = async (work: () => Promise<string>, then: () => void = onClose) => {
     setBusy(true);
     setFailure(null);
     try {
       notify(await work());
       onSaved();
-      onClose();
+      then();
     } catch (error) {
       setFailure(error);
       setBusy(false);
@@ -96,6 +100,8 @@ function SupplyDialog({ item, onClose, onSaved }: { item?: SupplyDto; onClose: (
     if (!item || moveCenti === null || (kind !== 'count' && moveCenti < 1) || (kind === 'in' && !priceOk(movePrice)) || busy) return;
     const amount = moveCenti;
     const typedPrice = movePrice === '' ? undefined : Number(movePrice);
+    const cost = Math.round((amount / 100) * (typedPrice ?? item.unitCost));
+    const bought = kind === 'in' && cost > 0 ? { amount: String(cost), note: `${item.name} ${f.qty(amount)} ${unitName}` } : null;
     void run(async () => {
       await call('POST', `/branches/${branch.id}/supplies/${item.id}/moves`, {
         id: moveId,
@@ -105,7 +111,7 @@ function SupplyDialog({ item, onClose, onSaved }: { item?: SupplyDto; onClose: (
         ...(kind === 'in' && typedPrice !== undefined ? { unitCost: typedPrice } : {}),
       });
       return t.stock.moved;
-    });
+    }, bought ? () => (setBusy(false), setSpend(bought)) : onClose);
   };
 
   const setActive = (active: boolean) =>
@@ -264,6 +270,20 @@ function SupplyDialog({ item, onClose, onSaved }: { item?: SupplyDto; onClose: (
           {errorText(t, failure)}
         </Alert>
       )}
+      <ConfirmDialog
+        open={spend !== null}
+        danger={false}
+        title={t.flow.spendTitle}
+        confirmLabel={t.flow.spendConfirm}
+        stayLabel={t.flow.spendLater}
+        onClose={onClose}
+        onConfirm={() => {
+          tab.set('expense-draft', spend);
+          go('/money/expenses');
+        }}
+      >
+        <Typography>{spend && t.flow.spendBody(f.money(Number(spend.amount)))}</Typography>
+      </ConfirmDialog>
       <ConfirmDialog open={stopping} title={t.stock.stopTitle} confirmLabel={t.stock.stop} stayLabel={t.common.dontCancel} onClose={() => setStopping(false)} onConfirm={() => setActive(false)}>
         <Typography>{t.stock.stopBody}</Typography>
       </ConfirmDialog>
@@ -302,7 +322,7 @@ function Rows({ list, onOpen }: { list: SupplyDto[]; onOpen: (item: SupplyDto) =
   const { f } = useSession();
   const t = useT();
   return (
-    <Stack spacing={1}>
+    <Box className="cards">
       {list.map((item) => (
         <button key={item.id} type="button" className="menu-row" onClick={() => onOpen(item)}>
           <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
@@ -331,7 +351,7 @@ function Rows({ list, onOpen }: { list: SupplyDto[]; onOpen: (item: SupplyDto) =
           <ChevronRight />
         </button>
       ))}
-    </Stack>
+    </Box>
   );
 }
 
@@ -381,7 +401,7 @@ export function Supplies() {
         </Typography>
       )}
       <Tip title={t.stock.addTip}>
-        <Button variant="contained" size="large" fullWidth startIcon={<Add />} onClick={() => setOpen('new')} sx={{ minHeight: 56, mb: 2 }}>
+        <Button variant="contained" size="large" startIcon={<Add />} onClick={() => setOpen('new')} sx={{ minHeight: 56, mb: 2, width: { xs: '100%', sm: 320 }, display: 'flex' }}>
           {t.stock.add}
         </Button>
       </Tip>

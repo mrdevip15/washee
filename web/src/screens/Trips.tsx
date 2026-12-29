@@ -1,4 +1,4 @@
-import { Alert, Box, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useState } from 'react';
 import { addDays, dayOf } from '../../../shared/days';
 import { isOpenTrip } from '../../../shared/domain';
@@ -36,7 +36,7 @@ export function Trips() {
   ].filter((g) => g.list.length > 0);
 
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <OnlineTabs current="trips" />
       <ToggleButtonGroup
         exclusive
@@ -49,7 +49,7 @@ export function Trips() {
           setMine(v === 'mine');
         }}
         aria-label={t.trip.whose}
-        sx={{ mt: 2 }}
+        sx={{ mt: 2, maxWidth: 480, display: 'flex' }}
       >
         <ToggleButton value="all">{t.trip.everyone}</ToggleButton>
         <ToggleButton value="mine">{t.trip.mine}</ToggleButton>
@@ -66,11 +66,11 @@ export function Trips() {
               {t.trip.lateHint}
             </Alert>
           )}
-          <Stack spacing={1.25}>
+          <Box className="cards" sx={{ alignItems: 'start' }}>
             {g.list.map((x) => (
               <TripCard key={x.id} trip={x} />
             ))}
-          </Stack>
+          </Box>
         </Block>
       ))}
     </Box>

@@ -21,6 +21,7 @@ export function useMove() {
     setBusy(true);
     try {
       if ((await moveTo(order, to)).queued) notify(t.sync.savedHere);
+      else notify(t.flow.moved(tagText(order), t.stages[to]));
     } catch (error) {
       notifyError(error);
       if (failedWith(error, 'STALE', 'ORDER_CLOSED')) await refresh().catch(() => {});

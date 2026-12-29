@@ -72,7 +72,11 @@ await step('nota pesanan offline jelas menyebut kode sementara, di layar dan di 
   const { page } = hp;
   await page.getByRole('button', { name: t.order.sendNote }).click();
   await page.locator('.receipt').getByText(t.nota.tagPending).waitFor();
-  const link = new URL((await page.getByRole('link', { name: t.nota.send }).getAttribute('href'))!);
+  const tab = hp.context.waitForEvent('page');
+  const opened = hp.context.waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
+  await page.getByRole('button', { name: t.nota.send }).click();
+  const link = new URL((await opened).url());
+  await (await tab).close();
   assert.equal(link.origin + link.pathname, 'https://wa.me/6280000000021');
   assert.ok(link.searchParams.get('text')!.includes(`${t.nota.tagPending} *${tempCode(orderId)}*`));
   await page.getByRole('button', { name: t.common.close }).click();
@@ -87,7 +91,7 @@ await step('pindah tahap dan bayar pesanan lama juga jalan tanpa server', async 
   await page.getByLabel(t.pay.amount).fill('10000');
   await page.getByRole('button', { name: t.pay.record('Rp10.000') }).click();
   await page.getByText('Rp26.000').first().waitFor();
-  await page.getByText(t.sync.barOfflineWaiting(4)).waitFor();
+  await page.getByText(t.sync.barOfflineWaiting(5)).waitFor();
   await hp.go('/sync');
   await page.getByRole('heading', { level: 1, name: t.sync.title }).waitFor();
   await hp.shoot('offline-2-menunggu-dikirim');
@@ -98,9 +102,9 @@ await step('aplikasi ditutup lalu dibuka lagi, server masih mati: semuanya masih
   hp = await site.device({ folder: hp.folder });
   const page = await hp.open(`/order/${orderId}`);
   await page.getByText('Bu Dahlia (contoh)').first().waitFor();
-  await page.getByText(t.sync.barOfflineWaiting(4)).waitFor();
+  await page.getByText(t.sync.barOfflineWaiting(5)).waitFor();
   await page.locator('.photo-button img').first().waitFor();
-  assert.deepEqual(await kv(), { ...(await kv()), ops: 4, blobs: 1 });
+  assert.deepEqual(await kv(), { ...(await kv()), ops: 5, blobs: 1 });
 });
 
 await step('server menyala: terkirim berurutan, sekali saja, dan nomor tagnya keluar', async () => {
@@ -111,7 +115,8 @@ await step('server menyala: terkirim berurutan, sekali saja, dan nomor tagnya ke
   const order = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { payments: true, photos: true, events: { include: { account: true } } } });
   assert.equal(await db.order.count({ where: { id: orderId } }), 1);
   assert.equal(order.stage, 'washing');
-  assert.deepEqual(order.payments.map((p) => p.amount), [16_000]);
+  // Memilih cara bayar tidak lagi mencatat uang.
+  assert.deepEqual(order.payments.map((p) => p.amount), []);
   assert.equal(order.photos.length, 1);
   assert.ok(order.events.every((e) => e.account.name === 'Dedi'));
   assert.equal((await db.payment.findMany({ where: { orderId: melati.id } })).reduce((n, p) => n + p.amount, 0), 10_000);

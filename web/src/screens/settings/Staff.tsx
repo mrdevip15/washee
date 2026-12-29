@@ -98,7 +98,7 @@ export function StaffSettings() {
   };
 
   return (
-    <SettingsPage title={t.staff.listTitle} hint={t.staff.listHint}>
+    <SettingsPage list title={t.staff.listTitle} hint={t.staff.listHint}>
       {failure !== null ? (
         <Alert severity="error" action={<Button color="inherit" onClick={() => void load()}>{t.common.retry}</Button>}>
           {errorText(t, failure)}
@@ -108,7 +108,7 @@ export function StaffSettings() {
           <CircularProgress aria-label={t.common.loading} />
         </Box>
       ) : (
-        <Stack spacing={1}>
+        <Box className="cards">
           {staff.map((p) => {
             const me = p.id === boot.me.id;
             return (
@@ -158,7 +158,7 @@ export function StaffSettings() {
               {t.staff.addTitle}
             </Button>
           </Tip>
-        </Stack>
+        </Box>
       )}
 
       {open?.kind === 'new' && <StaffDialog title={t.staff.addTitle} onSave={create} onClose={() => setOpen(null)} />}

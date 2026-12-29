@@ -146,7 +146,7 @@ await step('server belum menjawab: lembar uang tetap terbuka, dan penolakannya t
   await page.getByRole('button', { name: t.refund.open }).click();
   await sheet.getByLabel(t.refund.amount).fill('60000');
   await page.getByRole('button', { name: t.refund.record('Rp60.000') }).click();
-  await page.getByText(t.order.pay('Rp60.000')).waitFor();
+  await page.getByLabel(t.order.pay('Rp60.000')).waitFor();
   assert.ok(await sheet.getByLabel(t.refund.amount).isVisible());
   await release();
   await sheet.waitFor({ state: 'hidden' });

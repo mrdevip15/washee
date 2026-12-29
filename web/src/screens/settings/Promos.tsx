@@ -130,14 +130,14 @@ export function PromoSettings() {
   const isOver = (p: PromoRowDto) => !p.active || (p.endsOn !== null && p.endsOn < today);
   const state = (p: PromoRowDto) => (!p.active ? t.promo.turnedOff : isOver(p) ? t.promo.ended : p.startsOn > today ? t.promo.soon(f.day(p.startsOn, now)) : null);
   return (
-    <SettingsPage title={t.promo.title} hint={t.promo.hint}>
+    <SettingsPage list title={t.promo.title} hint={t.promo.hint}>
       {failure !== null && (
         <Alert severity="warning" action={<Button color="inherit" onClick={load}>{t.common.retry}</Button>}>
           {errorText(t, failure)}
         </Alert>
       )}
       {promos?.length === 0 && <Typography color="text.secondary">{t.promo.empty}</Typography>}
-      <Stack spacing={1}>
+      <Box className="cards">
         {promos?.toSorted((a, b) => Number(isOver(a)) - Number(isOver(b))).map((p) => {
           const note = state(p);
           return (
@@ -159,7 +159,7 @@ export function PromoSettings() {
             </Box>
           );
         })}
-      </Stack>
+      </Box>
       <Tip title={t.promo.addTip}>
         <Button variant="contained" size="large" startIcon={<Add />} disabled={!promos} onClick={() => setOpen('new')} sx={{ mt: 2, minHeight: 56 }}>
           {t.promo.add}

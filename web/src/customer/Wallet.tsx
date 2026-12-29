@@ -39,7 +39,7 @@ export function Wallet() {
     <>
       <Typography variant="h1">{t.my.balance}</Typography>
       <Box sx={{ ...card, mt: 2 }}>
-        <Typography component="p" sx={{ fontFamily: '"Barlow Condensed", sans-serif', fontWeight: 700, fontSize: '3rem', lineHeight: 1.1 }}>
+        <Typography component="p" sx={{ fontWeight: 800, fontSize: '2.5rem', lineHeight: 1.1 }}>
           {f.money(balance)}
         </Typography>
         <Typography variant="body2" color="text.secondary">

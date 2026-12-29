@@ -1,6 +1,6 @@
 import Add from '@mui/icons-material/Add';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import { Box, Button, Chip, Stack, Typography } from '@mui/material';
+import { Box, Button, Chip, Typography } from '@mui/material';
 import { useRef, useState } from 'react';
 import type { BootDto, ServiceDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
@@ -33,8 +33,8 @@ export function ServicesSettings() {
   };
 
   return (
-    <SettingsPage title={t.service.listTitle} hint={t.service.listHint}>
-      <Stack spacing={1}>
+    <SettingsPage list title={t.service.listTitle} hint={t.service.listHint}>
+      <Box className="cards">
         {services.map((s) => (
           <Box key={s.id} className="menu-row" sx={{ opacity: s.active ? 1 : 0.75 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -52,7 +52,7 @@ export function ServicesSettings() {
             </IconAction>
           </Box>
         ))}
-      </Stack>
+      </Box>
       <Tip title={t.service.addTitle}>
         <Button
           variant="contained"

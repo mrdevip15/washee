@@ -1,4 +1,5 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
+import { tab } from '../lib/storage';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useState } from 'react';
@@ -23,7 +24,7 @@ import { CustomerPicker, type Who } from '../ui/CustomerPicker';
 import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
 import { QrisCode } from '../ui/QrisCode';
 import { Stepper } from '../ui/Stepper';
-import { condensed } from '../ui/theme';
+import { numberFont } from '../ui/theme';
 
 const STEP: Record<Unit, number> = { kg: 50, item: 100, m2: 100 };
 const MAX_PIECES = 999;
@@ -148,7 +149,9 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const guard = useLeaveGuard(dirty);
   const opened = async (id: string, queued: boolean) => {
     const saved = await deviceDb.orders.get(id);
-    notify(queued ? (before ? t.sync.savedHere : t.orderForm.savedOffline(tagText({ id, tagNo: null }))) : t.orderForm.saved(tagText({ id, tagNo: saved?.tagNo ?? before?.tagNo ?? null })));
+    // Pesanan baru yang langsung sampai server sudah diterangkan di halamannya, jadi tidak diulang di sini.
+    if (queued) notify(before ? t.sync.savedHere : t.orderForm.savedOffline(tagText({ id, tagNo: null })));
+    else if (before) notify(t.orderForm.saved(tagText({ id, tagNo: saved?.tagNo ?? before.tagNo })));
     guard.release();
     replace(`/order/${id}`);
   };
@@ -175,6 +178,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
         { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extras, payment: null, intent }, view, configRev: boot.shop.configRev } },
         ...photos.map((p) => photoOp(ids.order, p)),
       );
+      tab.set('fresh', ids.order);
       return await opened(ids.order, queued);
     } catch (failure) {
       if (failedWith(failure, 'STALE')) notify(t.orderForm.stale, 'error');
@@ -185,7 +189,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   };
 
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <IconAction label={t.common.back} onClick={() => guard.leaveTo(before ? `/order/${before.id}` : booking ? `/bookings/${booking.id}` : '/')}>
           <ArrowBack />
@@ -198,6 +202,8 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
           {t.orderForm.fromBooking(booking.name)}
         </Alert>
       )}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, columnGap: 4, alignItems: 'start' }}>
+      <Box sx={{ minWidth: 0 }}>
       <Block title={t.orderForm.customer}>
         <CustomerPicker value={who} onChange={setWho} tried={tried} />
       </Block>
@@ -218,7 +224,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
       </Block>
 
       <Block title={t.orderForm.services}>
-        <Stack spacing={1}>
+        <Box className="cards">
           {rows.map((r) => {
             const used = (centi(r.id) ?? 1) > 0;
             const wrong = badQty(r) || (!r.offer && used);
@@ -259,8 +265,10 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
               </Box>
             );
           })}
-        </Stack>
+        </Box>
       </Block>
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
 
       <Block title={t.orderForm.contents}>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
@@ -397,6 +405,9 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
         </Block>
       )}
 
+      </Box>
+      </Box>
+
       {/* Total berjalan dan pesan galat selalu terlihat di bawah. */}
       <Box
         sx={{ position: 'sticky', bottom: 0, zIndex: 2, mt: 3, mx: -2, px: 2, pt: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom))', bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}
@@ -412,10 +423,15 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
           </Alert>
         )}
         <Box sx={{ flex: '1 1 96px', minWidth: 0 }} aria-live="polite">
-          <Typography sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '2rem', lineHeight: 1 }}>{f.money(total)}</Typography>
+          <Typography sx={{ fontFamily: numberFont, fontWeight: 700, fontSize: '2rem', lineHeight: 1 }}>{f.money(total)}</Typography>
           <Typography variant="body2" color="text.secondary">
             {lines.length ? t.orderForm.readyBy(f.when(dueAt, now)) : t.orderForm.noService}
           </Typography>
+          {!before && lines.length > 0 && (
+            <Typography variant="body2" color="text.secondary">
+              {t.flow.afterSave}
+            </Typography>
+          )}
         </Box>
         <Tip title={before ? t.orderForm.saveEditTip : t.orderForm.saveNewTip}>
           <Button variant="contained" size="large" startIcon={<CheckRounded />} loading={busy} loadingPosition="start" onClick={() => void save()} sx={{ flex: '1 1 160px', minHeight: 56, whiteSpace: 'nowrap' }}>

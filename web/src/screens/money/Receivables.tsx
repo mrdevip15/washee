@@ -6,17 +6,17 @@ import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { Block } from '../../ui/common';
 import { Remote } from '../../ui/Remote';
-import { condensed, mutedTag, stageColor } from '../../ui/theme';
+import { numberFont, mutedTag, stageColor } from '../../ui/theme';
 
 function Rows({ rows, empty }: { rows: MoneyRowDto[]; empty: string }) {
   const { f } = useSession();
   const t = useT();
   if (!rows.length) return <Typography color="text.secondary">{empty}</Typography>;
   return (
-    <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+    <Box className="cards">
       {rows.map((r) => (
         <a key={r.id} className="menu-row" href={`#/order/${r.id}`}>
-          <Box component="span" sx={{ fontFamily: condensed, fontWeight: 700, fontSize: '1.4rem', bgcolor: r.cancelled ? mutedTag : stageColor[r.stage], borderRadius: 1, px: 1 }}>
+          <Box component="span" sx={{ fontFamily: numberFont, fontWeight: 700, fontSize: '1.4rem', bgcolor: r.cancelled ? mutedTag : stageColor[r.stage], borderRadius: 1, px: 1 }}>
             {tagNumber(r.tagNo)}
           </Box>
           <Box component="span" sx={{ flex: 1, minWidth: 0 }}>

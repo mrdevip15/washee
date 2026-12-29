@@ -45,7 +45,7 @@ function useFound(query: string): OrderView[] | null {
 export function Board() {
   const { orders, branch, now } = useSession();
   const t = useT();
-  const wide = useMediaQuery('(min-width:900px)');
+  const wide = useMediaQuery('(min-width:700px)');
   const [query, setQuery] = useState('');
   const found = useFound(query);
   const [selected, setSelected] = useState<Stage>(() => STAGES.find((s) => s === tab.get('stage')) ?? 'received');
@@ -89,7 +89,7 @@ export function Board() {
           )}
         </Box>
       ) : wide ? (
-        <Box sx={{ display: 'grid', gridAutoFlow: 'column', gridAutoColumns: 'minmax(148px, 1fr)', gap: 1.5, overflowX: 'auto', pb: 2, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' }, gap: 1.5, pb: 2, alignItems: 'start' }}>
           {STAGES.map((stage) => {
             const list = inStage(stage);
             return (
@@ -124,10 +124,9 @@ export function Board() {
                   height: 48,
                   borderRadius: 2,
                   fontWeight: 800,
-                  bgcolor: stageColor[stage],
-                  border: 3,
-                  borderColor: stage === selected ? 'primary.main' : 'transparent',
-                  '&:hover': { bgcolor: stageColor[stage] },
+                  bgcolor: stage === selected ? 'primary.main' : stageColor[stage],
+                  color: stage === selected ? 'primary.contrastText' : 'text.primary',
+                  '&:hover, &:focus': { bgcolor: stage === selected ? 'primary.dark' : stageColor[stage] },
                   '& .MuiChip-label': { px: 0.5 },
                 }}
               />

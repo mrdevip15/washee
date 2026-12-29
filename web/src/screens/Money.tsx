@@ -43,7 +43,7 @@ export function PeriodNav({ period, base, children }: { period: Period; base: st
   const today = dayOf(now, branch.timezone);
   const step = (n: 1 | -1) => replace(`${base}/${period.month ? addMonths(period.from, n).slice(0, 7) : addDays(period.from, n)}`);
   return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', my: 2 }}>
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', my: 2, maxWidth: 560 }}>
       <IconAction label={period.month ? t.money.previousMonth : t.money.previousDay} onClick={() => step(-1)} sx={{ border: 1, borderColor: 'divider' }}>
         <ChevronLeft />
       </IconAction>
@@ -73,9 +73,9 @@ export function Money({ tab, period }: { tab?: string; period?: string }) {
   const wanted = tab ?? tabs[0].id;
   const current = tabs.some((x) => x.id === wanted) ? wanted : null;
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Typography variant="h1">{t.money.title}</Typography>
-      <nav className="sub-tabs" aria-label={t.money.title} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+      <nav className="sub-tabs" aria-label={t.money.title} style={{ gridTemplateColumns: `repeat(${tabs.length}, auto)`, justifyContent: 'space-between' }}>
         {tabs.map((x) => (
           <a key={x.id} href={`#/money/${x.id}`} aria-current={x.id === current ? 'page' : undefined}>
             {x.label}

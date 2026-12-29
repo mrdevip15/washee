@@ -1,6 +1,6 @@
 import Add from '@mui/icons-material/Add';
 import ChevronRight from '@mui/icons-material/ChevronRight';
-import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import type { BookingDto } from '../../../shared/api';
 import { isOpenBooking } from '../../../shared/domain';
@@ -97,14 +97,14 @@ export function Bookings() {
     rows.length === 0 ? (
       <Typography color="text.secondary">{empty}</Typography>
     ) : (
-      <Stack spacing={1}>
+      <Box className="cards">
         {rows.map((b) => (
           <Row key={b.id} booking={b} mark={becoming.has(b.id) && <Chip component="span" size="small" label={t.tag.waiting} />} />
         ))}
-      </Stack>
+      </Box>
     );
   return (
-    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <OnlineTabs current="bookings" />
       {!boot.rules.bookingOpen && (
         <Alert severity="info" sx={{ mt: 2 }} action={isOwner ? <Button color="inherit" href="#/settings/rules">{t.booking.openIt}</Button> : undefined}>

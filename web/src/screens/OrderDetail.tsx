@@ -1,5 +1,7 @@
 import ArrowBack from '@mui/icons-material/ArrowBack';
+import { tab } from '../lib/storage';
 import BlockIcon from '@mui/icons-material/Block';
+import Check from '@mui/icons-material/Check';
 import CurrencyExchange from '@mui/icons-material/CurrencyExchange';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
@@ -32,7 +34,6 @@ import { OrderPhotos } from '../ui/Photos';
 import { TrackLink } from '../ui/TrackLink';
 import { TripCard } from '../ui/TripCard';
 import { TripDialog } from '../ui/TripDialog';
-import { stageColor } from '../ui/theme';
 import { MessageDialog, NotaDialog, PayDialog, RefundDialog } from './OrderDialogs';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
@@ -65,6 +66,37 @@ export function OrderDetail({ order }: { order: OrderView }) {
   const late = isLate(order, now);
   const tag = tagText(order);
   const contacted = order.stage === 'ready' ? lastContact(order) : undefined;
+  const noteSent = order.events.some((e) => e.kind === 'contacted' && e.data.about === 'nota');
+  // Pesanan yang baru disimpan: langkah berikutnya disebut sekali, lalu hilang saat halaman dibuka lagi.
+  const [fresh] = useState(() => tab.get('fresh') === order.id);
+  useEffect(() => {
+    if (fresh) tab.set('fresh', null);
+  }, [fresh]);
+  const callFirst = active && order.stage === 'ready' && !contacted;
+  // Satu tombol utama: baru disimpan berarti kirim nota, siap berarti kabari, selebihnya maju tahap.
+  const noteFirst = fresh && !noteSent && order.stage === 'received';
+  const nextStep = !active
+    ? null
+    : order.stage === 'ironing'
+      ? t.flow.afterReady
+      : order.stage === 'ready' && contacted
+        ? due > 0
+          ? t.flow.collect
+          : t.flow.handOver
+        : order.stage === 'picked_up' && due > 0
+          ? t.flow.unpaid
+          : null;
+  const events = [...order.events].reverse();
+  const eventRow = (e: (typeof events)[number]) => (
+    <Box key={e.id} sx={{ mb: 1 }}>
+      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
+        {eventText(e, t, f)}
+      </Typography>
+      <Typography variant="caption" color="text.secondary">
+        {traceText(e, t, f, now)}
+      </Typography>
+    </Box>
+  );
   // Tag kertasnya ditulisi kode sementara, jadi kodenya tetap disebut setelah nomor resminya keluar.
   const bornOffline = order.tagNo !== null && order.events.some((e) => e.kind === 'created' && e.recordedAt);
   const rides = trips.filter((x) => x.orderId === order.id && (x.status !== 'cancelled' || x.waiting + x.check > 0));
@@ -82,7 +114,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
   };
 
   return (
-    <Box sx={{ maxWidth: 960, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
         <IconAction label={t.common.back} onClick={() => (history.length > 1 ? history.back() : go('/'))}>
           <ArrowBack />
@@ -91,16 +123,31 @@ export function OrderDetail({ order }: { order: OrderView }) {
           {t.order.title(tag)}
         </Typography>
         {active && order.stage !== 'picked_up' && (
-          <IconAction label={t.order.edit} onClick={() => (editWaits ? go('/sync') : go(`/edit/${order.id}`))}>
-            <EditOutlined />
-          </IconAction>
+          <Tip title={t.order.edit}>
+            <Button startIcon={<EditOutlined />} aria-label={t.order.edit} onClick={() => (editWaits ? go('/sync') : go(`/edit/${order.id}`))}>
+              {t.flow.edit}
+            </Button>
+          </Tip>
         )}
       </Stack>
+
+      {fresh && active && order.stage === 'received' && (
+        <Alert severity="success" sx={{ mb: 2 }}>
+          {t.flow.saved(tag)}
+        </Alert>
+      )}
+
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 6fr) minmax(0, 5fr)' }, columnGap: 3, alignItems: 'start' }}>
+        <Box sx={{ minWidth: 0 }}>
 
       <div className="tag">
         <TagStub order={order} />
         <Box sx={{ p: 1.5, minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 800, fontSize: '1.15rem' }}>{customer?.name}</Typography>
+          {customer ? (
+            <a className="text-link" href={`#/customers/${customer.id}`} style={{ fontWeight: 800, fontSize: '1.15rem' }}>
+              {customer.name}
+            </a>
+          ) : null}
           <Typography variant="body2" color="text.secondary">
             {customer?.phone} · {t.speeds[order.speed]}
           </Typography>
@@ -155,7 +202,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
       <Box component="ol" aria-label={t.order.stageList} sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 0.5, p: 0, my: 2, listStyle: 'none' }}>
         {STAGES.map((s, i) => (
           <Box component="li" key={s} aria-current={i === index ? 'step' : undefined} sx={{ textAlign: 'center' }}>
-            <Box sx={{ height: 10, borderRadius: 5, bgcolor: i <= index ? stageColor[s] : 'divider', border: i === index ? '2px solid' : 0, borderColor: 'text.primary' }} />
+            <Box sx={{ height: i === index ? 10 : 6, mt: i === index ? 0 : '2px', borderRadius: 5, bgcolor: i > index ? 'divider' : order.stage === 'ready' || order.stage === 'picked_up' ? 'success.main' : 'primary.main', opacity: i < index ? 0.4 : 1 }} />
             <Typography sx={{ fontSize: '0.72rem', lineHeight: 1.25, mt: 0.25, fontWeight: i === index ? 800 : 500 }}>{t.stages[s]}</Typography>
           </Box>
         ))}
@@ -164,16 +211,54 @@ export function OrderDetail({ order }: { order: OrderView }) {
       {active && (
         <Stack direction="row" spacing={1}>
           {previousStage && (
-            <IconAction label={t.order.backTo(t.stages[previousStage])} onClick={() => void move(order, previousStage)} disabled={busy} sx={{ border: 1, borderColor: 'divider', flex: '0 0 auto', width: 56, height: 56 }}>
-              <Undo />
-            </IconAction>
+            <Tip title={t.order.backTo(t.stages[previousStage])}>
+              <Button variant="outlined" startIcon={<Undo />} aria-label={t.order.backTo(t.stages[previousStage])} onClick={() => void move(order, previousStage)} disabled={busy} sx={{ flex: '0 0 auto', minHeight: 56, borderColor: 'divider', color: 'text.secondary' }}>
+                {t.flow.back}
+              </Button>
+            </Tip>
           )}
-          <AdvanceButton order={order} variant="contained" size="large" fullWidth sx={{ minHeight: 56 }} />
+          <AdvanceButton order={order} variant={callFirst || noteFirst ? 'outlined' : 'contained'} size="large" fullWidth sx={{ minHeight: 56 }} />
         </Stack>
       )}
 
-      <Box sx={{ display: 'grid', gap: 2, mt: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, alignItems: 'start' }}>
-        <Box sx={card}>
+      {active && (
+        <Stack spacing={1} sx={{ mt: 1 }}>
+          <Stack direction="row" spacing={1}>
+            {due > 0 && (
+              <Tip title={t.order.payTip}>
+                <Button fullWidth variant="outlined" startIcon={<PaymentsOutlined />} aria-label={t.order.pay(f.money(due))} onClick={() => setDialog('pay')}>
+                  {t.order.payShort}
+                </Button>
+              </Tip>
+            )}
+            <Tip title={t.order.sendNoteTip}>
+              <Button fullWidth variant={noteFirst ? 'contained' : 'outlined'} startIcon={noteSent ? <Check /> : <ReceiptLongOutlined />} onClick={() => setDialog('nota')}>
+                {noteSent ? t.order.sendNoteAgain : t.order.sendNote}
+              </Button>
+            </Tip>
+          </Stack>
+          {order.stage === 'ready' && (
+            <>
+              <Tip title={t.contact.tip}>
+                <Button variant={callFirst ? 'contained' : 'outlined'} startIcon={<WhatsApp />} onClick={() => setDialog('message')}>
+                  {contacted ? t.contact.remind : t.contact.ready}
+                </Button>
+              </Tip>
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+                {contacted ? t.contact.last(f.when(contacted.at, now)) : t.contact.never(calendarDays(new Date(order.stageAt), now, branch.timezone))}
+              </Typography>
+            </>
+          )}
+        </Stack>
+      )}
+
+      {nextStep && (
+        <Typography variant="body2" role="status" sx={{ mt: 1, fontWeight: 700, textAlign: 'center' }}>
+          {nextStep}
+        </Typography>
+      )}
+
+        <Box sx={{ ...card, mt: 2 }}>
           <Typography variant="h2" sx={{ mb: 1 }}>
             {t.order.details}
           </Typography>
@@ -190,10 +275,10 @@ export function OrderDetail({ order }: { order: OrderView }) {
             </div>
           ))}
           <Box sx={dashed}>
-            {(due > 0 || back > 0 || active) && (
-              <Box className="receipt-row" sx={{ color: due || back ? 'error.main' : 'success.main', fontWeight: 800, fontSize: '1.15rem' }}>
-                <span>{due ? t.order.remaining : back ? t.order.owedBack : t.order.status}</span>
-                <span>{due ? f.money(due) : back ? f.money(back) : t.order.fullyPaid}</span>
+            {back > 0 && (
+              <Box className="receipt-row" sx={{ color: 'error.main', fontWeight: 800 }}>
+                <span>{t.order.owedBack}</span>
+                <span>{f.money(back)}</span>
               </Box>
             )}
             <ChargeRows of={order} f={f} />
@@ -205,14 +290,16 @@ export function OrderDetail({ order }: { order: OrderView }) {
                 {f.money(order.total)}
               </Typography>
             </div>
-            <div className="receipt-row">
-              <Typography component="span" variant="body2" color="text.secondary">
-                {t.order.paid}
-              </Typography>
-              <Typography component="span" variant="body2">
-                {f.money(order.paid + order.refunded)}
-              </Typography>
-            </div>
+            {order.paid + order.refunded > 0 && (
+              <div className="receipt-row">
+                <Typography component="span" variant="body2" color="text.secondary">
+                  {t.order.paid}
+                </Typography>
+                <Typography component="span" variant="body2">
+                  {f.money(order.paid + order.refunded)}
+                </Typography>
+              </div>
+            )}
             {order.paidByBalance > 0 && (
               <div className="receipt-row">
                 <small>{t.order.fromBalance}</small>
@@ -255,37 +342,12 @@ export function OrderDetail({ order }: { order: OrderView }) {
           )}
         </Box>
 
-        <Stack spacing={1}>
+        </Box>
+        <Stack spacing={1} sx={{ minWidth: 0, mt: { xs: 2, md: 0 } }}>
           {back > 0 && (
             <Tip title={t.refund.tip}>
-              <Button variant="outlined" color="error" size="large" startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')} sx={{ minHeight: 44 }}>
+              <Button variant="outlined" color="error" size="large" startIcon={<CurrencyExchange />} onClick={() => setDialog('refund')}>
                 {t.refund.action(f.money(back))}
-              </Button>
-            </Tip>
-          )}
-          {active && order.stage === 'ready' && (
-            <>
-              <Tip title={t.contact.tip}>
-                <Button variant="outlined" size="large" startIcon={<WhatsApp />} onClick={() => setDialog('message')} sx={{ minHeight: 44 }}>
-                  {contacted ? t.contact.remind : t.contact.ready}
-                </Button>
-              </Tip>
-              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
-                {contacted ? t.contact.last(f.when(contacted.at, now)) : t.contact.never(calendarDays(new Date(order.stageAt), now, branch.timezone))}
-              </Typography>
-            </>
-          )}
-          {active && due > 0 && (
-            <Tip title={t.order.payTip}>
-              <Button variant="outlined" size="large" startIcon={<PaymentsOutlined />} onClick={() => setDialog('pay')} sx={{ minHeight: 44 }}>
-                {t.order.pay(f.money(due))}
-              </Button>
-            </Tip>
-          )}
-          {active && (
-            <Tip title={t.order.sendNoteTip}>
-              <Button variant="outlined" size="large" startIcon={<ReceiptLongOutlined />} onClick={() => setDialog('nota')} sx={{ minHeight: 44 }}>
-                {t.order.sendNote}
               </Button>
             </Tip>
           )}
@@ -324,16 +386,13 @@ export function OrderDetail({ order }: { order: OrderView }) {
             <Typography variant="h2" sx={{ mb: 1 }}>
               {t.order.history}
             </Typography>
-            {[...order.events].reverse().map((e) => (
-              <Box key={e.id} sx={{ mb: 1 }}>
-                <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-                  {eventText(e, t, f)}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {traceText(e, t, f, now)}
-                </Typography>
-              </Box>
-            ))}
+            {events.slice(0, 2).map(eventRow)}
+            {events.length > 2 && (
+              <details className="more">
+                <summary>{t.flow.older(events.length - 2)}</summary>
+                {events.slice(2).map(eventRow)}
+              </details>
+            )}
           </Box>
           {order.paid > 0 && !back && (
             <Tip title={t.refund.tip}>

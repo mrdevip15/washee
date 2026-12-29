@@ -36,9 +36,9 @@ export function SettingsMenu({ onTour, onLogout }: { onTour: () => void; onLogou
   ];
 
   return (
-    <Box sx={{ maxWidth: 640, mx: 'auto' }}>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Typography variant="h1">{t.settings.title}</Typography>
-      <Stack spacing={1} sx={{ mt: 2 }}>
+      <Box className="cards" sx={{ mt: 2 }}>
         {pages.map((p) => (
           <a key={p.path} className="menu-row" href={`#${p.path}`}>
             {p.icon}
@@ -53,8 +53,9 @@ export function SettingsMenu({ onTour, onLogout }: { onTour: () => void; onLogou
             <ChevronRight />
           </a>
         ))}
-      </Stack>
+      </Box>
 
+      <Box sx={{ maxWidth: 560 }}>
       <Block title={t.settings.appLanguage}>
         <LanguagePicker value={lang} onChange={setLang} label={t.settings.appLanguage} />
       </Block>
@@ -85,6 +86,7 @@ export function SettingsMenu({ onTour, onLogout }: { onTour: () => void; onLogou
           </Tip>
         </Stack>
       </Block>
+      </Box>
       {changingPin && <ChangePin hint={t.settings.changePinHint} send={(body) => call('POST', '/me/pin', body)} onClose={() => setChangingPin(false)} />}
     </Box>
   );

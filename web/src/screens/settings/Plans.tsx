@@ -1,6 +1,6 @@
 import Add from '@mui/icons-material/Add';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import { Alert, Box, Button, Chip, FormControlLabel, InputAdornment, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, FormControlLabel, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import type { BootDto, PlanDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
@@ -79,10 +79,10 @@ export function PlanSettings() {
   const [open, setOpen] = useState<PlanDto | 'new' | null>(null);
   const hasKilos = boot.services.some((s) => s.unit === 'kg' && s.active);
   return (
-    <SettingsPage title={t.plan.title} hint={t.plan.hint}>
+    <SettingsPage list title={t.plan.title} hint={t.plan.hint}>
       {!hasKilos && <Alert severity="info">{t.plan.needsKilo}</Alert>}
       {boot.plans.length === 0 && hasKilos && <Typography color="text.secondary">{t.plan.empty}</Typography>}
-      <Stack spacing={1}>
+      <Box className="cards">
         {boot.plans.map((p) => {
           const service = boot.services.find((s) => s.id === p.serviceId);
           return (
@@ -101,7 +101,7 @@ export function PlanSettings() {
             </Box>
           );
         })}
-      </Stack>
+      </Box>
       <Tip title={t.plan.addTip}>
         <Button variant="contained" size="large" startIcon={<Add />} disabled={!hasKilos} onClick={() => setOpen('new')} sx={{ mt: 2, minHeight: 56 }}>
           {t.plan.add}

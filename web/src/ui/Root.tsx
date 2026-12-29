@@ -1,5 +1,4 @@
 import '@fontsource-variable/figtree';
-import '@fontsource/barlow-condensed/700.css';
 import { Button, CssBaseline, ThemeProvider, Typography } from '@mui/material';
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';

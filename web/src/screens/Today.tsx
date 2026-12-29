@@ -1,11 +1,12 @@
 import ChevronRight from '@mui/icons-material/ChevronRight';
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import MoveToInboxOutlined from '@mui/icons-material/MoveToInboxOutlined';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
-import type { ReportDto } from '../../../shared/api';
+import type { ReportDto, SupplyDto } from '../../../shared/api';
 import { isOpenTrip } from '../../../shared/domain';
 import { dayKey } from '../../../shared/i18n';
 import { profitOf } from '../../../shared/money';
@@ -25,7 +26,7 @@ function MoneyToday({ today }: { today: string }) {
   const t = useT();
   const { data } = useRemote<ReportDto>(`/branches/${branch.id}/reports?from=${today}&to=${today}`);
   return (
-    <a className="menu-row" href="#/money/report" style={{ maxWidth: 560, marginTop: 12 }}>
+    <a className="menu-row" href="#/money/report" style={{ marginTop: 8 }}>
       <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
         <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
           {t.today.money}
@@ -56,28 +57,48 @@ function OnlineToday({ today }: { today: string }) {
   const due = trips.filter((x) => isOpenTrip(x.status) && x.status !== 'asked' && x.day !== null && x.day <= today && (x.kind === 'pickup' || (x.orderId && order(x.orderId)?.stage === 'ready')));
   const mine = due.filter((x) => x.courierId === boot.me.id).length;
   const rows = [
-    ...(fresh ? [{ href: '#/bookings', icon: <MoveToInboxOutlined color="error" />, title: t.today.requests(fresh), hint: t.today.requestsHint }] : []),
-    ...(due.length ? [{ href: '#/trips', icon: <LocalShippingOutlined color="primary" />, title: t.today.trips(due.length), hint: mine ? t.today.tripsMine(mine) : t.today.tripsHint }] : []),
+    ...(fresh ? [{ href: '#/bookings', icon: <MoveToInboxOutlined color="error" />, title: t.today.requests(fresh), hint: null }] : []),
+    ...(due.length ? [{ href: '#/trips', icon: <LocalShippingOutlined color="primary" />, title: t.today.trips(due.length), hint: mine ? t.today.tripsMine(mine) : null }] : []),
   ];
   return rows.map((r) => (
-    <a key={r.href} className="menu-row" href={r.href} style={{ maxWidth: 560, marginTop: 12 }}>
+    <a key={r.href} className="menu-row" href={r.href} style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
       {r.icon}
       <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
         <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
           {r.title}
         </Typography>
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-          {r.hint}
-        </Typography>
+        {r.hint && (
+          <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+            {r.hint}
+          </Typography>
+        )}
       </Box>
       <ChevronRight />
     </a>
   ));
 }
 
+/** Stok yang menipis ikut muncul di Hari Ini, jadi tidak perlu dicari di tab Uang. */
+function LowStock() {
+  const { branch } = useSession();
+  const t = useT();
+  const { data } = useRemote<SupplyDto[]>(`/branches/${branch.id}/supplies`);
+  const low = data?.filter((s) => s.active && s.low).length ?? 0;
+  if (!low) return null;
+  return (
+    <a className="menu-row" href="#/money/stock" style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
+      <Inventory2Outlined color="warning" />
+      <Typography component="span" sx={{ flex: 1, fontWeight: 800 }}>
+        {t.flow.lowStock(low)}
+      </Typography>
+      <ChevronRight />
+    </a>
+  );
+}
+
 function Cards({ orders, tag }: { orders: OrderView[]; tag?: (order: OrderView) => ReactNode }) {
   return (
-    <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))' }}>
+    <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))' }}>
       {orders.map((o) => (
         <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} />}</div>
       ))}
@@ -104,7 +125,7 @@ export function Today() {
   const [extra, setExtra] = useState<string | null>(null);
 
   return (
-    <>
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       <Typography variant="h1">{t.today.title}</Typography>
       <Typography color="text.secondary">{t.today.greeting(f.longDate(now), boot.me.name)}</Typography>
 
@@ -125,8 +146,11 @@ export function Today() {
           <Typography color="text.secondary">{t.today.emptyHint}</Typography>
         </Box>
       ) : (
-        <>
-          <OnlineToday today={today} />
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 320px' }, gridTemplateAreas: { xs: '"online" "queue" "more"', lg: '"queue online" "queue more"' }, gridTemplateRows: { lg: 'auto 1fr' }, columnGap: 3, alignItems: 'start' }}>
+          <Box sx={{ gridArea: 'online', minWidth: 0 }}>
+            <OnlineToday today={today} />
+          </Box>
+          <Box sx={{ gridArea: 'queue', minWidth: 0, '& > section': { mt: { lg: 1 } } }}>
           {primary ? (
             <Block title={t.today.section(primary.title, primary.orders.length)}>
               <Cards orders={primary.orders} tag={primary.tag} />
@@ -137,7 +161,7 @@ export function Today() {
             </Typography>
           )}
           {rest.map((q) => (
-            <Box key={q.id} sx={{ maxWidth: 560, mt: 1.5 }}>
+            <Box key={q.id} sx={{ mt: 1.5 }}>
               <Tip title={q.title}>
                 <Button
                   fullWidth
@@ -145,7 +169,7 @@ export function Today() {
                   endIcon={extra === q.id ? <ExpandLess /> : <ExpandMore />}
                   onClick={() => setExtra(extra === q.id ? null : q.id)}
                   aria-expanded={extra === q.id}
-                  sx={{ justifyContent: 'space-between', minHeight: 44, textTransform: 'none', color: 'text.primary' }}
+                  sx={{ justifyContent: 'space-between', minHeight: 48, textTransform: 'none', color: 'text.primary' }}
                 >
                   {t.today.section(q.title, q.orders.length)}
                 </Button>
@@ -157,14 +181,21 @@ export function Today() {
               )}
             </Box>
           ))}
-          {unpaid > 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-              {t.today.unpaid} <b>{f.money(unpaid)}</b>
-            </Typography>
-          )}
-          {isOwner && <MoneyToday today={today} />}
-        </>
+          </Box>
+          <Box sx={{ gridArea: 'more', minWidth: 0, mt: { xs: 2, lg: 0 } }}>
+            {unpaid > 0 && (
+              <a className="menu-row" href="#/money/owed" style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
+                <Typography component="span" sx={{ flex: 1 }}>
+                  {t.today.unpaid} <b>{f.money(unpaid)}</b>
+                </Typography>
+                <ChevronRight />
+              </a>
+            )}
+            {isOwner && <MoneyToday today={today} />}
+            {isOwner && <LowStock />}
+          </Box>
+        </Box>
       )}
-    </>
+    </Box>
   );
 }

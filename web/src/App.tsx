@@ -149,7 +149,9 @@ function Shell() {
   const t = useT();
   const { notifyError } = useToast();
   const path = useRoute();
-  const wide = useMediaQuery('(min-width:900px)');
+  // Mulai tablet menunya pindah ke samping; di bawah 1100 px bentuknya ramping.
+  const side = useMediaQuery('(min-width:700px)');
+  const full = useMediaQuery('(min-width:1100px)');
   const [leaving, setLeaving] = useState(false);
   const [replay, setReplay] = useState(false);
 
@@ -173,9 +175,9 @@ function Shell() {
   );
   const nav = [
     { path: '/', label: t.nav.today, icon: <TodayOutlined /> },
-    { path: '/board', label: wide ? t.nav.board : t.nav.boardShort, icon: <ViewKanbanOutlined /> },
+    { path: '/board', label: full ? t.nav.board : t.nav.boardShort, icon: <ViewKanbanOutlined /> },
     // Di HP, lima menu bawah sudah penuh; pintunya ada di kanan atas.
-    ...(wide ? [{ path: '/bookings', label: t.nav.online, icon: truck }] : []),
+    ...(side ? [{ path: '/bookings', label: t.nav.online, icon: truck }] : []),
     { path: '/customers', label: t.nav.customers, icon: <PeopleAltOutlined /> },
     { path: '/money', label: t.nav.money, icon: <PaymentsOutlined /> },
     { path: '/settings', label: t.nav.settings, icon: <SettingsOutlined /> },
@@ -221,25 +223,27 @@ function Shell() {
     <>
       {status && <StatusBar status={status} />}
       <Box sx={{ display: 'flex', flex: 1 }}>
-        {wide && (
-          <Box component="aside" sx={{ width: 232, flex: '0 0 auto', borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-            <Stack spacing={1} sx={{ position: 'sticky', top: 0, height: `calc(100dvh - ${above}px)`, overflowY: 'auto', p: 2 }}>
-              <Typography variant="h1" component="p">
+        {side && (
+          <Box component="aside" className={full ? undefined : 'rail'} sx={{ width: full ? 232 : 104, flex: '0 0 auto', borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+            <Stack spacing={1} sx={{ position: 'sticky', top: 0, height: `calc(100dvh - ${above}px)`, overflowY: 'auto', p: full ? 2 : 1 }}>
+              <Typography variant={full ? 'h1' : 'h2'} component="p" sx={{ textAlign: full ? 'left' : 'center' }}>
                 {BRAND}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {branch.name}
-              </Typography>
+              {full && (
+                <Typography variant="body2" color="text.secondary">
+                  {branch.name}
+                </Typography>
+              )}
               <Tip title={t.nav.newOrderTip}>
-                <Button variant="contained" size="large" startIcon={<Add />} onClick={() => go('/new')} sx={{ minHeight: 56 }}>
+                <Button variant="contained" size="large" startIcon={<Add />} onClick={() => go('/new')} sx={full ? { minHeight: 56 } : { minHeight: 64, px: 0.5, flexDirection: 'column', fontSize: '0.75rem', lineHeight: 1.15, '& .MuiButton-startIcon': { m: 0 } }}>
                   {t.nav.newOrder}
                 </Button>
               </Tip>
               <Box component="nav" aria-label={t.app.mainMenu}>
                 {links}
               </Box>
-              <Stack direction="row" spacing={1} sx={{ mt: 'auto !important', borderTop: 1, borderColor: 'divider', pt: 1, alignItems: 'center' }}>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Stack direction="row" spacing={1} sx={{ mt: 'auto !important', borderTop: 1, borderColor: 'divider', pt: 1, alignItems: 'center', justifyContent: 'center' }}>
+                <Box sx={{ flex: 1, minWidth: 0, display: full ? 'block' : 'none' }}>
                   <Typography noWrap sx={{ fontWeight: 800 }}>
                     {boot.me.name}
                   </Typography>
@@ -256,7 +260,7 @@ function Shell() {
         )}
 
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {!wide && main && (
+          {!side && main && (
             <Stack component="header" direction="row" spacing={1} sx={{ px: 2, pt: 1.5, alignItems: 'center' }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography noWrap sx={{ fontWeight: 800, lineHeight: 1.2 }}>
@@ -266,21 +270,23 @@ function Shell() {
                   {boot.me.name} · {jobTitle}
                 </Typography>
               </Box>
-              <IconAction label={waiting ? t.nav.onlineWaiting(waiting) : t.nav.online} href="#/bookings" color={section === 'bookings' || section === 'trips' ? 'primary' : 'default'} sx={{ border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                {truck}
-              </IconAction>
+              <Tip title={t.nav.online}>
+                <Button variant="outlined" href="#/bookings" aria-label={waiting ? t.nav.onlineWaiting(waiting) : t.nav.online} startIcon={truck} sx={{ flex: '0 0 auto', bgcolor: 'background.paper', borderColor: 'divider', color: section === 'bookings' || section === 'trips' ? 'primary.main' : 'text.primary' }}>
+                  {t.flow.online}
+                </Button>
+              </Tip>
             </Stack>
           )}
-          <Box component="main" sx={{ px: 2, pt: 2, pb: !wide && main ? '168px' : form ? 0 : 3, maxWidth: section === 'board' ? 'none' : 1100, mx: 'auto' }}>
+          <Box component="main" sx={{ px: { xs: 2, sm: 3, lg: 4 }, pt: { xs: 2, sm: 3 }, pb: !side && main ? '168px' : form ? 0 : 4, maxWidth: section === 'board' ? 'none' : 1160, mx: 'auto' }}>
             {screen()}
           </Box>
         </Box>
       </Box>
 
-      {!wide && main && (
+      {!side && main && (
         <Box sx={{ position: 'fixed', insetInline: 0, bottom: 0, zIndex: 3, bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', px: 1, pt: 1, pb: 'calc(6px + env(safe-area-inset-bottom))' }}>
           <Tip title={t.nav.newOrderTip}>
-            <Button fullWidth variant="contained" size="large" startIcon={<Add />} onClick={() => go('/new')} sx={{ minHeight: 56, fontSize: '1.1rem' }}>
+            <Button fullWidth variant="contained" size="large" startIcon={<Add />} onClick={() => go('/new')} sx={{ minHeight: 48, fontSize: '1rem' }}>
               {t.nav.newOrder}
             </Button>
           </Tip>
