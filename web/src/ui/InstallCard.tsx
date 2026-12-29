@@ -11,7 +11,7 @@ export function InstallCard() {
   if (state === 'ready')
     return (
       <>
-        <Typography color="text.secondary" sx={{ mb: 1 }}>
+        <Typography color="textSecondary" sx={{ mb: 1 }}>
           {t.install.why}
         </Typography>
         <Tip title={t.install.tip}>

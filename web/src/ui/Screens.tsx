@@ -1,25 +1,26 @@
 /** Layar yang hanya berisi satu hal. */
-import { Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Skeleton, Stack } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useT } from '../state/language';
+import { Empty } from './common';
 
 /** Layar yang hanya berisi satu pesan dan satu tombol. */
 export function Notice({ title, body, action, onAction }: { title: string; body: string; action: string; onAction: () => void }) {
   return (
     <Center>
-      <Box sx={{ maxWidth: 360 }}>
-        <Typography variant="h1">{title}</Typography>
-        <Typography sx={{ my: 2 }}>{body}</Typography>
-        <Button variant="contained" size="large" onClick={onAction}>
-          {action}
-        </Button>
+      <Box sx={{ width: '100%', maxWidth: 400 }}>
+        <Empty art="offline" level="h1" title={title} body={body}>
+          <Button variant="contained" size="large" onClick={onAction}>
+            {action}
+          </Button>
+        </Empty>
       </Box>
     </Center>
   );
 }
 
 function Center({ children }: { children: ReactNode }) {
-  return <Box sx={{ minHeight: '70dvh', display: 'grid', placeItems: 'center', p: 3, textAlign: 'center' }}>{children}</Box>;
+  return <Box sx={{ minHeight: '70dvh', display: 'grid', placeItems: 'center', p: 2 }}>{children}</Box>;
 }
 
 export function Spinner() {
@@ -28,5 +29,17 @@ export function Spinner() {
     <Center>
       <CircularProgress aria-label={t.common.loading} />
     </Center>
+  );
+}
+
+/** Kerangka daftar kartu selama data pertama dimuat. */
+export function CardBones({ count = 4 }: { count?: number }) {
+  const t = useT();
+  return (
+    <Stack spacing={1.25} role="status" aria-label={t.common.loading}>
+      {Array.from({ length: count }, (_, i) => (
+        <Skeleton key={i} variant="rounded" animation="wave" height={86} sx={{ borderRadius: '18px', bgcolor: '#efe8da' }} />
+      ))}
+    </Stack>
   );
 }

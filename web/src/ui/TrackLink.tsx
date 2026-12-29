@@ -14,6 +14,7 @@ import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { ConfirmDialog, IconAction, Tip } from './common';
+import { useDisplay } from './display';
 import { ChatButton } from './WhatsAppButton';
 
 /** Link lacak satu pesanan: kirim, salin, matikan, atau buat yang baru. */
@@ -21,6 +22,7 @@ type Props = { order: OrderDto; customer?: CustomerDto; booking?: never } | { bo
 export function TrackLink({ order, customer, booking }: Props) {
   const { boot, branch, online, call, keep, keepTrips, now } = useSession();
   const t = useT();
+  const { tags } = useDisplay();
   const { notify, notifyError } = useToast();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,15 +51,15 @@ export function TrackLink({ order, customer, booking }: Props) {
       notify(t.track.copyFailed, 'warning');
     }
   };
-  if (order?.tagNo === null) return <Typography color="text.secondary">{t.track.afterSent}</Typography>;
+  if (order?.tagNo === null) return <Typography color="textSecondary">{t.track.afterSent}</Typography>;
   const token = booking ? booking.track : order.track;
   const closed = order?.cancelledAt ?? (order?.stage === 'picked_up' ? order.stageAt : booking && !isOpenBooking(booking.status) ? booking.handledAt : null);
   if (closed && now.getTime() >= Date.parse(closed) + TRACK_CLOSED_MS)
-    return <Typography color="text.secondary">{t.track.expired}</Typography>;
+    return <Typography color="textSecondary">{t.track.expired}</Typography>;
   if (!token)
     return (
       <>
-        <Typography color="text.secondary" sx={{ mb: 1 }}>
+        <Typography color="textSecondary" sx={{ mb: 1 }}>
           {t.track.none}
         </Typography>
         <Tip title={t.track.make}>
@@ -71,7 +73,7 @@ export function TrackLink({ order, customer, booking }: Props) {
   const shop = { shopName: boot.shop.name, demo: boot.shop.demo, lang: boot.shop.noteLang, branch };
   return (
     <>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {booking ? t.track.requestHint : t.track.hint}
       </Typography>
       <Box component="a" href={url} target="_blank" rel="noopener noreferrer" sx={{ display: 'block', minHeight: 48, my: 1, overflowWrap: 'anywhere', color: 'primary.main', fontWeight: 700 }}>
@@ -83,7 +85,7 @@ export function TrackLink({ order, customer, booking }: Props) {
         </Alert>
       )}
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        {customer && <ChatButton phone={customer.phone} text={trackText(shop, customer.name, tagText(order), url)} label={t.track.send} tip={t.track.sendTip} sx={{ flex: 1 }} />}
+        {customer && <ChatButton phone={customer.phone} text={trackText(shop, customer.name, tags ? tagText(order) : null, url)} label={t.track.send} tip={t.track.sendTip} sx={{ flex: 1 }} />}
         <IconAction label={t.track.copy} onClick={() => void copy(url)}>
           <ContentCopyOutlined />
         </IconAction>

@@ -4,7 +4,10 @@
 Pelanggan memakai aplikasinya sendiri di HP mereka.
 **Tugas utama:** terima pesanan cepat, lihat yang jatuh tempo, geser tahap, terima bayar.
 
-**Ciri khas:** tiap pesanan adalah tag klaim kertas: nomor besar, lubang tali, garis sobek.
+**Ciri khas:** tiap pesanan adalah kartu sobekan tag: pangkal bernomor di kiri, garis sobek, dua takik, dan harga di
+kanan bawah. Yang sudah lunas mendapat stiker di pojok kanan atas.
+
+Papan desainnya digambar di lebar 390 px dan diperiksa di 360 px. Isi di papan hanya contoh.
 
 | Unsur | Keputusan |
 | --- | --- |
@@ -13,32 +16,36 @@ Pelanggan memakai aplikasinya sendiri di HP mereka.
 | Tahap | warna hanya untuk arti: hijau = siap diambil, abu = sudah diambil, tahap lain netral. Merah untuk terlambat. Nama tahap selalu ditulis |
 | Tahap ringkas | bawaan: Masuk, Siap, Diambil. Toko yang membagi kerja per bagian memilih Detail (enam tahap) di Pengaturan |
 | Huruf | satu huruf sans (Figtree, dipasang lokal agar jalan offline); hanya angka keputusan yang besar |
-| Tata letak HP | satu kolom, tombol "Pesanan Baru" dan lima menu (Hari Ini, Lacak, Pelanggan, Uang, Pengaturan) tetap di bawah, target sentuh minimal 48 px |
+| Tata letak HP | satu kolom. Bilah bawah berisi Hari Ini, Lacak, tombol bulat Pesanan, Pelanggan, dan Uang; Pengaturan dibuka dari huruf nama di pojok atas. Layar yang butuh keputusan memakai satu tombol utama yang menempel di bawah. Target sentuh minimal 48 px |
 | Tablet (700 px ke atas) | menu pindah ke samping (ikon bertulisan), papan tahap jadi kolom tanpa geser samping, daftar kartu dua kolom |
 | Desktop (1100 px ke atas) | sidebar 232 px, papan satu kolom per tahap. Detail pesanan, pelanggan, dan pesanan baru dua kolom: yang dikerjakan di kiri, pendukung di kanan |
-| Satu layar | satu tombol utama; baris bernilai nol disembunyikan; rincian dibuka kalau diminta |
+| Satu layar | satu keputusan dan satu tombol utama; baris bernilai nol disembunyikan; rincian dibuka kalau diminta |
 | Langkah berikutnya | setiap aksi memberi tahu hasilnya dan apa sesudahnya; yang berhubungan saling tersambung (barang masuk berharga menawarkan catatan pengeluaran) |
+| Kartu pesanan | kiri nomor tag; tengah nama, isi, tenggat; kanan bawah harga, yang selalu terlihat. Bila nomor tag dimatikan, kiri berisi lama terlambat, jam hari ini, hari selesai, atau lama siapnya |
+| Stiker lunas | lima pilihan per toko: Tidur di baju (bawaan), Peluk cucian, Melambai, Stempel bulat, Tulisan. Pojok kanan atas kartu, tidak pernah menutupi harga. Gambarnya bertulisan LUNAS di kedua bahasa sampai versi Inggrisnya ada |
+| Nomor tag | pilihan per toko. Dimatikan = hilang dari kartu, judul, nota, pesan, dan halaman pelanggan; nomornya tetap dicatat, jadi bisa dinyalakan lagi |
+| Pesanan Baru | di HP tiga langkah: Pelanggan, Cucian, Bayar. Di 700 px ke atas dan saat mengubah pesanan, satu halaman. Setelah disimpan ada satu layar dengan nomor tag besar, foto, dan kirim nota |
 | Kirim Nota | satu tombol di Detail; pratinjau nota kertas dan teks WhatsApp memakai isi yang sama, tombol "Kirim ke WhatsApp" tetap terlihat di bawah |
 | Isi cucian | Baju, Celana, Pakaian dalam, Lain-lain (bercatatan); minus/plus atau diketik, total potong selalu tampil, opsional, tidak mengubah harga |
 | Status sambungan | pita tipis di atas layar, hanya muncul bila perlu: tanpa sambungan, menunggu dikirim (jumlahnya), atau perlu dicek (merah). Diketuk = layar Sinkronisasi |
 | Kode sementara | pesanan offline memakai empat huruf/angka di tempat nomor tag, selalu dengan kata "sementara" |
 | Perlu dicek | satu kartu per perubahan: "Dari perangkat ini" di kiri, "Di server sekarang" di kanan, lalu pilihan. Pilihan yang membuang sesuatu berwarna merah dan bertanya dulu |
 | Uang | tiga subtab: Laporan (Owner), Pengeluaran, Piutang. Laba satu-satunya angka besar; rumus, omzet, dan saldo dibuka kalau perlu |
-| Hari Ini | urutan baca: yang menunggu dijawab, paling terlambat, siap diambil, lalu uang dan stok di samping. Tiap antrean empat kartu, sisanya dibuka. Kartunya tidak mengulang judul dan tidak menulis "Lunas". Ringkasan uang hanya untuk Owner |
-| Foto | kotak kecil di Detail dan Pesanan Baru, diketuk menjadi besar |
+| Hari Ini | judulnya jawaban, bukan nama layar: "N cucian terlambat", atau "N harus beres hari ini" bila tidak ada yang terlambat. Di bawahnya kotak merah Terlambat dan empat hari ke depan; diketuk = daftar berganti. Setelah itu permintaan baru, kartu pesanan, lalu yang perlu diurus. Ringkasan uang hanya untuk Owner |
+| Foto | kotak kecil di Detail, di layar tersimpan, dan di Pesanan Baru, diketuk menjadi besar |
 | Cetak | 58 atau 80 mm, hitam putih, nomor tag paling besar, selebar kertas tanpa terpotong |
 | Pasang aplikasi | kartu di Pengaturan; bila browser tidak mengizinkan, kartunya menjelaskan sebabnya |
 | Kolom uang | pemisah ribuan saat mengetik, awalan Rp: Rp34.000 (Indonesia), Rp34,000 (Inggris) |
-| Online & antar | dua subtab: Permintaan dan Antar-jemput. Di HP dibuka dari tombol "Online" berangka di pojok atas, di layar lebar dari menu samping |
-| Kartu kurir | jam paling tebal, lalu nama, alamat, dan uang yang harus ditagih. Chat dan Peta berdampingan, satu tombol besar untuk langkah berikutnya |
+| Online & antar | dua subtab: Permintaan dan Antar-jemput. Di HP dibuka dari baris permintaan dan baris antar-jemput di Hari Ini, di layar lebar dari menu samping |
+| Kartu kurir | nama, jam, dan uang yang harus ditagih, lalu alamat. Peta dan Chat berdampingan dengan satu tombol besar untuk langkah berikutnya. Selama di jalan, tugasnya punya layar sendiri |
 | Saldo dan paket | satu kartu di halaman pelanggan: saldo dan poin besar, paket sebagai batang sisa kg, buku saldo di bawahnya |
-| Aplikasi pelanggan | empat menu di bawah (Beranda, Pesan, Saldo, Akun). Pesanan memakai tag yang sama dengan yang ditempel di tas cuciannya; perjalanannya digambar sebagai tali dengan simpul berwarna tahap |
+| Aplikasi pelanggan | empat menu di bawah (Beranda, Pesan, Saldo, Akun). Cucian yang berjalan tampil sebagai kartu berwarna dengan satu kalimat keadaan; perjalanannya digambar sebagai titik tahap yang bersambung |
 | Halaman lacak | satu kolom tanpa login: keadaan cucian paling atas, lalu perjalanan, antar-jemput, dan nota |
 | Bahasa pelanggan | kata yang dipakai pemilik cucian ("Sedang dicuci"), bukan istilah toko ("Tahap Cuci") |
-| Setup awal | enam langkah, tiap langkah digambar sebagai tag klaim bernomor; tombol Kembali dan Lanjut tetap di bawah |
+| Setup awal | enam langkah dengan garis kemajuan di atas; tombol Lanjut tetap di bawah, panah kembali di kiri atas |
 | Bahasa | pilihan ID / EN di layar awal, login, setup, dan Pengaturan; tata letak harus muat untuk teks Inggris yang lebih panjang |
-| Ilustrasi | hanya di layar awal, tur, dan keadaan kosong. Gambar mengisi kartu kertas sampai tepi, WebP, alt kosong karena maknanya sudah ada di teks. Ikon aplikasi satu keluarga: gambar asli untuk "any", versi 72% di atas ungu `#5831b8` untuk "maskable" |
-| Gerak | hanya cap "SIAP"; mati bila `prefers-reduced-motion` |
+| Ilustrasi | hanya di halaman depan, tur, dan keadaan kosong, di dalam lingkaran ungu muda. WebP, alt kosong karena maknanya sudah ada di teks. Ikon aplikasi satu keluarga: gambar asli untuk "any", versi 72% di atas ungu `#5831b8` untuk "maskable" |
+| Gerak | pendek dan sekali jalan: kartu masuk berurutan, stiker dan cap menempel, titik PIN membesar, motor kurir melintas. Tidak pernah melebarkan halaman, dan mati bila `prefers-reduced-motion` |
 | Aman | aksi berbahaya dan isian yang belum disimpan lewat modal, fokus awal di Batal, Esc menutup. Bila yang ditanyakan sendiri sebuah pembatalan, tombol amannya "Tidak jadi". Isian yang mengeluarkan uang atau menghanguskan paket bertanya sekali lagi sebelum disimpan; tema terang saja |
 | Tombol berikon | ikon SVG + tooltip saat hover dan fokus keyboard + nama yang terbaca pembaca layar |
 

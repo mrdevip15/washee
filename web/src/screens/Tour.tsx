@@ -5,8 +5,8 @@ import SkipNext from '@mui/icons-material/SkipNext';
 import { Box, Button, Dialog, Stack, Typography, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
 import { useT } from '../state/language';
-import { Art, Tip } from '../ui/common';
-import { stageColor } from '../ui/theme';
+import { Art, StepBar, Tip } from '../ui/common';
+import { deepPurple, lilac } from '../ui/theme';
 
 /** Tur singkat; Owner mendapat satu halaman tambahan tentang harga dan staf. */
 export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) {
@@ -20,7 +20,7 @@ export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) 
     { art: <Art name="ready" />, title: t.tour.noteTitle, body: t.tour.noteBody },
     {
       art: (
-        <Box sx={{ width: 160, height: 160, mx: 'auto', borderRadius: '36px', bgcolor: stageColor.ready, display: 'grid', placeItems: 'center' }}>
+        <Box sx={{ width: 160, height: 160, mx: 'auto', borderRadius: '50%', bgcolor: lilac, color: deepPurple, display: 'grid', placeItems: 'center' }}>
           <CloudSyncOutlined sx={{ fontSize: 96 }} />
         </Box>
       ),
@@ -46,19 +46,20 @@ export function Tour({ owner, onDone }: { owner: boolean; onDone: () => void }) 
             </Typography>
           </Box>
         </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ my: 2, fontWeight: 700 }}>
-          {t.tour.step(at + 1, pages.length)}
-        </Typography>
+        <Box sx={{ mt: 3 }}>
+          <StepBar at={at + 1} of={pages.length} />
+          <span className="unseen">{t.tour.step(at + 1, pages.length)}</span>
+        </Box>
         <Stack direction="row" spacing={1}>
           {!last && (
             <Tip title={t.tour.skipTip}>
-              <Button size="large" startIcon={<SkipNext />} onClick={onDone} sx={{ minHeight: 56, flex: '0 0 auto' }}>
+              <Button size="large" startIcon={<SkipNext />} onClick={onDone} sx={{ flex: '0 0 auto' }}>
                 {t.tour.skip}
               </Button>
             </Tip>
           )}
           <Tip title={last ? t.tour.doneTip : t.tour.nextTip}>
-            <Button variant="contained" size="large" fullWidth endIcon={last ? <CheckRounded /> : <ArrowForward />} onClick={() => (last ? onDone() : setAt(at + 1))} sx={{ minHeight: 56 }}>
+            <Button variant="contained" size="large" fullWidth startIcon={last ? <CheckRounded /> : <ArrowForward />} onClick={() => (last ? onDone() : setAt(at + 1))}>
               {last ? t.tour.done : t.common.next}
             </Button>
           </Tip>

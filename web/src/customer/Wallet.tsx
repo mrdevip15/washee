@@ -1,13 +1,14 @@
-import RedeemOutlined from '@mui/icons-material/RedeemOutlined';
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import CardGiftcard from '@mui/icons-material/CardGiftcard';
+import { Alert, Box, TextField, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import type { MyEntryDto } from '../../../shared/api';
 import { api, errorText } from '../lib/api';
 import { newId } from '../lib/id';
+import { useCountUp } from '../lib/motion';
 import { useSubmit } from '../lib/submit';
 import { useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Block, Tip } from '../ui/common';
+import { Block, PageHead, Row } from '../ui/common';
 import { FormSheet } from '../ui/FormSheet';
 import { LedgerRow } from '../ui/LedgerRow';
 import { PackageLine } from '../ui/PackageLine';
@@ -21,6 +22,7 @@ export function Wallet() {
   const [failure, setFailure] = useState<unknown>(null);
   const [redeeming, setRedeeming] = useState(false);
   const { rules, balance, points } = my;
+  const counted = useCountUp(balance);
   // Saldonya berubah berarti bukunya bertambah.
   const state = `${balance}/${points}/${my.pointHold}/${my.packages.map((p) => p.leftCenti).join()}`;
   useEffect(() => {
@@ -33,72 +35,58 @@ export function Wallet() {
       active = false;
     };
   }, [state]);
+  const usesPoints = rules.pointsEvery !== null || points > 0 || my.pointHold > 0;
   const canRedeem = rules.pointsEvery !== null && rules.pointValue > 0 && points > 0;
+  const enough = canRedeem && points >= rules.redeemMin;
 
   return (
     <>
-      <Typography variant="h1">{t.my.balance}</Typography>
-      <Box sx={{ ...card, mt: 2 }}>
-        <Typography component="p" sx={{ fontWeight: 800, fontSize: '2.5rem', lineHeight: 1.1 }}>
-          {f.money(balance)}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+      <PageHead title={t.my.nav.wallet} />
+      <div className="purse">
+        <span>
+          {t.my.balance}
+          <b>{f.money(counted)}</b>
           {t.my.topUpHow}
-        </Typography>
-      </Box>
+        </span>
+      </div>
 
-      {(rules.pointsEvery !== null || points > 0 || my.pointHold > 0) && (
-        <Block title={t.my.points}>
-          <Box sx={card}>
-            <Typography variant="h1" component="p">
-              {f.int(points)}
-            </Typography>
-            {rules.pointsEvery !== null && (
-              <Typography variant="body2" color="text.secondary">
-                {t.my.pointsHow(f.money(rules.pointsEvery))} {rules.pointValue > 0 && t.wallet.redeemRate(f.money(rules.pointValue))}
-              </Typography>
-            )}
-            {my.pointHold > 0 && <Typography sx={{ mt: 1 }}>{t.wallet.holdNote(f.int(my.pointHold))}</Typography>}
-            {canRedeem && (
+      {usesPoints && (
+        <Box sx={{ mt: 1.25 }}>
+          <Row
+            icon={<CardGiftcard />}
+            title={t.wallet.points(f.int(points))}
+            sub={
               <>
-                <Tip title={t.wallet.redeemTip}>
-                  <Button variant="outlined" startIcon={<RedeemOutlined />} disabled={points < rules.redeemMin} onClick={() => setRedeeming(true)} sx={{ mt: 1.5 }}>
-                    {t.wallet.redeem}
-                  </Button>
-                </Tip>
-                {points < rules.redeemMin && (
-                  <Typography variant="body2" sx={{ mt: 1 }}>
-                    {t.wallet.redeemMin(f.int(rules.redeemMin))}
-                  </Typography>
-                )}
+                {rules.pointsEvery !== null && t.my.pointsHow(f.money(rules.pointsEvery))} {canRedeem && (enough ? t.wallet.redeemRate(f.money(rules.pointValue)) : t.wallet.redeemMin(f.int(rules.redeemMin)))}
+                {my.pointHold > 0 && ` ${t.wallet.holdNote(f.int(my.pointHold))}`}
               </>
-            )}
-          </Box>
-        </Block>
+            }
+            value={enough ? t.wallet.redeem : undefined}
+            onClick={enough ? () => setRedeeming(true) : undefined}
+          />
+        </Box>
       )}
 
       {my.packages.length > 0 && (
         <Block title={t.my.packages}>
-          <Stack spacing={1}>
+          <div className="rows">
             {my.packages.map((p) => (
               <Box key={p.id} sx={card}>
                 <PackageLine owned={p} f={f} now={now} />
               </Box>
             ))}
-          </Stack>
+          </div>
         </Block>
       )}
 
       <Block title={t.my.ledger}>
         {failure !== null && <Alert severity="warning">{errorText(t, failure)}</Alert>}
-        {entries?.length === 0 && <Typography color="text.secondary">{t.my.ledgerEmpty}</Typography>}
-        {!!entries?.length && (
-          <Box sx={{ ...card, py: 0.5 }}>
-            {entries.map((e, i) => (
-              <LedgerRow key={e.id} entry={e} href={orders.some((o) => o.id === e.orderId) ? `#/order/${e.orderId}` : undefined} f={f} trace={f.when(e.at, now)} first={i === 0} />
-            ))}
-          </Box>
-        )}
+        {entries?.length === 0 && <Typography color="textSecondary">{t.my.ledgerEmpty}</Typography>}
+        <div className="rows">
+          {entries?.map((e) => (
+            <LedgerRow key={e.id} entry={e} href={orders.some((o) => o.id === e.orderId) ? `#/order/${e.orderId}` : undefined} f={f} trace={f.brief(e.at, now)} />
+          ))}
+        </div>
       </Block>
       {redeeming && <Redeem onClose={() => setRedeeming(false)} />}
     </>
@@ -124,7 +112,7 @@ function Redeem({ onClose }: { onClose: () => void }) {
     });
   return (
     <FormSheet title={t.my.redeemTitle} action={t.wallet.redeemAction(f.money(amount))} busy={busy} failure={failure} blocked={!points || !!problem} onSubmit={() => void run()} onClose={onClose}>
-      <Typography>{t.wallet.redeemRate(f.money(rules.pointValue))}</Typography>
+      <Typography color="textSecondary">{t.wallet.redeemRate(f.money(rules.pointValue))}</Typography>
       <TextField
         label={t.wallet.pointsToRedeem}
         value={text}

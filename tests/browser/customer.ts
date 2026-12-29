@@ -23,7 +23,8 @@ const tiara = await db.customer.findFirstOrThrow({ where: { name: 'Mbak Tiara (c
 let link = '';
 await step('kasir membuat link aktivasi; chat yang dibuka menuju nomor yang tercatat dan membawa linknya', async () => {
   await staff.go(`/customers/${tiara.id}`);
-  await press(staff, t.access.make);
+  await press(staff, t.access.title);
+  await confirm(staff, t.access.make);
   const dialog = staff.page.getByRole('dialog');
   link = (await dialog.getByText(/#\/a\//).innerText()).trim();
   const chat = new URL((await dialog.getByRole('link', { name: t.access.send }).getAttribute('href'))!);
@@ -56,23 +57,25 @@ await step('link yang sama tidak bisa dipakai lagi di HP lain', async () => {
 
 await step('isi saldo di kasir langsung terlihat di HP pelanggan', async () => {
   await press(staff, t.wallet.topUp);
-  await staff.page.getByLabel(t.wallet.amount).fill('100000');
-  await press(staff, t.wallet.topUpAction('Rp100.000'));
+  await confirm(staff, 'Rp100.000');
+  await press(staff, t.wallet.topUpAction);
   await closed(staff);
   await refresh(phone);
   await phone.page.getByText('Rp100.000').first().waitFor();
 });
 
 await step('pelanggan memesan dari rumah dengan jemput, antar, dan kode promo', async () => {
-  await phone.page.getByRole('button', { name: t.my.promoUse }).click();
+  await phone.page.getByRole('link', { name: /HEMAT10/ }).click();
   const { page } = phone;
   await page.getByRole('checkbox', { name: /^Cuci setrika/ }).check();
   await page.getByLabel(t.booking.address).fill('Jl. Contoh No. 40, rumah biru');
-  await page.getByLabel(t.schedule.day).click();
-  await page.getByRole('option', { name: t.common.tomorrow }).click();
+  await page.getByRole('button', { name: t.common.tomorrow }).click();
   await page.getByRole('button', { name: '14.00-17.00' }).click();
   assert.equal(await page.getByLabel(t.my.promoCode).inputValue(), 'HEMAT10');
   await press(phone, t.my.bookSend);
+  await page.getByRole('heading', { level: 1, name: t.my.bookSent }).waitFor();
+  await phone.shoot('pelanggan-permintaan-terkirim');
+  await press(phone, t.my.bookStatus);
   await page.getByText(t.my.requestStatuses.new).waitFor();
 });
 const booking = await db.booking.findFirstOrThrow({ where: { customerId: tiara.id } });
@@ -82,9 +85,8 @@ await step('staf menerima permintaannya dan menunjuk Yoga', async () => {
   await staff.go('/bookings');
   await staff.page.getByRole('link', { name: /^Mbak Tiara/ }).click();
   await press(staff, t.booking.accept);
-  await staff.page.getByRole('combobox', { name: t.trip.courier }).click();
-  await staff.page.getByRole('option', { name: /^Yoga/ }).click();
-  await confirm(staff, t.booking.accept);
+  await confirm(staff, /^Yoga/);
+  await confirm(staff, /^Jadwalkan /);
   await closed(staff);
   await refresh(phone);
   await phone.page.getByText(t.my.requestStatuses.accepted).waitFor();
@@ -97,19 +99,23 @@ await step('Yoga hanya melihat tugasnya sendiri, lalu menjemput cucian', async (
   await press(courier, t.trip.mine);
   const ride = card('pickup');
   await ride.getByRole('button', { name: t.trip.go.on_way.pickup }).click();
-  await ride.getByRole('button', { name: t.trip.go.done.pickup }).click();
-  await ride.getByRole('button', { name: t.booking.weigh }).waitFor();
-  // Tombol timbang juga muncul saat masih offline. Tunggu konfirmasi server sebelum membaca database.
-  await ride.getByText(t.tag.waiting, { exact: true }).waitFor({ state: 'hidden' });
-  assert.equal((await db.trip.findFirstOrThrow({ where: { bookingId: booking.id, kind: 'pickup' } })).status, 'done');
+  // Berangkat membuka halaman tugasnya sendiri; di sana ia menandai cuciannya sudah dibawa.
+  await courier.page.waitForURL(/#\/trips\/./);
+  await courier.page.getByRole('button', { name: t.trip.go.done.pickup }).waitFor();
+  await courier.shoot('kurir-di-jalan');
+  await press(courier, t.trip.go.done.pickup);
+  await courier.page.getByRole('button', { name: t.booking.weigh }).waitFor();
+  // Tombol timbang juga muncul saat masih offline. Tunggu sampai di server sebelum melanjutkan.
+  await arrived(async () => (await db.trip.findFirstOrThrow({ where: { bookingId: booking.id, kind: 'pickup' } })).status === 'done');
 });
 
 await step('cuciannya ditimbang: promo dan ongkos dua arah ikut ditagih', async () => {
   await refresh(staff);
   await staff.go(`/new/booking/${booking.id}`);
+  // Angkanya baru tampil setelah layanannya dipilih dengan tombol plus.
+  await press(staff, t.orderForm.more('Cuci setrika'));
   await staff.page.getByLabel(t.orderForm.amountOf('Cuci setrika')).fill('5');
-  await press(staff, t.orderForm.saveNew);
-  await staff.page.waitForURL(/#\/order\//);
+  await staff.saveOrder();
   const order = await db.order.findFirstOrThrow({ where: { customerId: tiara.id, promoCode: 'HEMAT10' } });
   // 5 kg x 8.000 = 40.000, potongan 10% = 4.000, ongkos 2 x 8.000.
   assert.deepEqual([order.discount, order.fee, order.total], [4_000, 16_000, 52_000]);
@@ -143,28 +149,26 @@ await step('link lacak terbuka tanpa akun, tanpa alamat, nomor HP, maupun tombol
 
 await step('siap, diantar Yoga, dan pesanannya selesai di semua layar; poinnya masuk', async () => {
   for (const stage of ['washing', 'drying', 'ironing', 'ready'] as const) {
-    await press(staff, t.order.markAs(t.stages[stage]));
-    await staff.page.getByText(t.stages[stage]).first().waitFor();
+    await staff.mark(stage);
     await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage === stage);
   }
   await refresh(staff);
   await staff.go('/trips');
   const waiting = staff.page.getByRole('article').filter({ hasText: tiara.name }).filter({ hasText: 'rumah biru' }).filter({ hasText: t.trip.kinds.delivery });
-  await waiting.getByRole('button', { name: t.trip.plan }).click();
-  await staff.page.getByRole('combobox', { name: t.trip.courier }).click();
-  await staff.page.getByRole('option', { name: /^Yoga/ }).click();
-  await press(staff, t.trip.save);
+  await waiting.getByRole('link', { name: new RegExp(`^${t.trip.kinds.delivery}`) }).click();
+  await press(staff, t.trip.plan);
+  await confirm(staff, /^Yoga/);
+  await confirm(staff, t.trip.save);
   await closed(staff);
   await refresh(courier);
   await courier.go('/trips');
   const ride = card('delivery').filter({ hasText: 'rumah biru' });
   await ride.getByRole('button', { name: t.trip.go.on_way.delivery }).click();
   // Perpindahan lewat antrean HP kurir; halaman lacak baru bisa memuatnya setelah sampai di server.
-  await ride.getByText(t.tag.waiting, { exact: true }).waitFor({ state: 'hidden' });
   await arrived(async () => (await db.trip.count({ where: { orderId: order.id, kind: 'delivery', status: 'on_way' } })) === 1);
   await refresh(stranger);
   await stranger.page.getByRole('heading', { name: t.my.tripStatuses.on_way }).or(stranger.page.getByText(t.my.tripStatuses.on_way)).first().waitFor();
-  await ride.getByRole('button', { name: t.trip.go.done.delivery }).click();
+  await press(courier, t.trip.go.done.delivery);
   await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage === 'picked_up');
   await refresh(phone);
   await phone.page.getByText(t.my.delivered).first().waitFor();
@@ -173,8 +177,9 @@ await step('siap, diantar Yoga, dan pesanannya selesai di semua layar; poinnya m
 
 await step('link lacak yang dimatikan staf langsung mati', async () => {
   await staff.go(`/order/${order.id}`);
-  await press(staff, t.track.stop);
+  await press(staff, t.track.title);
   await confirm(staff, t.track.stop);
+  await staff.page.getByRole('dialog').last().getByRole('button', { name: t.track.stop }).click();
   await staff.page.getByText(t.track.stopped).waitFor();
   await refresh(stranger);
   await stranger.page.getByRole('heading', { name: t.my.linkGone }).waitFor();
@@ -183,7 +188,7 @@ await step('link lacak yang dimatikan staf langsung mati', async () => {
 await step('tanpa akun: pesan lewat formulir umum, dapat halaman lacak, lalu membatalkannya', async () => {
   await stranger.go('/');
   const { page } = stranger;
-  await press(stranger, t.my.asGuest);
+  await press(stranger, t.my.bookNow);
   await page.getByLabel(t.orderForm.name, { exact: true }).fill('Bu Wulan (contoh)');
   await page.getByLabel(t.my.phone).fill('0800-0000-0021');
   await page.getByRole('checkbox', { name: /^Cuci lipat/ }).check();
@@ -192,6 +197,7 @@ await step('tanpa akun: pesan lewat formulir umum, dapat halaman lacak, lalu mem
   await page.getByRole('switch', { name: t.booking.wantPickup }).or(page.getByLabel(t.booking.wantPickup)).first().click();
   await page.getByRole('switch', { name: t.booking.wantDelivery }).or(page.getByLabel(t.booking.wantDelivery)).first().click();
   await press(stranger, t.my.bookSend);
+  await press(stranger, t.my.bookStatus);
   await page.waitForURL(/#\/t\//);
   await page.getByText(t.my.requestStatuses.new).waitFor();
   await press(stranger, t.my.cancelRequest);
@@ -202,13 +208,14 @@ await step('tanpa akun: pesan lewat formulir umum, dapat halaman lacak, lalu mem
 
 await step('akun yang ditutup staf langsung keluar, dan PIN-nya tidak berlaku lagi', async () => {
   await staff.go(`/customers/${tiara.id}`);
-  await press(staff, t.access.close);
+  await press(staff, t.access.title);
   await confirm(staff, t.access.close);
+  await staff.page.getByRole('dialog').last().getByRole('button', { name: t.access.close }).click();
   await staff.page.getByText(t.access.closed).waitFor();
   await refresh(phone);
   await phone.page.getByText(t.login.sessionEnded).waitFor();
   await phone.page.getByLabel(t.staff.pin, { exact: true }).fill(PIN);
-  await press(phone, t.my.signIn);
+  await press(phone, t.my.signInTitle);
   await phone.page.getByText(t.my.signInFailed).waitFor();
 });
 

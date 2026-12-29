@@ -33,6 +33,9 @@ export function formatters(lang: Lang, timezone: Timezone) {
   const month = new Intl.DateTimeFormat(locale, { timeZone: timezone, month: 'long', year: 'numeric' });
   const long = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long' });
 
+  const dayMonth = new Intl.DateTimeFormat(locale, { timeZone: timezone, day: 'numeric', month: 'short' });
+  const weekday = new Intl.DateTimeFormat(locale, { timeZone: timezone, weekday: 'short' });
+
   const dayText = (day: string, now: Date | null) => {
     // Tengah hari UTC jatuh di tanggal yang sama untuk ketiga zona waktu.
     const noon = new Date(`${day}T12:00:00Z`);
@@ -58,6 +61,12 @@ export function formatters(lang: Lang, timezone: Timezone) {
       if (day === near(-1)) return `${t.common.yesterday} ${time}`;
       return `${short.format(at)} ${time}`;
     },
+    /** Pendek, untuk di tengah kalimat dan kolom sempit: "08.05" hari ini, "Jum 10.12" minggu ini, selebihnya "26 Des". */
+    brief(iso: string, now: Date): string {
+      const at = new Date(iso);
+      if (dayKey(at, timezone) === dayKey(now, timezone)) return clock.format(at);
+      return Math.abs(at.getTime() - now.getTime()) < 6 * 86_400_000 ? `${weekday.format(at)} ${clock.format(at)}` : dayMonth.format(at);
+    },
     /** Untuk nota: tetap benar walau dibaca besok. */
     dateTime(iso: string): string {
       const at = new Date(iso);
@@ -65,11 +74,19 @@ export function formatters(lang: Lang, timezone: Timezone) {
     },
     /** "Hari ini", "Besok", atau "Min, 27 Des", dari 2026-12-27. */
     day: dayText,
+    /** Hari di tengah kalimat: "Selesai besok 18.00". */
+    mid: (when: string) => ([t.common.today, t.common.tomorrow, t.common.yesterday].some((day) => when.startsWith(day)) ? when.charAt(0).toLowerCase() + when.slice(1) : when),
     /** "08.00-11.00" */
     slot,
     /** Jadwal antar-jemput; null = belum ditentukan. Tanpa `now` harinya selalu bertanggal, untuk pesan yang dibaca kapan saja. */
     schedule: (day: string | null, hours: Slot | null, now: Date | null) => (day && hours ? `${dayText(day, now)} ${slot(hours)}` : null),
     longDate: (at: Date) => long.format(at),
+    /** "12.00" */
+    time: (iso: string) => clock.format(new Date(iso)),
+    /** "7 Jan" */
+    dayMonth: (at: Date) => dayMonth.format(at),
+    /** "Kam" untuk hari dari 2026-12-31. */
+    weekday: (day: string) => weekday.format(new Date(`${day}T12:00:00Z`)),
     /** "Desember 2026" */
     month: (at: Date) => month.format(at),
     /** "Sab, 26 Des 2026" */

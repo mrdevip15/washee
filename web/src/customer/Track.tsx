@@ -1,6 +1,6 @@
 /** Halaman dari link lacak: siapa pun yang memegang linknya bisa melihat cucian ini saja, tanpa akun. */
 import EventBusyOutlined from '@mui/icons-material/EventBusyOutlined';
-import { Alert, Box, Button, Typography } from '@mui/material';
+import { Alert, Box, Button } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import type { TrackDto } from '../../../shared/api';
 import { formatters } from '../../../shared/i18n';
@@ -8,11 +8,11 @@ import { api, failedWith } from '../lib/api';
 import { replace } from '../lib/router';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
-import { Art, Block, ConfirmDialog, Tip } from '../ui/common';
+import { ConfirmDialog, Empty, PageHead, Tip } from '../ui/common';
+import { displayOf, DisplayProvider } from '../ui/display';
 import { Spinner } from '../ui/Screens';
-import { LoadFailed, OrderPage, PublicHead, RequestCard, ShopChat, StaleNote } from './parts';
-import { usePublic } from './state';
-import { DetailStagesProvider } from '../ui/stages';
+import { LanguageCorner, LoadFailed, OrderPage, RequestCard, ShopChat, StaleNote } from './parts';
+import { loadShop, usePublic } from './state';
 
 export function Track({ token }: { token: string }) {
   const { t, lang, suggest } = useLanguage();
@@ -44,40 +44,34 @@ export function Track({ token }: { token: string }) {
   };
   return (
     <>
-      <DetailStagesProvider value={!!shop.detailStages}>
-      <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 2, py: 2 }}>
-        <PublicHead name={shop.name} />
-        {failure !== null && <StaleNote />}
-        <Typography variant="h1" sx={{ mb: 1.5, overflowWrap: 'anywhere' }}>
-          {t.my.hello(customerName)}
-        </Typography>
-        {order && <OrderPage order={order} shop={shop} branch={branch} customerName={customerName} f={f} now={now} />}
-        {booking && (
-          <>
-            <RequestCard booking={booking} branch={branch} f={f} now={now}>
-              {booking.canCancel && (
-                <Tip title={t.my.cancelRequestTip}>
-                  <Button color="error" variant="outlined" startIcon={<EventBusyOutlined />} onClick={() => setAsking(true)} sx={{ mt: 1.5 }}>
-                    {t.my.cancelRequest}
-                  </Button>
-                </Tip>
+      <DisplayProvider value={displayOf(shop)}>
+        <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 'var(--pad)', pt: 1.5, pb: 3 }}>
+          {order && <OrderPage order={order} shop={shop} branch={branch} customerName={customerName} f={f} now={now} headActions={<LanguageCorner />} notice={failure !== null && <StaleNote />} />}
+          {booking && (
+            <>
+              <PageHead title={t.my.hello(customerName)} sub={shop.name} actions={<LanguageCorner />} />
+              {failure !== null && <StaleNote />}
+              <RequestCard booking={booking} branch={branch} f={f} now={now}>
+                {booking.canCancel && (
+                  <Tip title={t.my.cancelRequestTip}>
+                    <Button color="error" fullWidth startIcon={<EventBusyOutlined />} onClick={() => setAsking(true)} sx={{ mt: 1 }}>
+                      {t.my.cancelRequest}
+                    </Button>
+                  </Tip>
+                )}
+              </RequestCard>
+              {(booking.status === 'new' || booking.status === 'accepted') && (
+                <Alert severity="info" sx={{ my: 1.5 }}>
+                  {t.my.keepLink}
+                </Alert>
               )}
-            </RequestCard>
-            {(booking.status === 'new' || booking.status === 'accepted') && (
-              <Alert severity="info" sx={{ my: 2 }}>
-                {t.my.keepLink}
-              </Alert>
-            )}
-            <ShopChat branch={branch} text={t.my.chatBooking} />
-          </>
-        )}
-        {order && (
-          <Block title={shop.name}>
-            <Typography sx={{ overflowWrap: 'anywhere' }}>{branch.address}</Typography>
-          </Block>
-        )}
-      </Box>
-      </DetailStagesProvider>
+              <Box sx={{ mt: 1.5 }}>
+                <ShopChat branch={branch} text={t.my.chatBooking} />
+              </Box>
+            </>
+          )}
+        </Box>
+      </DisplayProvider>
       <ConfirmDialog open={asking} title={t.my.cancelTitle} confirmLabel={t.my.cancelRequest} stayLabel={t.common.dontCancel} onClose={() => setAsking(false)} onConfirm={() => void cancel()}>
         {t.my.cancelBody}
       </ConfirmDialog>
@@ -88,16 +82,16 @@ export function Track({ token }: { token: string }) {
 /** Link yang salah, kedaluwarsa, atau sudah dimatikan. */
 export function LinkGone({ body }: { body: string }) {
   const { t } = useLanguage();
+  const { data: shop } = usePublic(loadShop);
+  const branch = shop?.branches.length === 1 ? shop.branches[0] : undefined;
   return (
-    <Box component="main" sx={{ maxWidth: 400, mx: 'auto', px: 2, py: 4, textAlign: 'center' }}>
-      <Art name="empty" />
-      <Typography variant="h1" sx={{ mt: 3 }}>
-        {t.my.linkGone}
-      </Typography>
-      <Typography sx={{ my: 2 }}>{body}</Typography>
-      <Button variant="contained" size="large" onClick={() => replace('/')}>
-        {t.my.toSignIn}
-      </Button>
+    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 'var(--pad)', py: 8 }}>
+      <Empty art="kosong-cari" level="h1" title={t.my.linkGone} body={body}>
+        {branch && <ShopChat branch={branch} text={t.my.chatAccount} />}
+        <Button size="large" variant={branch ? 'text' : 'contained'} onClick={() => replace('/')}>
+          {t.my.toSignIn}
+        </Button>
+      </Empty>
     </Box>
   );
 }

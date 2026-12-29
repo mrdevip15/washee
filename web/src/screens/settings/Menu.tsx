@@ -1,93 +1,77 @@
-import ChevronRight from '@mui/icons-material/ChevronRight';
+import BadgeOutlined from '@mui/icons-material/BadgeOutlined';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
-import ConfirmationNumberOutlined from '@mui/icons-material/ConfirmationNumberOutlined';
-import GroupsOutlined from '@mui/icons-material/GroupsOutlined';
-import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
+import ConfirmationNumber from '@mui/icons-material/ConfirmationNumber';
+import Language from '@mui/icons-material/Language';
+import LocalOffer from '@mui/icons-material/LocalOffer';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
-import LocalOfferOutlined from '@mui/icons-material/LocalOfferOutlined';
 import Logout from '@mui/icons-material/Logout';
 import PasswordOutlined from '@mui/icons-material/PasswordOutlined';
+import Pets from '@mui/icons-material/Pets';
+import Redeem from '@mui/icons-material/Redeem';
 import SlideshowOutlined from '@mui/icons-material/SlideshowOutlined';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import ViewKanban from '@mui/icons-material/ViewKanban';
+import { Box, Button, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
+import { dayOf } from '../../../../shared/days';
+import { LANG_NAMES } from '../../../../shared/i18n';
+import { go } from '../../lib/router';
 import { useSession } from '../../state/app';
 import { useLanguage } from '../../state/language';
 import { ChangePin } from '../../ui/ChangePin';
-import { Block, LanguagePicker, Tip } from '../../ui/common';
+import { Block, LanguagePicker, PageHead, Row, Sheet, Tip } from '../../ui/common';
+import { useDisplay } from '../../ui/display';
 import { InstallCard } from '../../ui/InstallCard';
 
+/** Pengaturan, dibuka dari foto profil di Hari Ini atau dari menu samping. */
 export function SettingsMenu({ onTour, onLogout }: { onTour: () => void; onLogout: () => void }) {
-  const { boot, isOwner, ops, call } = useSession();
+  const { boot, branch, now, isOwner, ops, call } = useSession();
   const { t, lang, setLang } = useLanguage();
-  const [changingPin, setChangingPin] = useState(false);
-
-  const shopPages = [
-    { path: '/settings/shop', icon: <StorefrontOutlined color="primary" />, title: t.settings.shop, hint: t.settings.shopHint },
-    { path: '/settings/services', icon: <LocalOfferOutlined color="primary" />, title: t.settings.services, hint: t.settings.servicesHint },
-    { path: '/settings/staff', icon: <GroupsOutlined color="primary" />, title: t.settings.staff, hint: t.settings.staffHint },
-    { path: '/settings/rules', icon: <LocalShippingOutlined color="primary" />, title: t.rules.title, hint: t.rules.menuHint },
-    { path: '/settings/plans', icon: <Inventory2Outlined color="primary" />, title: t.plan.title, hint: t.plan.menuHint },
-    { path: '/settings/promos', icon: <ConfirmationNumberOutlined color="primary" />, title: t.promo.title, hint: t.promo.menuHint },
-  ];
-  const pages = [
-    ...(isOwner ? shopPages : []),
-    { path: '/sync', icon: <CloudSyncOutlined color="primary" />, title: t.sync.title, hint: ops.length ? t.sync.menuPending(ops.length) : t.sync.menuDone },
-  ];
+  const { detail, tags, sticker } = useDisplay();
+  const side = useMediaQuery('(min-width:700px)');
+  const [open, setOpen] = useState<'pin' | 'language' | null>(null);
+  const today = dayOf(now, branch.timezone);
+  const deals = boot.plans.filter((p) => p.active).length + boot.promos.filter((p) => p.startsOn <= today && (!p.endsOn || p.endsOn >= today)).length;
 
   return (
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
-      <Typography variant="h1">{t.settings.title}</Typography>
-      <Box className="cards" sx={{ mt: 2 }}>
-        {pages.map((p) => (
-          <a key={p.path} className="menu-row" href={`#${p.path}`}>
-            {p.icon}
-            <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-              <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-                {p.title}
-              </Typography>
-              <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-                {p.hint}
-              </Typography>
-            </Box>
-            <ChevronRight />
-          </a>
-        ))}
+      <PageHead title={boot.me.name} sub={t.settings.asRole(boot.me.jobTitle || t.roles[boot.me.role], boot.shop.name)} onBack={side ? undefined : () => go('/')} />
+      <Box className="cards">
+        {isOwner && (
+          <>
+            <Row href="#/settings/shop" icon={<StorefrontOutlined />} title={t.settings.shop} sub={t.settings.shopHint} />
+            <Row href="#/settings/services" icon={<LocalOffer />} title={t.settings.services} sub={t.settings.servicesHint(boot.services.filter((s) => s.active).length)} />
+            <Row href="#/settings/stages" icon={<ViewKanban />} title={t.look.stages} sub={detail ? t.look.detail : t.look.simple} />
+            <Row href="#/settings/tags" icon={<ConfirmationNumber />} title={t.look.tags} sub={tags ? t.look.on : t.look.off} />
+            <Row href="#/settings/sticker" icon={<Pets />} title={t.look.sticker} sub={t.look.stickers[sticker]} />
+            <Row href="#/settings/staff" icon={<BadgeOutlined />} title={t.settings.staff} sub={t.settings.staffHint(boot.people.length)} />
+            <Row href="#/settings/deals" icon={<Redeem />} title={t.settings.deals} sub={t.settings.dealsHint(deals)} />
+            <Row href="#/settings/rules" icon={<LocalShippingOutlined />} title={t.rules.title} sub={t.rules.menuHint} />
+          </>
+        )}
+        <Row onClick={() => setOpen('language')} icon={<Language />} title={t.common.language} sub={LANG_NAMES[lang]} />
+        <Row href="#/sync" icon={<CloudSyncOutlined />} title={t.sync.title} sub={ops.length ? t.sync.menuPending(ops.length) : t.sync.menuDone} />
+        <Row onClick={() => setOpen('pin')} icon={<PasswordOutlined />} title={t.settings.changePin} sub={t.settings.changePinTip} />
+        <Row onClick={onTour} icon={<SlideshowOutlined />} title={t.settings.replayTour} sub={t.settings.replayTourTip} />
       </Box>
-
       <Box sx={{ maxWidth: 560 }}>
-      <Block title={t.settings.appLanguage}>
-        <LanguagePicker value={lang} onChange={setLang} label={t.settings.appLanguage} />
-      </Block>
-
-      <Block title={t.install.title}>
-        <InstallCard />
-      </Block>
-
-      <Block title={t.settings.account}>
-        <Typography sx={{ mb: 1 }}>
-          <b>{boot.me.name}</b> · {boot.me.username} · {boot.me.jobTitle || t.roles[boot.me.role]}
-        </Typography>
-        <Stack spacing={1} sx={{ '& .MuiButton-root': { justifyContent: 'flex-start', px: 2 } }}>
-          <Tip title={t.settings.changePinTip}>
-            <Button variant="outlined" startIcon={<PasswordOutlined />} onClick={() => setChangingPin(true)}>
-              {t.settings.changePin}
-            </Button>
-          </Tip>
-          <Tip title={t.settings.replayTourTip}>
-            <Button variant="outlined" startIcon={<SlideshowOutlined />} onClick={onTour}>
-              {t.settings.replayTour}
-            </Button>
-          </Tip>
+        <Box sx={{ mt: 2.5 }}>
           <Tip title={t.settings.logoutTip}>
-            <Button variant="outlined" color="error" startIcon={<Logout />} onClick={onLogout}>
+            <Button fullWidth variant="outlined" size="large" startIcon={<Logout />} onClick={onLogout}>
               {t.settings.logout}
             </Button>
           </Tip>
-        </Stack>
-      </Block>
+        </Box>
+        <Block title={t.install.title}>
+          <InstallCard />
+        </Block>
       </Box>
-      {changingPin && <ChangePin hint={t.settings.changePinHint} send={(body) => call('POST', '/me/pin', body)} onClose={() => setChangingPin(false)} />}
+      {open === 'language' && (
+        <Sheet title={t.common.chooseLanguage} onClose={() => setOpen(null)}>
+          <LanguagePicker value={lang} onChange={setLang} label={t.settings.appLanguage} />
+        </Sheet>
+      )}
+      {open === 'pin' && <ChangePin hint={t.settings.changePinHint} send={(body) => call('POST', '/me/pin', body)} onClose={() => setOpen(null)} />}
     </Box>
   );
 }

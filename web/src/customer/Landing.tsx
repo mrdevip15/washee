@@ -1,9 +1,10 @@
 /** Sebelum masuk: pintu ke akun, pesan tanpa akun, dan cara meminta link ke toko. */
-import ArrowBack from '@mui/icons-material/ArrowBack';
-import LocalLaundryServiceOutlined from '@mui/icons-material/LocalLaundryServiceOutlined';
-import LoginOutlined from '@mui/icons-material/LoginOutlined';
-import ManageSearchOutlined from '@mui/icons-material/ManageSearchOutlined';
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import LocalShipping from '@mui/icons-material/LocalShipping';
+import Person from '@mui/icons-material/Person';
+import Phone from '@mui/icons-material/Phone';
+import Search from '@mui/icons-material/Search';
+import { Alert, Box, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { MyDto, PublicShopDto } from '../../../shared/api';
 import { DEMO_CUSTOMER } from '../../../shared/demo';
@@ -14,11 +15,12 @@ import { go, replace } from '../lib/router';
 import { device } from '../lib/storage';
 import { useSubmit } from '../lib/submit';
 import { useLanguage } from '../state/language';
-import { Art, IconAction, Tip } from '../ui/common';
+import { Dock, PageHead, Sheet, Tip } from '../ui/common';
 import { PinInput } from '../ui/PinFields';
 import { Spinner } from '../ui/Screens';
-import { LoadFailed, PublicHead, ShopChat } from './parts';
-import { useCustomer, usePublic } from './state';
+import { soft } from '../ui/theme';
+import { LanguageCorner, LoadFailed, ShopChat, toHome } from './parts';
+import { loadShop, useCustomer, usePublic } from './state';
 
 /** Hanya nomornya; PIN tidak pernah disimpan di perangkat. */
 export const rememberPhone = (phone: string) => device.set('my-phone', phone);
@@ -28,7 +30,6 @@ const saved = (key: string) => {
   return typeof value === 'string' ? value : '';
 };
 
-const loadShop = () => api<PublicShopDto>('GET', '/public/shop');
 /** Data toko untuk pengunjung; selama belum ada, layar pengganti yang ditampilkan. */
 export function useShop() {
   const { suggest } = useLanguage();
@@ -41,61 +42,66 @@ export function useShop() {
   return { shop: data, instead };
 }
 
-function AskLink({ shop }: { shop: PublicShopDto }) {
-  const { t } = useLanguage();
-  return (
-    <Box sx={{ mt: 4, pt: 2, borderTop: '2px dashed', borderColor: 'divider' }}>
-      <Typography sx={{ fontWeight: 800 }}>{t.my.noAccount}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        {t.my.askLinkHint}
-      </Typography>
-      <Stack spacing={1}>
-        {shop.branches.map((b) => (
-          <ShopChat key={b.id} branch={b} text={t.my.chatAccount} label={shop.branches.length > 1 ? `${t.my.askLink}: ${b.name}` : t.my.askLink} tip={t.my.askLinkTip} />
-        ))}
-      </Stack>
-    </Box>
-  );
-}
-
 export function Landing() {
   const { t } = useLanguage();
   const { shop, instead } = useShop();
   const request = saved('my-request');
   if (!shop) return instead;
   return (
-    <>
-      <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 2, py: 2 }}>
-        <PublicHead name={shop.name} />
-        <Art name="ready" width={260} />
-        <Typography variant="h1" sx={{ mt: 3, textAlign: 'center', overflowWrap: 'anywhere' }}>
+    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 'var(--pad)', pt: 1.5, pb: 4 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <LanguageCorner />
+      </Box>
+      <Box className="empty" sx={{ pt: '28px !important' }}>
+        <span className="empty-art front-art">
+          <img src="/img/plastik.webp" alt="" />
+        </span>
+        <Typography variant="h1" sx={{ fontSize: '1.625rem !important', overflowWrap: 'anywhere' }}>
           {shop.name}
         </Typography>
-        <Typography sx={{ mt: 1, mb: 3, textAlign: 'center' }}>{t.my.welcome}</Typography>
-        <Stack spacing={1.25}>
-          <Tip title={t.my.signInTip}>
-            <Button variant="contained" size="large" startIcon={<LoginOutlined />} onClick={() => go('/login')} sx={{ minHeight: 56 }}>
-              {t.my.signIn}
+        <Typography color="textSecondary" sx={{ mt: 1 }}>
+          {t.my.welcome}
+        </Typography>
+      </Box>
+      <Box className="rows" sx={{ mt: 5 }}>
+        {shop.bookingPublic && (
+          <Tip title={t.my.bookNowTip}>
+            <Button fullWidth variant="contained" size="large" startIcon={<LocalShipping />} onClick={() => go('/book')}>
+              {t.my.bookNow}
             </Button>
           </Tip>
-          {shop.bookingPublic && (
-            <Tip title={t.my.bookNowTip}>
-              <Button variant="outlined" size="large" startIcon={<LocalLaundryServiceOutlined />} onClick={() => go('/book')} sx={{ minHeight: 56 }}>
-                {t.my.asGuest}
-              </Button>
-            </Tip>
-          )}
-          {request && (
-            <Tip title={t.my.lastRequestTip}>
-              <Button startIcon={<ManageSearchOutlined />} onClick={() => go(`/t/${request}`)}>
-                {t.my.lastRequest}
-              </Button>
-            </Tip>
-          )}
-        </Stack>
-        <AskLink shop={shop} />
+        )}
+        {request && (
+          <Tip title={t.my.lastRequestTip}>
+            <Button fullWidth variant="outlined" size="large" startIcon={<Search />} onClick={() => go(`/t/${request}`)}>
+              {t.my.lastRequest}
+            </Button>
+          </Tip>
+        )}
+        <Tip title={t.my.signInTip}>
+          <Button fullWidth variant={shop.bookingPublic ? 'text' : 'contained'} size="large" startIcon={<Person />} onClick={() => go('/login')} sx={shop.bookingPublic ? soft : undefined}>
+            {t.my.signIn}
+          </Button>
+        </Tip>
       </Box>
-    </>
+    </Box>
+  );
+}
+
+/** Belum punya PIN atau lupa: toko yang mengirim tautannya. */
+function AskLink({ shop, onClose }: { shop: PublicShopDto; onClose: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <Sheet title={t.my.askLink} onClose={onClose}>
+      <Typography color="textSecondary" sx={{ mb: 2, fontSize: '0.875rem' }}>
+        {t.my.askLinkHint}
+      </Typography>
+      <Stack spacing={1.25}>
+        {shop.branches.map((b) => (
+          <ShopChat key={b.id} branch={b} text={t.my.chatAccount} label={shop.branches.length > 1 ? b.name : t.my.chatShop} tip={t.my.askLinkTip} />
+        ))}
+      </Stack>
+    </Sheet>
   );
 }
 
@@ -107,6 +113,7 @@ export function SignIn({ ended }: { ended: boolean }) {
   const [phone, setPhone] = useState(() => saved('my-phone'));
   const [pin, setPin] = useState('');
   const [tried, setTried] = useState(false);
+  const [asking, setAsking] = useState(false);
   if (!shop) return instead;
   const badPhone = !waNumber(phone);
   const signIn = (e: FormEvent) => {
@@ -127,50 +134,49 @@ export function SignIn({ ended }: { ended: boolean }) {
     });
   };
   return (
-    <>
-      <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 2, py: 2 }}>
-        <PublicHead name={shop.name} />
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', ml: -1 }}>
-          {!ended && (
-            <IconAction label={t.common.back} onClick={() => go('/')}>
-              <ArrowBack />
-            </IconAction>
-          )}
-          <Typography variant="h1" sx={{ pl: ended ? 1 : 0 }}>
-            {t.my.signIn}
-          </Typography>
-        </Stack>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>
-          {t.my.signInHint}
-        </Typography>
-        {ended && failure === null && (
-          <Alert severity="info" sx={{ mb: 2 }}>
-            {t.login.sessionEnded}
-          </Alert>
-        )}
-        <Stack component="form" noValidate onSubmit={signIn} spacing={1.5}>
-          <TextField
-            label={t.my.phone}
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            error={tried && badPhone}
-            helperText={tried && badPhone ? t.my.phoneWrong : ' '}
-            fullWidth
-            slotProps={{ htmlInput: { inputMode: 'tel', autoComplete: 'tel', maxLength: 24, enterKeyHint: 'next' } }}
-          />
-          <PinInput label={t.staff.pin} value={pin} onValue={setPin} error={tried && pin.length !== PIN_LENGTH ? t.staff.pinInvalid : null} autoComplete="current-password" />
-          {failure !== null && <Alert severity="error">{failedWith(failure, 'LOGIN_FAILED') ? t.my.signInFailed : errorText(t, failure)}</Alert>}
-          <Button type="submit" variant="contained" size="large" loading={busy} sx={{ minHeight: 56 }}>
-            {t.my.signIn}
-          </Button>
-        </Stack>
-        {shop.demo && (
-          <Alert severity="info" sx={{ mt: 2 }}>
-            {t.my.demo(DEMO_CUSTOMER.phone, DEMO_CUSTOMER.pin)}
-          </Alert>
-        )}
-        <AskLink shop={shop} />
-      </Box>
-    </>
+    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 'var(--pad)', pt: 1.5, pb: 3 }}>
+      <PageHead title={t.my.signInTitle} onBack={ended ? undefined : toHome} actions={<LanguageCorner />} />
+      {ended && failure === null && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t.login.sessionEnded}
+        </Alert>
+      )}
+      <Stack component="form" noValidate onSubmit={signIn} spacing={1.5} className="deal" sx={{ mt: 3 }}>
+        <TextField
+          label={t.my.phone}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          error={tried && badPhone}
+          helperText={tried && badPhone ? t.my.phoneWrong : undefined}
+          fullWidth
+          slotProps={{
+            htmlInput: { inputMode: 'tel', autoComplete: 'tel', maxLength: 24, enterKeyHint: 'next' },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Phone />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <PinInput label={t.staff.pin} value={pin} onValue={setPin} error={tried && pin.length !== PIN_LENGTH ? t.staff.pinInvalid : null} autoComplete="current-password" />
+        {failure !== null && <Alert severity="error">{failedWith(failure, 'LOGIN_FAILED') ? t.my.signInFailed : errorText(t, failure)}</Alert>}
+        <Box sx={{ textAlign: 'center' }}>
+          <Tip title={t.my.askLinkTip}>
+            <Button onClick={() => setAsking(true)}>{t.my.noAccount}</Button>
+          </Tip>
+        </Box>
+        {shop.demo && <Alert severity="info">{t.my.demo(DEMO_CUSTOMER.phone, DEMO_CUSTOMER.pin)}</Alert>}
+        <Dock>
+          <Tip title={t.my.signInTip}>
+            <Button type="submit" fullWidth variant="contained" size="large" startIcon={<ArrowForward />} loading={busy}>
+              {t.my.signInTitle}
+            </Button>
+          </Tip>
+        </Dock>
+      </Stack>
+      {asking && <AskLink shop={shop} onClose={() => setAsking(false)} />}
+    </Box>
   );
 }

@@ -68,17 +68,15 @@ const kiloan = t.orderForm.more('Cuci setrika');
 await step('versi baru datang saat formulir terisi: hanya pemberitahuan, isian utuh sampai disimpan', async () => {
   const { page } = hp;
   await hp.go('/new');
-  await page.getByRole('button', { name: t.orderForm.newCustomer }).click();
-  await page.getByLabel(t.orderForm.name, { exact: true }).fill('Bu Kamboja (contoh)');
-  await page.getByLabel(t.orderForm.phone).fill('0800-0000-0041');
+  await hp.newCustomer('Bu Kamboja (contoh)', '0800-0000-0041');
   await page.getByRole('button', { name: kiloan }).click();
   release(2);
   await findUpdate();
   await page.getByText(t.app.updateAfterForm).waitFor();
   assert.equal(await page.getByRole('button', { name: t.app.updateNow }).count(), 0);
-  assert.equal(await page.getByLabel(t.orderForm.name, { exact: true }).inputValue(), 'Bu Kamboja (contoh)');
-  await page.getByRole('button', { name: t.orderForm.saveNew }).click();
-  await page.waitForURL(/#\/order\//);
+  await page.getByText('Bu Kamboja (contoh)').first().waitFor();
+  assert.notEqual(await page.getByLabel(t.orderForm.amountOf('Cuci setrika')).inputValue(), '');
+  await hp.saveOrder();
   assert.equal(await version(), 1);
   await page.getByRole('button', { name: t.app.updateNow }).click();
   await page.waitForFunction(() => (window as { appVersion?: number }).appVersion === 2);
@@ -88,6 +86,7 @@ await step('versi baru datang saat formulir terisi: hanya pemberitahuan, isian u
 await step('disetujui di satu tab: tab lain yang sedang mengisi menunggu sampai isiannya selesai', async () => {
   const first = hp.page;
   const second = await hp.open('/new');
+  await second.getByRole('button', { name: /^Bu Melati/ }).first().click();
   await second.getByRole('button', { name: kiloan }).click();
   release(3);
   await findUpdate(first);
@@ -95,6 +94,8 @@ await step('disetujui di satu tab: tab lain yang sedang mengisi menunggu sampai 
   await first.waitForFunction(() => (window as { appVersion?: number }).appVersion === 3);
   await second.getByText(t.app.updateAfterForm).waitFor();
   assert.equal(await version(second), 2);
+  // Mundur sekali ke langkah pelanggan, sekali lagi keluar dari formulirnya.
+  await second.getByRole('button', { name: t.common.back }).click();
   await second.getByRole('button', { name: t.common.back }).click();
   await second.getByRole('button', { name: t.leave.confirm }).click();
   await second.waitForFunction(() => (window as { appVersion?: number }).appVersion === 3);
@@ -106,15 +107,15 @@ await step('antrean yang dibuat versi lama tetap diterima setelah aplikasi dan s
   const { page } = hp;
   const order = await db.order.findFirstOrThrow({ where: { stage: 'washing', cancelledAt: null } });
   await hp.go(`/order/${order.id}`);
-  await page.getByRole('button', { name: t.order.markAs(t.stages.drying) }).waitFor();
+  await page.getByRole('button', { name: t.order.mark.drying }).waitFor();
   await site.stop();
-  await page.getByRole('button', { name: t.order.markAs(t.stages.drying) }).click();
+  await page.getByRole('button', { name: t.order.mark.drying }).click();
   await page.getByText(t.sync.barOfflineWaiting(1)).waitFor();
   release(4);
   await site.start();
   await page.close();
   await hp.open(`/order/${order.id}`);
-  await hp.page.getByText(t.events.stageChanged(t.stages.drying)).waitFor();
+  await hp.page.locator('[aria-current=step]', { hasText: t.order.steps.drying }).waitFor();
   await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: order.id } })).stage === 'drying');
   await findUpdate();
   await hp.page.getByRole('button', { name: t.app.updateNow }).click();

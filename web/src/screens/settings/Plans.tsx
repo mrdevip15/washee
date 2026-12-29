@@ -1,6 +1,5 @@
-import Add from '@mui/icons-material/Add';
-import EditOutlined from '@mui/icons-material/EditOutlined';
-import { Alert, Box, Button, Chip, FormControlLabel, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material';
+import Inventory2 from '@mui/icons-material/Inventory2';
+import { Alert, Box, FormControlLabel, InputAdornment, MenuItem, Switch, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import type { BootDto, PlanDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
@@ -10,11 +9,10 @@ import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
 import { useLanguage } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { IconAction, Tip } from '../../ui/common';
+import { Block, Row } from '../../ui/common';
 import { FormSheet } from '../../ui/FormSheet';
 import { MoneyField } from '../../ui/MoneyField';
 import { NumberField } from '../../ui/NumberField';
-import { SettingsPage } from './Page';
 
 function PlanDialog({ plan, onClose }: { plan: PlanDto | null; onClose: () => void }) {
   const { boot, f, call, setBoot } = useSession();
@@ -65,7 +63,7 @@ function PlanDialog({ plan, onClose }: { plan: PlanDto | null; onClose: () => vo
       <NumberField label={t.plan.validDays} value={days} onValue={setDays} suffix={t.plan.days} digits={4} helperText={t.plan.validHint} />
       {plan && <FormControlLabel control={<Switch checked={active} onChange={(_, on) => setActive(on)} />} label={t.plan.active} sx={{ minHeight: 48 }} />}
       {plan && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {t.plan.soldHint}
         </Typography>
       )}
@@ -73,41 +71,32 @@ function PlanDialog({ plan, onClose }: { plan: PlanDto | null; onClose: () => vo
   );
 }
 
-export function PlanSettings() {
+/** Paket kuota yang dijual; ketuk satu untuk mengubahnya. */
+export function PlanList({ open, onOpen }: { open: PlanDto | 'new' | null; onOpen: (plan: PlanDto | 'new' | null) => void }) {
   const { boot, f } = useSession();
   const { t, lang } = useLanguage();
-  const [open, setOpen] = useState<PlanDto | 'new' | null>(null);
   const hasKilos = boot.services.some((s) => s.unit === 'kg' && s.active);
   return (
-    <SettingsPage list title={t.plan.title} hint={t.plan.hint}>
+    <Block title={t.plan.title}>
       {!hasKilos && <Alert severity="info">{t.plan.needsKilo}</Alert>}
-      {boot.plans.length === 0 && hasKilos && <Typography color="text.secondary">{t.plan.empty}</Typography>}
+      {boot.plans.length === 0 && hasKilos && <Typography color="textSecondary">{t.plan.empty}</Typography>}
       <Box className="cards">
         {boot.plans.map((p) => {
           const service = boot.services.find((s) => s.id === p.serviceId);
           return (
-            <Box key={p.id} className="menu-row" sx={{ opacity: p.active ? 1 : 0.75 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800 }}>{localName(p, lang)}</Typography>
-                <Typography variant="body2">{f.money(p.price)}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {t.wallet.planLine(`${f.qty(p.qtyCenti)} kg`, service ? localName(service, lang) : '', p.validDays ? t.wallet.validDays(p.validDays) : t.wallet.noExpiry)}
-                </Typography>
-                {!p.active && <Chip size="small" label={t.plan.inactive} sx={{ mt: 0.5 }} />}
-              </Box>
-              <IconAction label={t.plan.edit(localName(p, lang))} onClick={() => setOpen(p)}>
-                <EditOutlined />
-              </IconAction>
-            </Box>
+            <Row
+              key={p.id}
+              onClick={() => onOpen(p)}
+              icon={<Inventory2 />}
+              tint={p.active ? undefined : 'plain'}
+              title={localName(p, lang)}
+              sub={[t.wallet.planLine(`${f.qty(p.qtyCenti)} kg`, service ? localName(service, lang) : '', p.validDays ? t.wallet.validDays(p.validDays) : t.wallet.noExpiry), ...(p.active ? [] : [t.plan.inactive])].join(' · ')}
+              value={f.money(p.price)}
+            />
           );
         })}
       </Box>
-      <Tip title={t.plan.addTip}>
-        <Button variant="contained" size="large" startIcon={<Add />} disabled={!hasKilos} onClick={() => setOpen('new')} sx={{ mt: 2, minHeight: 56 }}>
-          {t.plan.add}
-        </Button>
-      </Tip>
-      {open && <PlanDialog plan={open === 'new' ? null : open} onClose={() => setOpen(null)} />}
-    </SettingsPage>
+      {open && <PlanDialog plan={open === 'new' ? null : open} onClose={() => onOpen(null)} />}
+    </Block>
   );
 }

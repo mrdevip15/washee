@@ -1,5 +1,6 @@
 /** Halaman dari link aktivasi: membuat PIN, lalu langsung masuk. */
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import Check from '@mui/icons-material/Check';
+import { Alert, Box, Button, Typography } from '@mui/material';
 import { useCallback, useState, type FormEvent } from 'react';
 import type { ActivationDto, MyDto } from '../../../shared/api';
 import { api, errorText, failedWith } from '../lib/api';
@@ -7,10 +8,11 @@ import { replace } from '../lib/router';
 import { useSubmit } from '../lib/submit';
 import { useT } from '../state/language';
 import { useToast } from '../state/toast';
+import { Dock, PageHead, Tip } from '../ui/common';
 import { isPinPairReady, NO_PIN, PinFields } from '../ui/PinFields';
 import { Spinner } from '../ui/Screens';
 import { rememberPhone } from './Landing';
-import { LoadFailed, PublicHead } from './parts';
+import { LanguageCorner, LoadFailed } from './parts';
 import { useCustomer, usePublic } from './state';
 import { LinkGone } from './Track';
 
@@ -39,19 +41,22 @@ export function Activate({ token }: { token: string }) {
     });
   };
   return (
-    <Box component="main" sx={{ maxWidth: 400, mx: 'auto', px: 2, py: 2 }}>
-      <PublicHead name={data.shopName} />
-      <Typography variant="h1" sx={{ overflowWrap: 'anywhere' }}>
-        {t.my.activateTitle(data.name)}
+    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 'var(--pad)', pt: 1.5, pb: 3 }}>
+      <PageHead title={t.my.activateTitle(data.name)} sub={data.shopName} actions={<LanguageCorner />} />
+      <Typography color="textSecondary" sx={{ mt: 1, mb: 2.5, fontSize: '0.875rem' }}>
+        {data.renewing ? t.my.activateAgain(data.shopName) : t.my.activateNew(data.shopName)}
       </Typography>
-      <Typography sx={{ mt: 1, mb: 3 }}>{data.renewing ? t.my.activateAgain(data.shopName) : t.my.activateNew(data.shopName)}</Typography>
-      <Stack component="form" noValidate onSubmit={save} spacing={1}>
+      <Box component="form" noValidate onSubmit={save}>
         <PinFields value={pins} onChange={setPins} tried={tried} />
-        {refused !== null && <Alert severity="error">{errorText(t, refused)}</Alert>}
-        <Button type="submit" variant="contained" size="large" loading={busy} sx={{ minHeight: 56 }}>
-          {t.my.activateSave}
-        </Button>
-      </Stack>
+        {refused !== null && <Alert severity="error" sx={{ mt: 1.5 }}>{errorText(t, refused)}</Alert>}
+        <Dock>
+          <Tip title={t.my.signInTip}>
+            <Button type="submit" fullWidth variant="contained" size="large" startIcon={<Check />} loading={busy}>
+              {t.my.activateSave}
+            </Button>
+          </Tip>
+        </Dock>
+      </Box>
     </Box>
   );
 }

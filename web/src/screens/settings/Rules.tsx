@@ -1,7 +1,7 @@
-import { Alert, Box, Button, FormControlLabel, Stack, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import Check from '@mui/icons-material/Check';
+import { Alert, Box, Button, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import type { BootDto } from '../../../../shared/api';
-import { stagesFor } from '../../../../shared/domain';
 import { CUSTOMER_PATH } from '../../../../shared/links';
 import { errorText } from '../../lib/api';
 import { linksAreLocal } from '../../lib/links';
@@ -10,7 +10,7 @@ import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { Block, LeaveDialog } from '../../ui/common';
+import { Block, Dock, LeaveDialog, Tip } from '../../ui/common';
 import { MoneyField } from '../../ui/MoneyField';
 import { NumberField } from '../../ui/NumberField';
 import { SettingsPage } from './Page';
@@ -25,7 +25,6 @@ export function RulesSettings() {
   const [bookingOpen, setBookingOpen] = useState(saved.bookingOpen);
   const [bookingPublic, setBookingPublic] = useState(saved.bookingPublic);
   const [tripFee, setTripFee] = useState(String(saved.tripFee));
-  const [detailStages, setDetailStages] = useState(!!saved.detailStages);
   const [points, setPoints] = useState(saved.pointsEvery !== null);
   const [every, setEvery] = useState(String(saved.pointsEvery ?? 10_000));
   const [value, setValue] = useState(String(saved.pointValue || 100));
@@ -37,7 +36,6 @@ export function RulesSettings() {
     bookingOpen,
     bookingPublic,
     tripFee: Number(tripFee) || 0,
-    detailStages,
   };
   const guard = useLeaveGuard(JSON.stringify(rules) !== JSON.stringify({ ...rules, ...saved }));
   const badEvery = points && !Number(every);
@@ -57,25 +55,10 @@ export function RulesSettings() {
   return (
     <SettingsPage title={t.rules.title} hint={t.rules.hint} onBack={() => guard.leaveTo('/settings')}>
       <Box component="form" noValidate onSubmit={save}>
-        <Block title={t.rules.stages}>
-          <ToggleButtonGroup exclusive fullWidth color="primary" aria-label={t.rules.stages} value={detailStages} onChange={(_, next: boolean | null) => next !== null && setDetailStages(next)}>
-            <ToggleButton value={false} sx={{ minHeight: 48 }}>
-              {t.rules.stagesSimple}
-            </ToggleButton>
-            <ToggleButton value={true} sx={{ minHeight: 48 }}>
-              {t.rules.stagesDetail}
-            </ToggleButton>
-          </ToggleButtonGroup>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {stagesFor(detailStages)
-              .map((s) => (!detailStages && s === 'received' ? t.flow.stageIn : t.stages[s]))
-              .join(' → ')}
-          </Typography>
-        </Block>
         <Block title={t.rules.online}>
           <FormControlLabel control={<Switch checked={bookingOpen} onChange={(_, on) => setBookingOpen(on)} />} label={t.rules.bookingOpen} sx={{ display: 'flex', minHeight: 48, mr: 0 }} />
           <FormControlLabel control={<Switch checked={bookingOpen && bookingPublic} disabled={!bookingOpen} onChange={(_, on) => setBookingPublic(on)} />} label={t.rules.bookingPublic} sx={{ display: 'flex', minHeight: 48, mr: 0 }} />
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
             {t.rules.publicHint}
           </Typography>
           <Typography variant="body2">{t.rules.address}</Typography>
@@ -103,9 +86,13 @@ export function RulesSettings() {
             {errorText(t, failure)}
           </Alert>
         )}
-        <Button type="submit" variant="contained" size="large" fullWidth loading={busy} disabled={badEvery} sx={{ mt: 3, minHeight: 56 }}>
-          {t.common.save}
-        </Button>
+        <Dock>
+          <Tip title={t.common.saveTip}>
+            <Button type="submit" variant="contained" size="large" fullWidth startIcon={<Check />} loading={busy} disabled={badEvery}>
+              {t.common.save}
+            </Button>
+          </Tip>
+        </Dock>
       </Box>
       <LeaveDialog guard={guard} />
     </SettingsPage>

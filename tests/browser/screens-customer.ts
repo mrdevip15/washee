@@ -58,7 +58,8 @@ await Promise.all([
 
 await step('halaman aktivasi yang masih berlaku, di keempat tampilan', async () => {
   await staff.go(`/customers/${ready.customerId}`);
-  await press((d) => d.t.access.make)(staff);
+  await press((d) => d.t.access.title)(staff);
+  await staff.page.getByRole('dialog').getByRole('button', { name: staff.t.access.make }).click();
   const url = (await staff.page.getByRole('dialog').getByText(/#\/a\//).innerText()).trim();
   for (const [i, device] of devices.entries()) {
     await device.page.goto(url);

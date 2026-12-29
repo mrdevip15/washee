@@ -1,34 +1,39 @@
-import ArrowBack from '@mui/icons-material/ArrowBack';
-import BlockIcon from '@mui/icons-material/Block';
+import Chat from '@mui/icons-material/Chat';
 import CheckRounded from '@mui/icons-material/CheckRounded';
-import PersonOutlined from '@mui/icons-material/PersonOutlined';
-import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
-import ScaleOutlined from '@mui/icons-material/ScaleOutlined';
-import { Alert, Box, Button, Chip, CircularProgress, Stack, TextField, Typography } from '@mui/material';
+import Close from '@mui/icons-material/Close';
+import Event from '@mui/icons-material/Event';
+import LinkIcon from '@mui/icons-material/Link';
+import Person from '@mui/icons-material/Person';
+import Place from '@mui/icons-material/Place';
+import ReceiptLong from '@mui/icons-material/ReceiptLong';
+import Scale from '@mui/icons-material/Scale';
+import { Alert, Box, Button, CircularProgress, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { BookingDto, TripResultDto } from '../../../shared/api';
 import { isOpenBooking } from '../../../shared/domain';
+import { localName } from '../../../shared/i18n';
 import { bookingText } from '../../../shared/messages';
+import { waLink, waNumber } from '../../../shared/phone';
 import { errorText, failedWith } from '../lib/api';
 import { newId } from '../lib/id';
-import { sharedTrackLink } from '../lib/links';
-import { go } from '../lib/router';
+import { mapLink, sharedTrackLink } from '../lib/links';
+import { back, go } from '../lib/router';
 import { useSubmit } from '../lib/submit';
 import { useSession } from '../state/app';
-import { useT } from '../state/language';
+import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Block, ConfirmDialog, IconAction, Tip } from '../ui/common';
+import { Block, ConfirmDialog, Dock, Facts, PageHead, Row, Sheet, Tip } from '../ui/common';
+import { CourierField } from '../ui/CourierField';
 import { CustomerPicker, isWhoReady, whoInput, type Who } from '../ui/CustomerPicker';
 import { FormSheet } from '../ui/FormSheet';
 import { MoneyField } from '../ui/MoneyField';
 import { ScheduleFields, type Schedule } from '../ui/ScheduleFields';
+import { serviceIcon } from '../ui/serviceIcon';
 import { TrackLink } from '../ui/TrackLink';
 import { TripCard } from '../ui/TripCard';
-import { CourierField } from '../ui/TripDialog';
-import { ChatButton } from '../ui/WhatsAppButton';
-import { useBecoming, useItemsText } from './Bookings';
+import { useBecoming } from './Bookings';
 
-/** Menerima permintaan: siapa orangnya, kapan dijemput, dan siapa kurirnya. */
+/** Menerima permintaan: siapa kurirnya, dan siapa orangnya bila nomornya belum dikenal. */
 function AcceptDialog({ booking, onClose }: { booking: BookingDto; onClose: () => void }) {
   const { branch, now, call, keepTrips, refresh, f } = useSession();
   const t = useT();
@@ -40,7 +45,9 @@ function AcceptDialog({ booking, onClose }: { booking: BookingDto; onClose: () =
   const [fee, setFee] = useState(String(booking.tripFee));
   const [courierId, setCourierId] = useState<string | null>(null);
   const moves = booking.pickup || booking.delivery;
-  const ready = (booking.customerId !== null || isWhoReady(who)) && (!booking.pickup || (schedule.day !== null && schedule.slot !== null));
+  const planned = f.schedule(schedule.day, schedule.slot, now);
+  const ready = (booking.customerId !== null || isWhoReady(who)) && (!booking.pickup || planned !== null);
+  const time = <ScheduleFields value={schedule} onChange={setSchedule} now={now} timezone={branch.timezone} kept={booking} />;
   const save = () =>
     submit(async () => {
       const customer = booking.customerId ? { id: booking.customerId } : whoInput(who, customerId);
@@ -54,17 +61,34 @@ function AcceptDialog({ booking, onClose }: { booking: BookingDto; onClose: () =
       onClose();
     });
   return (
-    <FormSheet title={t.booking.acceptTitle(booking.name)} action={t.booking.accept} busy={busy} failure={failure} blocked={!ready} onSubmit={() => void save()} onClose={onClose}>
+    <FormSheet
+      title={booking.pickup ? t.booking.who : t.booking.acceptTitle(booking.name)}
+      action={booking.pickup && planned ? t.booking.planAction(f.mid(planned)) : t.booking.accept}
+      icon={<Event />}
+      busy={busy}
+      failure={failure}
+      blocked={!ready}
+      onSubmit={() => void save()}
+      onClose={onClose}
+    >
       {!booking.customerId && (
         <div>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
             {t.booking.matchHint}
           </Typography>
           <CustomerPicker value={who} onChange={setWho} tried={false} />
         </div>
       )}
-      {booking.pickup && <ScheduleFields value={schedule} onChange={setSchedule} now={now} timezone={branch.timezone} kept={booking} />}
-      {booking.pickup && <CourierField value={courierId} onChange={setCourierId} />}
+      {booking.pickup && <CourierField bare value={courierId} onChange={setCourierId} day={schedule.day} />}
+      {booking.pickup &&
+        (booking.day && booking.slot ? (
+          <details className="more">
+            <summary>{t.booking.changeTime}</summary>
+            {time}
+          </details>
+        ) : (
+          time
+        ))}
       {moves && <MoneyField label={t.trip.fee} value={fee} onValue={setFee} helperText={booking.pickup && booking.delivery ? t.booking.feeTwice(f.money((Number(fee) || 0) * 2)) : t.trip.feeHint} />}
       {!moves && <Alert severity="info">{t.booking.acceptPlain}</Alert>}
     </FormSheet>
@@ -73,13 +97,13 @@ function AcceptDialog({ booking, onClose }: { booking: BookingDto; onClose: () =
 
 function Detail({ booking }: { booking: BookingDto }) {
   const { boot, branch, trips, customer, f, now, online, call, keepTrips } = useSession();
-  const t = useT();
+  const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
-  const items = useItemsText();
   const becoming = useBecoming().has(booking.id);
-  const [dialog, setDialog] = useState<'accept' | 'refuse' | null>(null);
+  const [dialog, setDialog] = useState<'accept' | 'refuse' | 'track' | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const fresh = booking.status === 'new';
   const open = isOpenBooking(booking.status) && !becoming;
   const rides = trips.filter((x) => x.bookingId === booking.id);
   const pickup = rides.find((x) => x.kind === 'pickup');
@@ -94,114 +118,104 @@ function Detail({ booking }: { booking: BookingDto }) {
     }
     setBusy(false);
   };
-  const rows: { label: string; value: ReactNode }[] = [
-    { label: t.orderForm.phone, value: booking.phone },
-    { label: t.orderForm.services, value: `${items(booking)} (${t.speeds[booking.speed]})` },
-    { label: t.booking.arrives, value: booking.pickup ? t.booking.pickupAt(f.schedule(booking.day, booking.slot, now) ?? t.schedule.none) : t.booking.selfDrop },
-    { label: t.booking.returns, value: booking.delivery ? t.booking.deliverHome : t.booking.selfCollect },
-    ...(booking.address ? [{ label: t.booking.address, value: booking.address }] : []),
-    ...(booking.pickup || booking.delivery ? [{ label: t.trip.fee, value: booking.tripFee ? f.money(booking.tripFee) : t.trip.free }] : []),
+  const legs = Number(booking.pickup) + Number(booking.delivery);
+  const facts = [
+    { label: t.trip.kinds.pickup, value: booking.pickup ? (f.schedule(booking.day, booking.slot, now) ?? t.schedule.none) : t.booking.selfDrop },
+    { label: t.booking.returnTrip, value: booking.delivery ? t.booking.yes : t.booking.no },
+    ...(legs ? [{ label: legs === 2 ? t.booking.feeBoth : t.trip.fee, value: booking.tripFee ? f.money(booking.tripFee * legs) : t.trip.free }] : []),
+    ...(booking.speed === 'express' ? [{ label: t.orderForm.speed, value: t.speeds.express }] : []),
     ...(booking.promoCode ? [{ label: t.orderForm.promo, value: booking.promoCode }] : []),
-    ...(booking.note ? [{ label: t.orderForm.note, value: booking.note }] : []),
-    { label: t.booking.source, value: `${t.booking.sources[booking.source]} · ${f.when(booking.createdAt, now)}` },
     ...(booking.handledBy ? [{ label: t.booking.handledBy, value: booking.handledBy }] : []),
   ];
   const known = booking.customerId ? customer(booking.customerId) : undefined;
+  const number = waNumber(booking.phone);
+  const weigh = () => go(`/new/booking/${booking.id}`);
+  const refuseLabel = fresh ? t.booking.refuse : t.booking.cancel;
 
   return (
     <>
-      <Stack direction="row" spacing={0.75} sx={{ mt: 1 }}>
-        <Chip size="small" color={booking.status === 'new' ? 'primary' : 'default'} label={t.booking.statuses[booking.status]} />
-        {becoming && <Chip size="small" label={t.tag.waiting} />}
-      </Stack>
-      {booking.reason && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-          {booking.reason}
-        </Alert>
-      )}
-      {booking.status === 'new' && booking.source === 'public' && (
-        <Alert severity="info" sx={{ mt: 2 }}>
-          {t.booking.publicHint}
-        </Alert>
-      )}
-      <Box component="dl" sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, px: 2, py: 1, my: 2, '& dt': { color: 'text.secondary', fontSize: '0.875rem', mt: 1 }, '& dd': { m: 0, fontWeight: 700, overflowWrap: 'anywhere', whiteSpace: 'pre-line' } }}>
-        {rows.map((r) => (
-          <div key={r.label}>
-            <dt>{r.label}</dt>
-            <dd>{r.value}</dd>
-          </div>
-        ))}
-      </Box>
-
-      <Stack spacing={1}>
-        {booking.status === 'new' && open && (
-          <Tip title={t.booking.acceptTip}>
-            <Button variant="contained" size="large" startIcon={<CheckRounded />} disabled={!online || busy} onClick={() => setDialog('accept')} sx={{ minHeight: 56 }}>
-              {t.booking.accept}
-            </Button>
-          </Tip>
+      <PageHead title={booking.name} sub={`${t.booking.sources[booking.source]} · ${f.brief(booking.createdAt, now)}`} onBack={() => back('/bookings')} />
+      <div className="rows">
+        {!fresh && <span className="pill" style={{ justifySelf: 'start' }}>{becoming ? t.tag.waiting : t.booking.statuses[booking.status]}</span>}
+        {booking.reason && <Alert severity="warning">{booking.reason}</Alert>}
+        {fresh && booking.source === 'public' && <Alert severity="info">{t.booking.publicHint}</Alert>}
+        <Facts rows={facts} />
+        {booking.address && <Row icon={<Place />} title={booking.address} sub={booking.pin ? t.trip.pinSaved : t.trip.mapHint} href={mapLink(booking.address, booking.pin)} external />}
+        {booking.items.map((i) => {
+          const service = boot.services.find((s) => s.id === i.serviceId);
+          return service && <Row key={i.serviceId} icon={serviceIcon(service)} title={localName(service, lang)} sub={i.qtyCenti ? `${f.qty(i.qtyCenti)} ${t.units[service.unit]}` : t.booking.unweighed} />;
+        })}
+        {booking.note && (
+          <Alert severity="warning" sx={{ whiteSpace: 'pre-line' }}>
+            {booking.note}
+          </Alert>
         )}
-        {open && (
-          <Tip title={t.booking.weighTip}>
-            <Button variant={booking.status === 'new' ? 'outlined' : 'contained'} size="large" startIcon={<ScaleOutlined />} onClick={() => go(`/new/booking/${booking.id}`)} sx={{ minHeight: 56 }}>
-              {t.booking.weigh}
-            </Button>
-          </Tip>
-        )}
-        {booking.orderId && (
-          <Tip title={t.booking.openOrderTip}>
-            <Button variant="contained" size="large" startIcon={<ReceiptLongOutlined />} onClick={() => go(`/order/${booking.orderId}`)} sx={{ minHeight: 56 }}>
-              {t.sync.openOrder}
-            </Button>
-          </Tip>
-        )}
-        {booking.status !== 'done' && (
-          <ChatButton size="large" phone={booking.phone} text={bookingText(shop, booking, pickup, sharedTrackLink(booking.track))} label={t.booking.chat[booking.status === 'new' ? 'ask' : open ? 'accepted' : 'refused']} tip={t.contact.tip} sx={{ minHeight: 56 }} />
-        )}
-        {known && (
-          <Tip title={t.booking.openCustomerTip}>
-            <Button startIcon={<PersonOutlined />} href={`#/customers/${known.id}`}>
-              {t.booking.openCustomer}
-            </Button>
-          </Tip>
-        )}
-        {open && (
-          <Tip title={t.booking.refuseTip}>
-            <Button color="error" startIcon={<BlockIcon />} disabled={!online || busy} onClick={() => setDialog('refuse')}>
-              {booking.status === 'new' ? t.booking.refuse : t.booking.cancel}
-            </Button>
-          </Tip>
-        )}
-      </Stack>
-      {!online && open && (
-        <Alert severity="info" sx={{ mt: 2 }}>
-          {t.booking.needsServer}
-        </Alert>
-      )}
-      {booking.status !== 'done' && !becoming && (
-        <Block title={t.track.title}>
-          <TrackLink booking={booking} />
-        </Block>
-      )}
+        {booking.status !== 'done' &&
+          (number ? (
+            <Row icon={<Chat />} title={t.booking.chat[fresh ? 'ask' : open ? 'accepted' : 'refused']} sub={booking.phone} href={waLink(number, bookingText(shop, booking, pickup, sharedTrackLink(booking.track)))} external />
+          ) : (
+            <Alert severity="warning">
+              {booking.phone}: {t.orderForm.phoneNotWa}
+            </Alert>
+          ))}
+        {fresh && open && <Row icon={<Scale />} title={t.booking.weigh} sub={t.booking.weighTip} onClick={weigh} />}
+        {known && <Row icon={<Person />} title={t.booking.openCustomer} sub={t.booking.openCustomerTip} href={`#/customers/${known.id}`} />}
+        {booking.status !== 'done' && !becoming && <Row icon={<LinkIcon />} title={t.track.title} sub={t.track.requestHint} onClick={() => setDialog('track')} />}
+        {!online && open && <Alert severity="info">{t.booking.needsServer}</Alert>}
+      </div>
       {rides.length > 0 && (
         <Block title={t.trip.tab}>
           <Stack spacing={1.25}>
-            {rides.map((x) => (
+            {[...rides].sort((a, b) => Number(b.kind === 'pickup') - Number(a.kind === 'pickup')).map((x) => (
               <TripCard key={x.id} trip={x} bare />
             ))}
           </Stack>
         </Block>
       )}
+
+      {booking.orderId ? (
+        <Dock>
+          <Tip title={t.booking.openOrderTip}>
+            <Button fullWidth variant="contained" size="large" startIcon={<ReceiptLong />} onClick={() => go(`/order/${booking.orderId}`)}>
+              {t.sync.openOrder}
+            </Button>
+          </Tip>
+        </Dock>
+      ) : (
+        open && (
+          <Dock
+            second={
+              <Tip title={t.booking.refuseTip}>
+                <Button fullWidth variant="outlined" size="large" startIcon={<Close />} disabled={!online || busy} onClick={() => setDialog('refuse')}>
+                  {refuseLabel}
+                </Button>
+              </Tip>
+            }
+          >
+            {fresh ? (
+              <Tip title={t.booking.acceptTip}>
+                <Button fullWidth variant="contained" size="large" startIcon={<CheckRounded />} disabled={!online || busy} onClick={() => setDialog('accept')}>
+                  {t.booking.accept}
+                </Button>
+              </Tip>
+            ) : (
+              <Tip title={t.booking.weighTip}>
+                <Button fullWidth variant="contained" size="large" startIcon={<Scale />} onClick={weigh}>
+                  {t.booking.weigh}
+                </Button>
+              </Tip>
+            )}
+          </Dock>
+        )
+      )}
       {dialog === 'accept' && <AcceptDialog booking={booking} onClose={() => setDialog(null)} />}
-      <ConfirmDialog
-        open={dialog === 'refuse'}
-        title={(booking.status === 'new' ? t.booking.refuseTitle : t.booking.cancelTitle)(booking.name)}
-        confirmLabel={booking.status === 'new' ? t.booking.refuse : t.booking.cancel}
-        stayLabel={booking.status === 'new' ? undefined : t.common.dontCancel}
-        onClose={() => setDialog(null)}
-        onConfirm={() => void refuse()}
-      >
-        <Typography sx={{ mb: 2 }}>{t.booking.refuseBody}</Typography>
+      {dialog === 'track' && (
+        <Sheet title={t.track.title} onClose={() => setDialog(null)}>
+          <TrackLink booking={booking} />
+        </Sheet>
+      )}
+      <ConfirmDialog open={dialog === 'refuse'} title={(fresh ? t.booking.refuseTitle : t.booking.cancelTitle)(booking.name)} confirmLabel={refuseLabel} stayLabel={fresh ? undefined : t.common.dontCancel} onClose={() => setDialog(null)} onConfirm={() => void refuse()}>
+        <Typography sx={{ mb: 2, fontSize: 'inherit' }}>{t.booking.refuseBody}</Typography>
         <TextField label={t.booking.refuseReason} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
       </ConfirmDialog>
     </>
@@ -239,24 +253,9 @@ export function WithBooking({ id, children }: { id: string; children: (booking: 
 }
 
 export function BookingPage({ id }: { id: string }) {
-  const t = useT();
   return (
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
-      <WithBooking id={id}>
-        {(booking) => (
-          <>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <IconAction label={t.common.back} onClick={() => (history.length > 1 ? history.back() : go('/bookings'))}>
-                <ArrowBack />
-              </IconAction>
-              <Typography variant="h1" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                {booking.name}
-              </Typography>
-            </Stack>
-            <Detail booking={booking} />
-          </>
-        )}
-      </WithBooking>
+      <WithBooking id={id}>{(booking) => <Detail booking={booking} />}</WithBooking>
     </Box>
   );
 }

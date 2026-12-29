@@ -1,15 +1,14 @@
 import ChevronLeft from '@mui/icons-material/ChevronLeft';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import { Alert, Box, Stack, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
 import { addDays, addMonths, dayOf, dayStart, monthOf } from '../../../shared/days';
 import { replace } from '../lib/router';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
-import { IconAction } from '../ui/common';
+import { IconAction, PageHead, roundAction } from '../ui/common';
 import { Expenses } from './money/Expenses';
 import { Receivables } from './money/Receivables';
-import { Report } from './money/Report';
+import { Report, ReportDetails } from './money/Report';
 import { Supplies } from './money/Supplies';
 
 export interface Period {
@@ -24,6 +23,7 @@ export interface Period {
 /** Periode dari alamat halaman; yang tidak masuk akal atau belum terjadi kembali ke hari atau bulan ini. */
 export function usePeriod(key: string | undefined, fallback: 'day' | 'month'): Period {
   const { branch, now, f } = useSession();
+  const t = useT();
   const today = dayOf(now, branch.timezone);
   const isDay = !!key && /^20\d\d-\d\d-\d\d$/.test(key) && !Number.isNaN(Date.parse(key));
   const isMonth = !!key && /^20\d\d-(0[1-9]|1[0-2])$/.test(key);
@@ -33,49 +33,47 @@ export function usePeriod(key: string | undefined, fallback: 'day' | 'month'): P
     return { key: range.from.slice(0, 7), month: true, ...range, label: f.month(noon(range.from)) };
   }
   const day = isDay && key <= today ? key : today;
-  return { key: day, month: false, from: day, to: day, label: f.date(noon(day).toISOString()) };
+  return { key: day, month: false, from: day, to: day, label: day === today ? `${t.common.today}, ${f.dayMonth(noon(day))}` : f.day(day, null) };
 }
 
 /** Mundur dan maju satu hari atau satu bulan, tidak sampai ke masa depan. */
-export function PeriodNav({ period, base, children }: { period: Period; base: string; children?: ReactNode }) {
+export function PeriodNav({ period, base }: { period: Period; base: string }) {
   const { branch, now } = useSession();
   const t = useT();
   const today = dayOf(now, branch.timezone);
   const step = (n: 1 | -1) => replace(`${base}/${period.month ? addMonths(period.from, n).slice(0, 7) : addDays(period.from, n)}`);
   return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', my: 2, maxWidth: 560 }}>
-      <IconAction label={period.month ? t.money.previousMonth : t.money.previousDay} onClick={() => step(-1)} sx={{ border: 1, borderColor: 'divider' }}>
-        <ChevronLeft />
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', my: 1.5, maxWidth: 560 }}>
+      <IconAction label={period.month ? t.money.previousMonth : t.money.previousDay} onClick={() => step(-1)} sx={roundAction}>
+        <ChevronLeft fontSize="small" />
       </IconAction>
-      <Box sx={{ flex: 1, textAlign: 'center' }} aria-live="polite">
-        <Typography variant="h2" component="p">
-          {period.label}
-        </Typography>
-        {children}
-      </Box>
-      <IconAction label={period.month ? t.money.nextMonth : t.money.nextDay} disabled={period.to >= today} onClick={() => step(1)} sx={{ border: 1, borderColor: 'divider' }}>
-        <ChevronRight />
+      <Typography variant="h2" component="p" aria-live="polite" sx={{ flex: 1, textAlign: 'center' }}>
+        {period.label}
+      </Typography>
+      <IconAction label={period.month ? t.money.nextMonth : t.money.nextDay} disabled={period.to >= today} onClick={() => step(1)} sx={roundAction}>
+        <ChevronRight fontSize="small" />
       </IconAction>
     </Stack>
   );
 }
 
-/** Owner: laporan, pengeluaran, piutang. Admin: pengeluaran yang dicatatnya sendiri dan piutang. */
+/** Owner: laporan, pengeluaran, piutang, bahan. Admin: tanpa laporan, dan hanya pengeluaran yang dicatatnya sendiri. */
 export function Money({ tab, period }: { tab?: string; period?: string }) {
   const { isOwner } = useSession();
   const t = useT();
   const tabs = [
     ...(isOwner ? [{ id: 'report', label: t.money.report }] : []),
-    { id: 'expenses', label: t.money.expenses },
+    { id: 'expenses', label: t.money.tabExpenses },
     { id: 'owed', label: t.money.owed },
     { id: 'stock', label: t.money.stock },
   ];
   const wanted = tab ?? tabs[0].id;
   const current = tabs.some((x) => x.id === wanted) ? wanted : null;
+  if (isOwner && wanted === 'detail') return <ReportDetails period={period} />;
   return (
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
-      <Typography variant="h1">{t.money.title}</Typography>
-      <nav className="sub-tabs" aria-label={t.money.title} style={{ gridTemplateColumns: `repeat(${tabs.length}, auto)`, justifyContent: 'space-between' }}>
+      <PageHead title={t.money.title} />
+      <nav className="sub-tabs" aria-label={t.money.title} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))`, marginTop: 0 }}>
         {tabs.map((x) => (
           <a key={x.id} href={`#/money/${x.id}`} aria-current={x.id === current ? 'page' : undefined}>
             {x.label}

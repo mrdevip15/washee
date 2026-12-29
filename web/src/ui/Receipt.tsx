@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import type { Lang } from '../../../shared/domain';
 import { DICTIONARIES } from '../../../shared/i18n';
 import type { Nota } from '../../../shared/nota';
-import { numberFont } from './theme';
 
 function Row({ label, value, strong }: { label: ReactNode; value: ReactNode; strong?: boolean }) {
   return (
@@ -26,7 +25,7 @@ export function Receipt({ nota, lang, extra }: { nota: Nota; lang: Lang; extra?:
             {nota.demoMark}
           </Typography>
         )}
-        <Typography sx={{ fontFamily: numberFont, fontWeight: 700, fontSize: '3.2rem', lineHeight: 1.1, mt: 0.5 }}>{nota.tag}</Typography>
+        <Typography sx={{ fontWeight: 800, fontSize: nota.tag ? '3.2rem' : '1.6rem', lineHeight: 1.1, mt: 0.5, overflowWrap: 'anywhere' }}>{nota.tag ?? nota.customer}</Typography>
         {nota.tagPending && <Typography variant="body2">{nota.tagPending}</Typography>}
       </Box>
       <Typography sx={{ textAlign: 'center', fontWeight: 700, overflowWrap: 'anywhere' }}>{nota.greeting}</Typography>

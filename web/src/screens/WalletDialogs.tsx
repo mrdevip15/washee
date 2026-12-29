@@ -5,14 +5,18 @@ import type { CustomerDetailDto, CustomerDto, PackageDto } from '../../../shared
 import type { PayMethod } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
 import { newId } from '../lib/id';
+import { buzz } from '../lib/motion';
 import { useSubmit } from '../lib/submit';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
+import { Chips } from '../ui/Chips';
+import { Facts } from '../ui/common';
 import { FormSheet } from '../ui/FormSheet';
 import { MoneyField } from '../ui/MoneyField';
 import { QrisCode } from '../ui/QrisCode';
-import { MethodPicker } from './OrderDialogs';
+import { MethodPicker } from '../ui/PayDialog';
+import { green } from '../ui/theme';
 
 export type WalletAction = 'topup' | 'package' | 'redeem' | 'withdraw';
 interface Props {
@@ -36,6 +40,10 @@ function useWalletCall({ customer, onClose, onDone }: Props) {
   return { ...state, id, send };
 }
 
+/** Nominal yang paling sering dititipkan. */
+const PRESETS = [50_000, 100_000, 200_000];
+const OTHER = 'other';
+
 /** Isi saldo boleh saat sambungan putus: uangnya sudah diterima, dan ikut antre seperti pembayaran. */
 export function TopUpDialog({ customer, onClose }: { customer: CustomerDto; onClose: () => void }) {
   const { f, save } = useSession();
@@ -43,24 +51,25 @@ export function TopUpDialog({ customer, onClose }: { customer: CustomerDto; onCl
   const { notify } = useToast();
   const { busy, failure, submit } = useSubmit();
   const [id] = useState(newId);
-  const [amount, setAmount] = useState('');
+  const [preset, setPreset] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
   const [method, setMethod] = useState<PayMethod>('cash');
-  const value = Number(amount) || 0;
+  const value = Number(preset === OTHER ? typed : preset) || 0;
   const run = () =>
     submit(async () => {
       const { queued } = await save({ orderId: customer.id, id, op: { kind: 'topup', body: { method, amount: value }, view: { name: customer.name } } });
+      buzz();
       notify(queued ? t.wallet.pendingTopUp(f.money(value)) : t.wallet.toppedUp(f.money(value)));
       onClose();
     });
   return (
-    <FormSheet title={t.wallet.topUpTitle(customer.name)} action={t.wallet.topUpAction(f.money(value))} busy={busy} failure={failure} blocked={!value} onSubmit={() => void run()} onClose={onClose}>
-      <Typography>
-        {t.wallet.balanceNow} <b>{f.money(customer.balance)}</b>
-      </Typography>
+    <FormSheet title={t.wallet.topUp} action={t.wallet.topUpAction} busy={busy} failure={failure} blocked={!value} onSubmit={() => void run()} onClose={onClose}>
+      <Chips label={t.wallet.amount} options={[...PRESETS.map((n) => ({ value: String(n), label: f.money(n) })), { value: OTHER, label: t.wallet.other }]} value={preset} onChange={setPreset} />
+      {preset === OTHER && <MoneyField label={t.wallet.amount} value={typed} onValue={setTyped} />}
       <MethodPicker value={method} onChange={setMethod} label={t.pay.method} />
-      <MoneyField label={t.wallet.amount} value={amount} onValue={setAmount} />
+      <Facts rows={[{ label: customer.name, value: f.money(customer.balance) }, { label: t.wallet.becomes, value: f.money(customer.balance + value), color: green }]} />
       {method === 'qris' ? <QrisCode amount={value} /> : method !== 'cash' && <Alert severity="info">{t.pay.transferHint}</Alert>}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {t.wallet.topUpHint}
       </Typography>
     </FormSheet>
@@ -92,7 +101,7 @@ export function WithdrawDialog(props: Props) {
         {t.wallet.balanceNow} <b>{f.money(customer.balance)}</b>
       </Typography>
       <MethodPicker value={method} onChange={setMethod} label={t.refund.method} />
-      <MoneyField label={t.refund.amount} value={amount} onValue={setAmount} error={tooMuch} helperText={tooMuch ? t.errors.BALANCE_TOO_LOW : ' '} />
+      <MoneyField label={t.refund.amount} value={amount} onValue={setAmount} error={tooMuch} helperText={tooMuch ? t.errors.BALANCE_TOO_LOW : undefined} />
       <TextField label={t.refund.reason} value={reason} onChange={(e) => setReason(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
     </FormSheet>
   );

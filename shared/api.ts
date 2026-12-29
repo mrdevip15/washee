@@ -11,6 +11,7 @@ import type {
   SupplyUnit,
   OrderIntent,
   OrderPayMethod,
+  PaidSticker,
   PayMethod,
   QrisWhen,
   Role,
@@ -61,6 +62,9 @@ export interface RulesDto {
   bookingPublic: boolean;
   tripFee: number;
   detailStages: boolean;
+  /** False = nomor tag tidak ditampilkan di mana pun, termasuk ke pelanggan. */
+  tagNumbers: boolean;
+  paidSticker: PaidSticker;
 }
 
 export interface PromoDto extends PromoRule {
@@ -553,7 +557,7 @@ export interface PublicShopDto {
 
 /** Isi link lacak: satu pesanan, atau permintaan yang belum menjadi pesanan. */
 export interface TrackDto {
-  shop: { name: string; demo: boolean; lang: Lang; detailStages: boolean };
+  shop: { name: string; demo: boolean; lang: Lang; detailStages: boolean; tagNumbers: boolean; paidSticker: PaidSticker };
   branch: BranchDto;
   customerName: string;
   order: PublicOrderDto | null;

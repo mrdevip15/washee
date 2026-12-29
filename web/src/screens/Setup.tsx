@@ -1,14 +1,14 @@
 import Add from '@mui/icons-material/Add';
-import ArrowBack from '@mui/icons-material/ArrowBack';
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import Person from '@mui/icons-material/Person';
 import { Alert, Box, Button, Checkbox, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { BootDto } from '../../../shared/api';
 import { TIMEZONE_ABBR } from '../../../shared/domain';
-import { BRAND, formatters, localName } from '../../../shared/i18n';
+import { formatters, localName } from '../../../shared/i18n';
 import { USERNAME_PATTERN } from '../../../shared/pin';
 import { SERVICE_PRESETS } from '../../../shared/presets';
 import type { ProfileInput, ServiceInput, StaffCreateInput } from '../../../shared/schemas';
@@ -18,7 +18,7 @@ import { tab } from '../lib/storage';
 import { useApp } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Art, ConfirmDialog, IconAction, LanguagePicker, Tip } from '../ui/common';
+import { Art, ConfirmDialog, Dock, IconAction, LanguagePicker, PageHead, StepBar, Tip } from '../ui/common';
 import { isPinPairReady, NO_PIN, PinFields } from '../ui/PinFields';
 import { isProfileReady, newProfile, ProfileFields } from '../ui/ProfileFields';
 import { NEW_SERVICE, ServiceDialog } from '../ui/ServiceDialog';
@@ -48,31 +48,32 @@ const savedDraft = (): Draft | null => {
 function Welcome({ onStart }: { onStart: () => void }) {
   const { t, lang, setLang } = useLanguage();
   return (
-    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 2, py: 3, textAlign: 'center' }}>
+    <Box component="main" sx={{ maxWidth: 420, mx: 'auto', px: 'var(--pad)', py: 3, textAlign: 'center' }}>
       <Art name="shop" width={220} />
       <Typography variant="h1" sx={{ mt: 2 }}>
         {t.welcome.title}
       </Typography>
-      <Typography color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+      <Typography color="textSecondary" sx={{ mt: 1, mb: 3 }}>
         {t.welcome.subtitle}
       </Typography>
       <Typography sx={{ fontWeight: 700, mb: 1 }}>{t.common.chooseLanguage}</Typography>
       <LanguagePicker value={lang} onChange={setLang} label={t.common.chooseLanguage} />
-      <Tip title={t.welcome.startTip}>
-        <Button
-          variant="contained"
-          size="large"
-          fullWidth
-          endIcon={<ArrowForward />}
-          onClick={() => {
-            setLang(lang);
-            onStart();
-          }}
-          sx={{ mt: 3, minHeight: 56 }}
-        >
-          {t.welcome.start}
-        </Button>
-      </Tip>
+      <Dock>
+        <Tip title={t.welcome.startTip}>
+          <Button
+            variant="contained"
+            size="large"
+            fullWidth
+            startIcon={<ArrowForward />}
+            onClick={() => {
+              setLang(lang);
+              onStart();
+            }}
+          >
+            {t.welcome.start}
+          </Button>
+        </Tip>
+      </Dock>
     </Box>
   );
 }
@@ -80,33 +81,23 @@ function Welcome({ onStart }: { onStart: () => void }) {
 const STEPS = ['code', 'profile', 'services', 'owner', 'staff', 'review'] as const;
 type Step = (typeof STEPS)[number];
 
-/** Langkahnya digambar sebagai tag klaim bernomor, bahasa visual yang sama dengan pesanan. */
-function StepHead({ step }: { step: Step }) {
+/** Judul langkahnya mendapat fokus setiap kali langkahnya berganti. */
+function StepTitle({ step }: { step: Step }) {
   const t = useT();
-  const now = STEPS.indexOf(step) + 1;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
     heading.current?.focus();
   }, [step]);
   return (
-    <div className="step-tag">
-      <span className="tag-stub" style={{ background: '#ffd75e' }} aria-hidden>
-        <span className="tag-hole" />
-        <span className="tag-no">{now}</span>
-      </span>
-      <Box sx={{ p: 1.5, minWidth: 0 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-          {t.setup.step(now, STEPS.length)}
-        </Typography>
-        <Typography variant="h1" ref={heading} tabIndex={-1} sx={{ outline: 0 }}>
-          {t.setup[`${step}Title`]}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {t.setup[`${step}Hint`]}
-        </Typography>
-      </Box>
-    </div>
+    <>
+      <Typography variant="h1" component="h2" ref={heading} tabIndex={-1} sx={{ outline: 0 }}>
+        {t.setup[`${step}Title`]}
+      </Typography>
+      <Typography color="textSecondary" sx={{ mt: 0.5, mb: 2, fontSize: '0.875rem' }}>
+        {t.setup[`${step}Hint`]}
+      </Typography>
+    </>
   );
 }
 
@@ -211,17 +202,17 @@ export function Setup() {
       <>
         <Stack spacing={1} role="group" aria-label={t.setup.servicesTitle}>
           {draft.services.map((s) => (
-            <Box key={s.id} sx={{ display: 'flex', alignItems: 'center', pr: 0.5, border: 2, borderColor: s.picked ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+            <Box key={s.id} sx={{ display: 'flex', alignItems: 'center', pr: 0.5, border: 2, borderColor: s.picked ? 'primary.main' : 'divider', borderRadius: '14px', bgcolor: 'background.paper' }}>
               <Box component="label" sx={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, py: 0.75, pl: 0.5, cursor: 'pointer' }}>
                 <Checkbox checked={s.picked} onChange={(_, on) => setService({ ...s, picked: on })} sx={{ p: 1.5 }} />
                 <Box component="span" sx={{ minWidth: 0 }}>
                   <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
                     {localName(s, lang)}
                   </Typography>
-                  <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+                  <Typography component="span" variant="body2" color="textSecondary" sx={{ display: 'block' }}>
                     {price(s)}
                   </Typography>
-                  <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+                  <Typography component="span" variant="body2" color="textSecondary" sx={{ display: 'block' }}>
                     {s.priceExpress === null ? t.service.noExpress : `${t.speeds.express} ${f.money(s.priceExpress)} · ${t.hours(s.hoursExpress!)}`}
                   </Typography>
                 </Box>
@@ -243,13 +234,13 @@ export function Setup() {
       </>
     ),
     owner: () => (
-      <Stack spacing={0.5}>
+      <Stack spacing={1.5}>
         <TextField
           label={t.staff.name}
           value={draft.owner.name}
           onChange={(e) => patch({ owner: { ...draft.owner, name: e.target.value } })}
           error={tried && !draft.owner.name.trim()}
-          helperText={tried && !draft.owner.name.trim() ? t.profile.required : ' '}
+          helperText={tried && !draft.owner.name.trim() ? t.profile.required : undefined}
           fullWidth
           slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'name' } }}
         />
@@ -261,7 +252,6 @@ export function Setup() {
           helperText={!tried ? t.staff.usernameHint : usernameTaken ? t.errors.USERNAME_TAKEN : USERNAME_PATTERN.test(username) ? t.staff.usernameHint : t.staff.usernameInvalid}
           fullWidth
           slotProps={{ htmlInput: { maxLength: 32, autoComplete: 'username', autoCapitalize: 'none', spellCheck: false } }}
-          sx={{ pb: 1.5 }}
         />
         <PinFields value={pins} onChange={setPins} tried={tried} />
       </Stack>
@@ -269,17 +259,18 @@ export function Setup() {
     staff: () => (
       <>
         {staff.length === 0 ? (
-          <Typography color="text.secondary">{t.setup.staffEmpty}</Typography>
+          <Typography color="textSecondary">{t.setup.staffEmpty}</Typography>
         ) : (
           <Stack spacing={1}>
             {staff.map((s) => (
               <Box key={s.id} className="menu-row">
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 800 }}>{s.name}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {[s.username, t.roles[s.role], s.jobTitle].filter(Boolean).join(' · ')}
-                  </Typography>
-                </Box>
+                <span className="row-icon">
+                  <Person />
+                </span>
+                <span className="row-text">
+                  <span className="row-title">{s.name}</span>
+                  <span className="row-sub">{[s.username, t.roles[s.role], s.jobTitle].filter(Boolean).join(' · ')}</span>
+                </span>
                 <IconAction label={t.staff.remove(s.name)} onClick={() => setRemoving(s)}>
                   <DeleteOutlined />
                 </IconAction>
@@ -324,34 +315,32 @@ export function Setup() {
 
   const index = STEPS.indexOf(step);
   return (
-    <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 2, pt: 2 }}>
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}>
-        <Typography variant="h2" component="p">
-          {BRAND}
-        </Typography>
-        <LanguagePicker compact value={lang} onChange={setLang} label={t.common.language} />
-      </Stack>
-      <StepHead step={step} />
+    <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 'var(--pad)', pt: 2 }}>
+      <PageHead
+        title={t.setup.title}
+        sub={t.setup.step(index + 1, STEPS.length)}
+        onBack={() => !busy && (index ? show(STEPS[index - 1]) : setWelcome(true))}
+        actions={<LanguagePicker compact value={lang} onChange={setLang} label={t.common.language} />}
+      />
+      <StepBar at={index + 1} of={STEPS.length} />
 
       <Box component="form" noValidate onSubmit={submit}>
-        <Box sx={{ pt: 3, pb: 2 }}>{content[step]()}</Box>
+        <div key={step} className="step-in">
+          <StepTitle step={step} />
+          {content[step]()}
+        </div>
         {failure !== null && (
-          <Alert severity="error" sx={{ mb: 2 }}>
+          <Alert severity="error" sx={{ mt: 2 }}>
             {errorText(t, failure)}
           </Alert>
         )}
-        <Stack direction="row" spacing={1} sx={{ position: 'sticky', bottom: 0, zIndex: 2, mx: -2, px: 2, pt: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom))', bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider' }}>
-          <Tip title={t.setup.backTip}>
-            <Button variant="outlined" size="large" startIcon={<ArrowBack />} onClick={() => (index ? show(STEPS[index - 1]) : setWelcome(true))} disabled={busy} sx={{ minHeight: 56, flexShrink: 0 }}>
-              {t.common.back}
-            </Button>
-          </Tip>
+        <Dock>
           <Tip title={step === 'review' ? t.setup.finishTip : t.setup.nextTip}>
-            <Button type="submit" variant="contained" size="large" fullWidth loading={busy} loadingPosition="end" endIcon={step === 'review' ? <CheckRounded /> : <ArrowForward />} sx={{ minHeight: 56 }}>
+            <Button type="submit" variant="contained" size="large" fullWidth loading={busy} loadingPosition="start" startIcon={step === 'review' ? <CheckRounded /> : <ArrowForward />}>
               {step === 'review' ? t.setup.finish : t.common.next}
             </Button>
           </Tip>
-        </Stack>
+        </Dock>
       </Box>
 
       {serviceOpen && (

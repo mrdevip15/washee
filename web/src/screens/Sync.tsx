@@ -1,9 +1,10 @@
 /** Perubahan di perangkat ini yang belum diterima server: yang tinggal menunggu, dan yang butuh keputusan. */
-import ArrowBack from '@mui/icons-material/ArrowBack';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import CloudSyncOutlined from '@mui/icons-material/CloudSyncOutlined';
 import DeleteOutline from '@mui/icons-material/DeleteOutlined';
+import OpenInNew from '@mui/icons-material/OpenInNew';
 import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
+import Schedule from '@mui/icons-material/Schedule';
 import SendOutlined from '@mui/icons-material/SendOutlined';
 import { Alert, Box, Button, Stack, Typography } from '@mui/material';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -15,42 +16,45 @@ import { priceLines, type PricedLine } from '../../../shared/pricing';
 import { tagText } from '../../../shared/temp-code';
 import { isOrderOp, type Op, type OpOf } from '../offline/ops';
 import type { OrderView } from '../offline/project';
-import { go } from '../lib/router';
+import { back } from '../lib/router';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Block, ConfirmDialog, IconAction, Tip } from '../ui/common';
+import { Block, ConfirmDialog, PageHead, Row, Tip } from '../ui/common';
+import { useDisplay } from '../ui/display';
+import { useOrderName } from '../ui/orderName';
 import { useStages } from '../ui/stages';
-
-const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 
 /** Kalimat pendek tentang isi satu perubahan. */
 function useOpText() {
   const { f, order } = useSession();
   const t = useT();
   const stages = useStages();
+  const nameOf = useOrderName();
+  const { tags } = useDisplay();
   return (op: Op): string => {
     const known = order(op.orderId);
-    const tag = tagText({ id: op.orderId, tagNo: known?.tagNo ?? null });
+    const fresh = op.kind === 'create' ? op.view.customer.name : undefined;
+    const who = tags || !(known || fresh) ? t.order.title(tagText({ id: op.orderId, tagNo: known?.tagNo ?? null })) : (fresh ?? nameOf(known!));
     switch (op.kind) {
       case 'create':
-        return t.sync.op.create(tag, op.view.customer.name, f.money(op.body.expectedTotal + (op.view.charge?.fee ?? 0)));
+        return t.sync.op.create(tags ? t.orderForm.stepFor(who, op.view.customer.name) : who, f.money(op.body.expectedTotal + (op.view.charge?.fee ?? 0)));
       case 'update':
-        return t.sync.op.update(tag);
+        return t.sync.op.update(who);
       case 'stage':
-        return t.sync.op.stage(tag, stages.names[op.body.to]);
+        return t.sync.op.stage(who, stages.names[op.body.to]);
       case 'pay':
-        return t.sync.op.pay(tag, f.money(op.body.amount), t.payMethods[op.body.method]);
+        return t.sync.op.pay(who, f.money(op.body.amount), t.payMethods[op.body.method]);
       case 'refund':
-        return t.sync.op.refund(tag, f.money(op.body.amount), t.payMethods[op.body.method]);
+        return t.sync.op.refund(who, f.money(op.body.amount), t.payMethods[op.body.method]);
       case 'drop':
-        return t.sync.op.drop(tag, f.money(op.body.amount));
+        return t.sync.op.drop(who, f.money(op.body.amount));
       case 'cancel':
-        return t.sync.op.cancel(tag);
+        return t.sync.op.cancel(who);
       case 'contact':
-        return t.sync.op.contact(tag);
+        return t.sync.op.contact(who);
       case 'photo':
-        return t.sync.op.photo(tag);
+        return t.sync.op.photo(who);
       case 'expense':
         return t.sync.op.expense(t.expense.categories[op.body.category], f.money(op.body.amount));
       case 'topup':
@@ -82,7 +86,7 @@ function Versions({ rows, mine, theirs }: { rows: { label: string; mine: ReactNo
       </Typography>
       {rows.map((r) => (
         <Box key={r.label} sx={{ gridColumn: '1 / -1', borderTop: '2px dashed', borderColor: 'divider', pt: 1 }}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {r.label}
           </Typography>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 1, '& > *': { overflowWrap: 'anywhere', whiteSpace: 'pre-line' } }}>
@@ -102,6 +106,7 @@ function Versions({ rows, mine, theirs }: { rows: { label: string; mine: ReactNo
 function useDecision(op: Op, server: OrderView | undefined): { reason: string; versions?: ReactNode; choices: Choice[] } {
   const { boot, f, now, outbox, order, customer, trips, ops } = useSession();
   const stages = useStages();
+  const nameOf = useOrderName();
   const { t, lang } = useLanguage();
   const code = op.code ?? 'INTERNAL';
   const again: Choice = { label: t.sync.tryAgain, tip: t.sync.tryAgainTip, icon: <ReplayOutlined />, run: () => outbox.retry(op) };
@@ -221,7 +226,7 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
     return {
       reason: t.sync.stageReason,
       versions,
-      choices: [leave, { label: t.sync.moveStage(stages.names[op.body.to]), tip: t.board.moveTip(tagText(server), stages.names[op.body.to]), icon: <ReplayOutlined />, run: () => outbox.retry(op, { body: { from: server.stage, to: op.body.to } }) }],
+      choices: [leave, { label: t.sync.moveStage(stages.names[op.body.to]), tip: t.board.moveTip(nameOf(server), stages.names[op.body.to]), icon: <ReplayOutlined />, run: () => outbox.retry(op, { body: { from: server.stage, to: op.body.to } }) }],
     };
   }
 
@@ -322,32 +327,34 @@ function CheckCard({ op }: { op: Op }) {
     setBusy(false);
   };
   return (
-    <Box component="article" sx={{ ...card, borderColor: 'error.main' }}>
-      <Typography sx={{ fontWeight: 800 }}>{text(op)}</Typography>
-      <Typography variant="body2" color="text.secondary">
-        {op.by === boot.me.id ? t.sync.byYou : op.byName} · {f.when(op.shownAt, now)}
-      </Typography>
-      <Typography sx={{ mt: 1 }}>{reason}</Typography>
-      {versions}
-      <Stack spacing={1} sx={{ mt: 1.5 }}>
+    <Box component="article">
+      <Box sx={{ bgcolor: 'background.paper', border: 1.5, borderColor: 'error.main', borderRadius: '14px', px: 1.75, py: 1.5 }}>
+        <Typography sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{text(op)}</Typography>
+        <Typography variant="body2" color="textSecondary">
+          {op.by === boot.me.id ? t.sync.byYou : op.byName} · {f.when(op.shownAt, now)}
+        </Typography>
+        <Box sx={{ mt: 1.25, pt: 1.25, borderTop: '1.5px dashed', borderColor: 'divider' }}>
+          <Typography variant="caption" color="textSecondary">
+            {t.sync.reason}
+          </Typography>
+          <Typography sx={{ fontWeight: 600 }}>{reason}</Typography>
+        </Box>
+        {versions}
+      </Box>
+      <Stack spacing={1.25} sx={{ mt: 1.25 }}>
         {choices.map((c, i) => (
           <Tip key={c.label} title={c.tip}>
-            <Button
-              variant={i === 0 && !c.confirm ? 'contained' : 'outlined'}
-              color={c.confirm ? 'error' : 'primary'}
-              startIcon={c.icon}
-              disabled={busy}
-              onClick={() => (c.confirm ? setAsking(c) : void run(c))}
-              sx={{ justifyContent: 'flex-start', textAlign: 'left' }}
-            >
+            <Button size="large" fullWidth variant={i === 0 && !c.confirm ? 'contained' : 'outlined'} color={c.confirm ? 'error' : 'primary'} startIcon={c.icon} disabled={busy} onClick={() => (c.confirm ? setAsking(c) : void run(c))}>
               {c.label}
             </Button>
           </Tip>
         ))}
         {server && (
-          <Button href={`#/order/${op.orderId}`} sx={{ alignSelf: 'flex-start' }}>
-            {t.sync.openOrder}
-          </Button>
+          <Tip title={t.sync.openOrderTip}>
+            <Button size="large" fullWidth startIcon={<OpenInNew />} href={`#/order/${op.orderId}`}>
+              {t.sync.openOrder}
+            </Button>
+          </Tip>
         )}
       </Stack>
       <ConfirmDialog open={!!asking} title={asking?.confirm?.title ?? ''} confirmLabel={asking?.label ?? ''} onClose={() => setAsking(null)} onConfirm={() => asking && void run(asking)}>
@@ -361,18 +368,11 @@ function Waiting({ ops }: { ops: Op[] }) {
   const { f, now } = useSession();
   const text = useOpText();
   return (
-    <Stack component="ol" spacing={0} sx={{ ...card, listStyle: 'none', m: 0, py: 0.5 }}>
-      {ops.map((op, i) => (
-        <Box component="li" key={op.seq} sx={{ py: 1, borderTop: i ? 1 : 0, borderColor: 'divider' }}>
-          <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-            {text(op)}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {op.byName} · {f.when(op.shownAt, now)}
-          </Typography>
-        </Box>
+    <div className="rows">
+      {ops.map((op) => (
+        <Row key={op.seq} icon={<Schedule />} title={text(op)} sub={`${op.byName} · ${f.when(op.shownAt, now)}`} />
       ))}
-    </Stack>
+    </div>
   );
 }
 
@@ -400,34 +400,29 @@ export function Sync() {
 
   return (
     <Box sx={{ maxWidth: 640, mx: 'auto' }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <IconAction label={t.common.back} onClick={() => (history.length > 1 ? history.back() : go('/'))}>
-          <ArrowBack />
-        </IconAction>
-        <Typography variant="h1">{t.sync.title}</Typography>
-      </Stack>
-      <Alert severity={!online ? 'warning' : ops.length ? 'info' : 'success'} sx={{ mt: 2 }}>
-        {!online ? t.sync.statusOffline : ops.length ? t.sync.statusPending : t.sync.statusDone}
-      </Alert>
-      {ops.length > check.length && (
-        <Tip title={t.sync.sendNowTip}>
-          <Button variant="outlined" startIcon={<CloudSyncOutlined />} loading={busy} loadingPosition="start" onClick={() => void send()} sx={{ mt: 1.5 }}>
-            {t.sync.sendNow}
-          </Button>
-        </Tip>
-      )}
-
+      <PageHead title={check.length ? t.sync.check : t.sync.title} onBack={() => back('/')} />
       {check.length > 0 && (
-        <Block title={t.sync.checkTitle(check.length)}>
-          <Typography color="text.secondary" sx={{ mb: 1 }}>
+        <Box component="section" sx={{ mb: 3 }}>
+          <Alert severity="error">
+            <Typography component="h2" sx={{ fontWeight: 800, fontSize: 'inherit' }}>
+              {t.sync.checkTitle(check.length)}
+            </Typography>
             {t.sync.checkHint}
-          </Typography>
-          <Stack spacing={1.5}>
+          </Alert>
+          <Stack spacing={3} sx={{ mt: 1.5 }}>
             {check.map((op) => (
               <CheckCard key={op.seq} op={op} />
             ))}
           </Stack>
-        </Block>
+        </Box>
+      )}
+      {(!online || ops.length !== check.length || !ops.length) && <Alert severity={!online ? 'warning' : ops.length ? 'info' : 'success'}>{!online ? t.sync.statusOffline : ops.length ? t.sync.statusPending : t.sync.statusDone}</Alert>}
+      {ops.length > check.length && (
+        <Tip title={t.sync.sendNowTip}>
+          <Button fullWidth size="large" variant={check.length ? 'outlined' : 'contained'} startIcon={<CloudSyncOutlined />} loading={busy} loadingPosition="start" onClick={() => void send()} sx={{ mt: 1.5 }}>
+            {t.sync.sendNow}
+          </Button>
+        </Tip>
       )}
 
       {mine.length > 0 && (
@@ -438,12 +433,12 @@ export function Sync() {
 
       {[...others].map(([by, list]) => (
         <Block key={by} title={t.sync.othersTitle(list[0].byName, list.length)}>
-          <Typography color="text.secondary" sx={{ mb: 1 }}>
+          <Typography color="textSecondary" sx={{ mb: 1 }}>
             {t.sync.othersHint(list[0].byName)}
           </Typography>
           <Waiting ops={list} />
           <Tip title={t.sync.takeOverTip}>
-            <Button variant="outlined" startIcon={<SendOutlined />} onClick={() => setTaking({ id: by, name: list[0].byName })} sx={{ mt: 1 }}>
+            <Button fullWidth size="large" variant="outlined" startIcon={<SendOutlined />} onClick={() => setTaking({ id: by, name: list[0].byName })} sx={{ mt: 1 }}>
               {t.sync.takeOver(list[0].byName)}
             </Button>
           </Tip>

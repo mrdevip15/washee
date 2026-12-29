@@ -14,9 +14,9 @@ const write = ({ demo, lang }: Shop, ...parts: (string | false | null | undefine
 const wordsOf = (shop: Shop) => ({ t: DICTIONARIES[shop.lang].message, f: formatters(shop.lang, shop.branch.timezone), name: `*${shop.shopName}*` });
 
 /** Link lacak satu pesanan. */
-export function trackText(shop: Shop, customer: string, tag: string, url: string): string {
+export function trackText(shop: Shop, customer: string, tag: string | null, url: string): string {
   const { t, name } = wordsOf(shop);
-  return write(shop, t.track(customer, tag, name), url);
+  return write(shop, tag === null ? t.trackPlain(customer, name) : t.track(customer, tag, name), url);
 }
 
 /** Permintaan dari rumah: sudah diterima, atau ditolak beserta alasannya. */

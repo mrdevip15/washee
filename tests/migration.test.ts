@@ -83,3 +83,19 @@ test('data M2 utuh: totalnya sama, tidak ada saldo atau potongan yang muncul sen
     await close();
   }
 });
+
+test('toko yang sudah berjalan: pilihan tampilannya terisi bawaan, setelan dan pesanan lamanya tidak berubah', async () => {
+  const id = { branch: randomUUID(), customer: randomUUID(), order: randomUUID() };
+  const old = `
+    INSERT INTO "Shop" (id, name, "configRev", "tripFee", "bookingOpen", "detailStages", "updatedAt") VALUES (1, 'Toko Jalan', 12, 8000, true, true, now());
+    INSERT INTO "Branch" (id, name, address, phone, timezone, "lastTagNo", rev, "updatedAt") VALUES ('${id.branch}', 'Toko Jalan', 'Jl. Contoh', '0800', 'Asia/Makassar', 41, 9, now());
+    INSERT INTO "Customer" (id, "branchId", name, phone, "phoneKey", rev, "updatedAt") VALUES ('${id.customer}', '${id.branch}', 'Bu Lama (contoh)', '0800-0000-0001', '${phoneKey('0800-0000-0001')}', 1, now());
+    INSERT INTO "Order" (id, "branchId", "tagNo", "customerId", speed, subtotal, total, "receivedAt", "dueAt", "stageAt", "createdDigest", rev, "updatedAt") VALUES ('${id.order}', '${id.branch}', 41, '${id.customer}', 'regular', 36000, 36000, now(), now(), now(), 'a', 8, now());`;
+  const { db, close } = await openDatabase({ after: '20261229120000_detail_stages', sql: old });
+  try {
+    expect(await db.shop.findUnique({ where: { id: 1 } })).toMatchObject({ name: 'Toko Jalan', configRev: 12, tripFee: 8_000, bookingOpen: true, detailStages: true, tagNumbers: true, paidSticker: 'sleep' });
+    expect((await changesDto(db, id.branch, 0)).orders).toMatchObject([{ id: id.order, tagNo: 41, total: 36_000, stage: 'received' }]);
+  } finally {
+    await close();
+  }
+});

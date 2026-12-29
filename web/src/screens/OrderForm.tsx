@@ -1,30 +1,33 @@
-import ArrowBack from '@mui/icons-material/ArrowBack';
-import { tab } from '../lib/storage';
-import CheckRounded from '@mui/icons-material/CheckRounded';
-import { Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { useState } from 'react';
+import ArrowForward from '@mui/icons-material/ArrowForward';
+import Check from '@mui/icons-material/Check';
+import PhotoCamera from '@mui/icons-material/PhotoCamera';
+import Payments from '@mui/icons-material/Payments';
+import QrCode2 from '@mui/icons-material/QrCode2';
+import Wallet from '@mui/icons-material/Wallet';
+import { Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from '@mui/material';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { BookingDto, CustomerDto, OrderDto } from '../../../shared/api';
 import { bestCover, bookingFee, chargeOf, promoProblem } from '../../../shared/charge';
 import { dayOf } from '../../../shared/days';
 import { countPieces, EMPTY_CONTENTS, GARMENTS, ORDER_INTENTS, QRIS_WHEN, SPEEDS, type Contents, type Garment, type OrderIntent, type QrisWhen, type Speed, type Unit } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
+import { chargeRows } from '../../../shared/nota';
 import { isPhone, phoneKey } from '../../../shared/phone';
 import { dueFrom, parseQty, priceLines, sameWork } from '../../../shared/pricing';
-import { tagText } from '../../../shared/temp-code';
 import { failedWith } from '../lib/api';
 import { newId } from '../lib/id';
 import { replace, useLeaveGuard } from '../lib/router';
+import { tab } from '../lib/storage';
 import type { OpOf } from '../offline/ops';
 import { deviceDb, useSession } from '../state/app';
 import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
-import { ChargeRows } from '../ui/ChargeRows';
-import { Block, IconAction, LeaveDialog, Tip } from '../ui/common';
-import { CustomerPicker, type Who } from '../ui/CustomerPicker';
+import { Block, ConfirmDialog, Dock, Facts, LeaveDialog, PageHead, Row as MenuRow, Sheet, StepBar, Tip } from '../ui/common';
+import { CustomerPicker, CustomerStep, isWhoReady, type Who } from '../ui/CustomerPicker';
+import { useOrderName } from '../ui/orderName';
 import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
-import { QrisCode } from '../ui/QrisCode';
+import { serviceIcon } from '../ui/serviceIcon';
 import { Stepper } from '../ui/Stepper';
-import { numberFont } from '../ui/theme';
 
 const STEP: Record<Unit, number> = { kg: 50, item: 100, m2: 100 };
 const MAX_PIECES = 999;
@@ -48,6 +51,8 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const { boot, branch, customers: nearby, customer: findCustomer, trips, f, now, save: send, refresh } = useSession();
   const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
+  const nameOf = useOrderName();
+  const side = useMediaQuery('(min-width:700px)');
   const decimal = lang === 'id' ? ',' : '.';
   const showQty = (centi: number) => (centi ? String(centi / 100).replace('.', decimal) : '');
 
@@ -68,7 +73,16 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const [usePackage, setUsePackage] = useState(!before || before.cover.length > 0);
   const [promo, setPromo] = useState(before?.promoCode ?? booking?.promoCode ?? '');
   const [method, setMethod] = useState<OrderIntent>('cash');
-  const [qrisWhen, setQrisWhen] = useState<QrisWhen>('now');
+  // Selama belum dipilih sendiri: QRIS biasanya langsung dibayar, tunai biasanya saat diambil.
+  const [when, setWhen] = useState<QrisWhen | null>(null);
+  const payWhen = when ?? (method === 'qris' ? 'now' : 'later');
+  // Di HP formulirnya dibagi tiga langkah. Mengubah pesanan tetap satu halaman, karena yang diubah biasanya satu hal.
+  const steps = !side && !before;
+  const [step, setStep] = useState(() => (isWhoReady(who) ? 1 : 0));
+  const [extras, setExtras] = useState(false);
+  /** Total sebelum harganya diperbarui server; pertanyaannya terbuka selama ini terisi. */
+  const [oldTotal, setOldTotal] = useState<number | null>(null);
+  const [shakes, setShakes] = useState(0);
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,22 +132,9 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   const dueAt = before && sameWork(before, { speed, lines }) ? before.dueAt : dueFrom(before ? new Date(before.receivedAt) : now, lines).toISOString();
   const pieces = countPieces(contents);
 
-  const error =
-    !customer && !isNew
-      ? t.orderForm.errCustomer
-      : isNew && (!name.trim() || !isPhone(phone))
-        ? t.orderForm.errNewCustomer
-        : wrongQty
-          ? t.orderForm.errQty(wrongQty.name)
-          : noExpress
-            ? t.orderForm.errExpress(noExpress.name)
-            : input.length === 0
-              ? t.orderForm.errService
-              : !priced.ok
-                ? t.errors[priced.error]
-                : promoError
-                  ? t.errors[promoError]
-                  : null;
+  const whoError = !customer && !isNew ? t.orderForm.errCustomer : isNew && (!name.trim() || !isPhone(phone)) ? t.orderForm.errNewCustomer : null;
+  const workError = wrongQty ? t.orderForm.errQty(wrongQty.name) : noExpress ? t.orderForm.errExpress(noExpress.name) : input.length === 0 ? t.orderForm.errService : !priced.ok ? t.errors[priced.error] : null;
+  const error = whoError ?? workError ?? (promoError ? t.errors[promoError] : null);
   // Total di bawah uang yang sudah dibayar boleh, asal kasir tahu kelebihannya harus dikembalikan.
   const excess = before ? Math.max(0, before.paid - total) : 0;
 
@@ -147,11 +148,22 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
     ? isNew || customer?.id !== before.customerId || note !== before.note || promo !== (before.promoCode ?? '') || JSON.stringify(cover) !== startCover || JSON.stringify(contents) !== JSON.stringify(before.contents) || !sameWork(before, { speed, lines })
     : input.length > 0 || pieces > 0 || photos.length > 0 || (!booking && (!!name || !!phone || !!note || (!!customer && customer.id !== customerId)));
   const guard = useLeaveGuard(dirty);
+  const goStep = (next: number) => {
+    setTried(false);
+    setStep(next);
+    window.scrollTo(0, 0);
+  };
+  // Tombol Kembali HP mundur satu langkah dulu; baru dari langkah pertama ia menutup formulirnya.
+  const stepBack = steps && step > 0 && guard.target !== null;
+  useEffect(() => {
+    if (!stepBack) return;
+    guard.stay();
+    goStep(step - 1);
+  }, [stepBack, guard, step]);
   const opened = async (id: string, queued: boolean) => {
     const saved = await deviceDb.orders.get(id);
-    // Pesanan baru yang langsung sampai server sudah diterangkan di halamannya, jadi tidak diulang di sini.
-    if (queued) notify(before ? t.sync.savedHere : t.orderForm.savedOffline(tagText({ id, tagNo: null })));
-    else if (before) notify(t.orderForm.saved(tagText({ id, tagNo: saved?.tagNo ?? before.tagNo })));
+    // Pesanan baru diterangkan di layar "tersimpan", jadi tidak diulang di sini.
+    if (before) notify(queued ? t.sync.savedHere : t.orderForm.saved(nameOf({ id, tagNo: saved?.tagNo ?? before.tagNo, customerId: saved?.customerId ?? before.customerId })));
     guard.release();
     replace(`/order/${id}`);
   };
@@ -172,112 +184,89 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
         return await opened(before.id, queued);
       }
       // Cara bayar tidak mencatat uang. Lunas hanya lewat tombol Bayar, setelah dana benar-benar masuk.
-      const intent = { method, ...(method === 'qris' ? { when: qrisWhen } : {}) };
-      const extras = { ...(cover.length ? { cover } : {}), ...(promo ? { promoCode: promo } : {}), ...(booking ? { bookingId: booking.id } : {}) };
+      const intent = { method, ...(method === 'qris' ? { when: payWhen } : {}) };
+      const extra = { ...(cover.length ? { cover } : {}), ...(promo ? { promoCode: promo } : {}), ...(booking ? { bookingId: booking.id } : {}) };
       const { queued } = await send(
-        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extras, payment: null, intent }, view, configRev: boot.shop.configRev } },
+        { orderId: ids.order, id: ids.order, op: { kind: 'create', body: { id: ids.order, ...work, ...extra, payment: null, intent }, view, configRev: boot.shop.configRev } },
         ...photos.map((p) => photoOp(ids.order, p)),
       );
       tab.set('fresh', ids.order);
+      // QRIS ditampilkan dari pesanannya sendiri; tunai dan saldo membuka lembar bayar sekali.
+      tab.set('fresh-pay', method !== 'qris' && payWhen === 'now' && total > 0 ? method : null);
       return await opened(ids.order, queued);
     } catch (failure) {
       if (failedWith(failure, 'STALE')) notify(t.orderForm.stale, 'error');
+      else if (failedWith(failure, 'PRICE_CHANGED')) setOldTotal(total);
       else notifyError(failure);
       if (failedWith(failure, 'PRICE_CHANGED', 'SERVICE_INACTIVE', 'SERVICE_NOT_FOUND', 'EXPRESS_NOT_AVAILABLE', 'STALE', 'ORDER_CLOSED', 'PACKAGE_TOO_LOW', 'BALANCE_TOO_LOW', 'BOOKING_CLOSED', 'PROMO_NOT_ACTIVE')) await refresh().catch(() => {});
     }
     setBusy(false);
   };
 
-  return (
-    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <IconAction label={t.common.back} onClick={() => guard.leaveTo(before ? `/order/${before.id}` : booking ? `/bookings/${booking.id}` : '/')}>
-          <ArrowBack />
-        </IconAction>
-        <Typography variant="h1">{before ? t.orderForm.editTitle(tagText(before)) : t.orderForm.newTitle}</Typography>
-      </Stack>
-
-      {booking && (
-        <Alert severity="info" sx={{ mt: 2 }}>
-          {t.orderForm.fromBooking(booking.name)}
-        </Alert>
-      )}
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, columnGap: 4, alignItems: 'start' }}>
-      <Box sx={{ minWidth: 0 }}>
-      <Block title={t.orderForm.customer}>
-        <CustomerPicker value={who} onChange={setWho} tried={tried} />
-      </Block>
-
-      <Block title={t.orderForm.speed}>
-        <ToggleButtonGroup exclusive fullWidth color="primary" value={speed} onChange={(_, v: Speed | null) => v && setSpeed(v)} aria-label={t.orderForm.speed}>
-          {SPEEDS.map((s) => (
-            <ToggleButton key={s} value={s} sx={{ display: 'block', lineHeight: 1.25 }}>
-              {t.speeds[s]}
-              {s === 'express' && (
-                <Typography component="span" variant="caption" sx={{ display: 'block' }}>
-                  {t.orderForm.expressHint}
-                </Typography>
+  const errorBar = (text: string | null) =>
+    tried &&
+    text && (
+      <Alert key={shakes} severity="error" className="shake" sx={{ mb: 1.5 }}>
+        {text}
+      </Alert>
+    );
+  const speedPicker = (
+    <ToggleButtonGroup exclusive fullWidth value={speed} onChange={(_, v: Speed | null) => v && setSpeed(v)} aria-label={t.orderForm.speed}>
+      {SPEEDS.map((s) => (
+        <ToggleButton key={s} value={s}>
+          {t.speeds[s]}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+  const servicePicker = (
+    <Box className="cards">
+      {rows.map((r) => {
+        const used = (centi(r.id) ?? 1) > 0;
+        const wrong = badQty(r) || (!r.offer && used);
+        const asked = booking?.items.find((i) => i.serviceId === r.id);
+        return (
+          <div key={r.id} className={`pick-row${wrong ? ' wrong' : used ? ' on' : ''}`}>
+            <span className="row-icon">{serviceIcon(r)}</span>
+            <span className="row-text">
+              <span className="row-title">{r.name}</span>
+              <span className="row-sub" style={!r.offer && used ? { color: '#b3261e' } : undefined}>
+                {r.offer ? t.service.per(f.money(r.offer.price), t.units[r.unit]) : t.orderForm.noExpress}
+              </span>
+              {asked && (
+                <span className="row-sub">
+                  <b>{asked.qtyCenti ? t.orderForm.asked(`${f.qty(asked.qtyCenti)} ${t.units[r.unit]}`) : t.orderForm.askedUnknown}</b>
+                </span>
               )}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </Block>
-
-      <Block title={t.orderForm.services}>
-        <Box className="cards">
-          {rows.map((r) => {
-            const used = (centi(r.id) ?? 1) > 0;
-            const wrong = badQty(r) || (!r.offer && used);
-            const asked = booking?.items.find((i) => i.serviceId === r.id);
-            return (
-              <Box
-                key={r.id}
-                sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, p: 1.25, border: 2, borderColor: wrong ? 'error.main' : used ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper' }}
-              >
-                <Box sx={{ flex: '1 1 96px', minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 800 }}>{r.name}</Typography>
-                  <Typography variant="body2" color={!r.offer && used ? 'error' : 'text.secondary'}>
-                    {r.offer ? t.service.price(f.money(r.offer.price), t.units[r.unit], t.hours(r.offer.hours)) : t.orderForm.noExpress}
-                  </Typography>
-                  {asked && (
-                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                      {asked.qtyCenti ? t.orderForm.asked(`${f.qty(asked.qtyCenti)} ${t.units[r.unit]}`) : t.orderForm.askedUnknown}
-                    </Typography>
-                  )}
-                  {r.offer?.kept && (
-                    <Typography variant="body2" color="text.secondary">
-                      {t.orderForm.keptPrice}
-                    </Typography>
-                  )}
-                </Box>
-                {(r.offer || used) && (
-                  <Stepper
-                    name={r.name}
-                    value={qty[r.id] ?? ''}
-                    empty={!used}
-                    unit={t.units[r.unit]}
-                    inputMode={r.unit === 'item' ? 'numeric' : 'decimal'}
-                    error={wrong}
-                    onType={(text) => setQty((q) => ({ ...q, [r.id]: text.replace(/[^\d.,]/g, '').slice(0, 7) }))}
-                    onBump={(direction) => bump(r, direction)}
-                  />
-                )}
-              </Box>
-            );
-          })}
-        </Box>
-      </Block>
-      </Box>
-      <Box sx={{ minWidth: 0 }}>
-
+              {r.offer?.kept && <span className="row-sub">{t.orderForm.keptPrice}</span>}
+            </span>
+            {(r.offer || used) && (
+              <Stepper
+                name={r.name}
+                value={qty[r.id] ?? ''}
+                empty={!used}
+                unit={t.units[r.unit]}
+                inputMode={r.unit === 'item' ? 'numeric' : 'decimal'}
+                error={wrong}
+                onType={(text) => setQty((q) => ({ ...q, [r.id]: text.replace(/[^\d.,]/g, '').slice(0, 7) }))}
+                onBump={(direction) => bump(r, direction)}
+              />
+            )}
+          </div>
+        );
+      })}
+    </Box>
+  );
+  const extrasPart = (
+    <>
       <Block title={t.orderForm.contents}>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography color="textSecondary" sx={{ mb: 1, fontSize: '0.8125rem' }}>
           {t.orderForm.contentsHint}
         </Typography>
-        <Box sx={{ border: 2, borderColor: pieces ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper', px: 1.25, py: 0.5 }}>
+        <Box sx={{ border: 1, borderColor: pieces ? 'primary.main' : 'divider', borderRadius: 2, bgcolor: 'background.paper', pl: 1.75, pr: 0.75, py: 0.5 }}>
           {GARMENTS.map((g) => (
-            <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
-              <Typography sx={{ fontWeight: 800, minWidth: 0 }}>{t.garments[g]}</Typography>
+            <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 52 }}>
+              <Typography sx={{ fontWeight: 700, minWidth: 0 }}>{t.garments[g]}</Typography>
               <Stepper
                 name={t.garments[g]}
                 value={contents[g] ? String(contents[g]) : ''}
@@ -295,152 +284,236 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
               value={contents.othersNote}
               onChange={(e) => setContents((c) => ({ ...c, othersNote: e.target.value }))}
               fullWidth
-              sx={{ my: 1 }}
+              sx={{ my: 1, pr: 1 }}
               slotProps={{ htmlInput: { maxLength: 100 } }}
             />
           )}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px dashed', borderColor: 'divider', py: 1.25, mt: 0.5 }} aria-live="polite">
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px dashed', borderColor: 'divider', py: 1.25, pr: 1, mt: 0.5 }} aria-live="polite">
             <Typography sx={{ fontWeight: 800 }}>{t.orderForm.total}</Typography>
             <Typography sx={{ fontWeight: 800 }}>{t.pieces(pieces)}</Typography>
           </Box>
         </Box>
       </Block>
-
       {!before && (
         <Block title={t.orderForm.photos}>
           <PhotoDrafts value={photos} onChange={setPhotos} />
         </Block>
       )}
-
-      <Block title={t.orderForm.note}>
+      <Box sx={{ mt: 2.5 }}>
         <TextField label={t.orderForm.noteLabel} value={note} onChange={(e) => setNote(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
+      </Box>
+    </>
+  );
+  const totals = (
+    <Facts
+      rows={[
+        ...lines.map((l) => ({ label: `${f.qty(l.qtyCenti)} ${t.units[l.unit]} ${localName(l, lang)}`, value: f.money(l.amount) })),
+        ...chargeRows({ ...charge, promoCode: promo || null }, t, f),
+        { label: t.orderForm.total, value: f.money(total), strong: true },
+      ]}
+    />
+  );
+  const savings = (best.length > 0 || offered.length > 0 || !!promo) && (
+    <Stack spacing={1.5}>
+      {best.length > 0 && (
+        <FormControlLabel
+          control={<Switch checked={usePackage} onChange={(_, on) => setUsePackage(on)} />}
+          label={t.orderForm.usePackage(best.map((c) => `${f.qty(c.qtyCenti)} kg ${rows.find((r) => r.id === c.serviceId)?.name ?? ''}`).join(', '))}
+          sx={{ minHeight: 48, mr: 0 }}
+        />
+      )}
+      {(offered.length > 0 || !!promo) && (
+        <TextField
+          select
+          label={t.orderForm.promo}
+          value={promo}
+          onChange={(e) => setPromo(e.target.value)}
+          error={!!promoError && lines.length > 0}
+          helperText={promoError && lines.length > 0 ? t.errors[promoError] : rule?.minSpend ? t.promo.minimum(f.money(rule.minSpend)) : undefined}
+          fullWidth
+          slotProps={{ select: { displayEmpty: true } }}
+        >
+          <MenuItem value="">{t.orderForm.noPromo}</MenuItem>
+          {[...offered.map((p) => ({ code: p.code, title: localName({ name: p.title, nameEn: p.titleEn }, lang) })), ...(promo && !offered.some((p) => p.code === promo) ? [{ code: promo, title: '' }] : [])].map((p) => (
+            <MenuItem key={p.code} value={p.code} sx={{ whiteSpace: 'normal' }}>
+              {[p.code, p.title].filter(Boolean).join(' · ')}
+            </MenuItem>
+          ))}
+        </TextField>
+      )}
+    </Stack>
+  );
+  const balance = owner?.balance ?? 0;
+  const payHint =
+    method === 'qris'
+      ? payWhen === 'later'
+        ? t.orderForm.qrisLaterHint
+        : null
+      : payWhen === 'later'
+        ? t.orderForm.payLaterHint
+        : method === 'cash'
+          ? t.orderForm.cashNow
+          : balance >= total
+            ? t.orderForm.balanceEnough(f.money(total), f.money(balance - total))
+            : t.orderForm.balanceShort(f.money(balance), f.money(total - balance));
+  const payIcon: Record<OrderIntent, ReactNode> = { cash: <Payments />, qris: <QrCode2 />, balance: <Wallet /> };
+  const payment = (
+    <>
+      <Block title={t.orderForm.howToPay}>
+        <div className="tiles" role="group" aria-label={t.orderForm.howToPay}>
+          {ORDER_INTENTS.map((m) => (
+            <button key={m} type="button" className="tile" aria-pressed={method === m} disabled={m === 'balance' && balance <= 0} onClick={() => setMethod(m)}>
+              {payIcon[m]}
+              {t.payMethods[m]}
+              {m === 'balance' && <small>{balance > 0 ? f.money(balance) : t.orderForm.noBalance}</small>}
+            </button>
+          ))}
+        </div>
       </Block>
-
-      {(best.length > 0 || offered.length > 0 || !!promo || fee > 0) && (
-        <Block title={t.orderForm.savings}>
-          <Stack spacing={1.5}>
-            {best.length > 0 && (
-              <FormControlLabel
-                control={<Switch checked={usePackage} onChange={(_, on) => setUsePackage(on)} />}
-                label={t.orderForm.usePackage(best.map((c) => `${f.qty(c.qtyCenti)} kg ${rows.find((r) => r.id === c.serviceId)?.name ?? ''}`).join(', '))}
-                sx={{ minHeight: 48, mr: 0 }}
-              />
-            )}
-            {(offered.length > 0 || !!promo) && (
-              <TextField
-                select
-                label={t.orderForm.promo}
-                value={promo}
-                onChange={(e) => setPromo(e.target.value)}
-                error={!!promoError && lines.length > 0}
-                helperText={promoError && lines.length > 0 ? t.errors[promoError] : rule?.minSpend ? t.promo.minimum(f.money(rule.minSpend)) : undefined}
-                fullWidth
-              >
-                <MenuItem value="">{t.orderForm.noPromo}</MenuItem>
-                {[...offered.map((p) => ({ code: p.code, title: localName({ name: p.title, nameEn: p.titleEn }, lang) })), ...(promo && !offered.some((p) => p.code === promo) ? [{ code: promo, title: '' }] : [])].map((p) => (
-                  <MenuItem key={p.code} value={p.code} sx={{ whiteSpace: 'normal' }}>
-                    {[p.code, p.title].filter(Boolean).join(' · ')}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-            {lines.length > 0 && (
-              <Box sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, px: 1.5, py: 1 }}>
-                <ChargeRows of={{ ...charge, promoCode: promo || null }} f={f} />
-                <Box className="receipt-row" sx={{ fontWeight: 800 }}>
-                  <span>{t.orderForm.total}</span>
-                  <span>{f.money(total)}</span>
-                </Box>
-              </Box>
-            )}
-          </Stack>
-        </Block>
-      )}
-
-      {!before && (
-        <Block title={t.orderForm.payment}>
-          <ToggleButtonGroup
-            exclusive
-            color="primary"
-            value={method}
-            onChange={(_, v: OrderIntent | null) => v && setMethod(v)}
-            aria-label={t.orderForm.howToPay}
-            sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, '& .MuiToggleButtonGroup-grouped': { border: '1px solid', borderColor: 'divider', borderRadius: '10px !important', m: 0 } }}
-          >
-            {ORDER_INTENTS.map((m) => (
-              <ToggleButton key={m} value={m}>
-                {t.payMethods[m]}
-              </ToggleButton>
-            ))}
-          </ToggleButtonGroup>
-          {method === 'qris' && (
-            <Stack spacing={1.5} sx={{ mt: 1.5 }}>
-              <ToggleButtonGroup
-                exclusive
-                fullWidth
-                color="primary"
-                value={qrisWhen}
-                onChange={(_, v: QrisWhen | null) => v && setQrisWhen(v)}
-                aria-label={t.orderForm.qrisWhen}
-              >
-                {QRIS_WHEN.map((w) => (
-                  <ToggleButton key={w} value={w}>
-                    {w === 'now' ? t.orderForm.payNow : t.orderForm.payLater}
-                  </ToggleButton>
-                ))}
-              </ToggleButtonGroup>
-              {qrisWhen === 'now' ? <QrisCode amount={total} /> : <Alert severity="info">{t.orderForm.qrisLaterHint}</Alert>}
-            </Stack>
-          )}
-          {method === 'cash' && (
-            <Alert severity="info" sx={{ mt: 1.5 }}>
-              {t.orderForm.cashHint}
-            </Alert>
-          )}
-          {method === 'balance' && (
-            <Alert severity="info" sx={{ mt: 1.5 }}>
-              {t.orderForm.balanceLater}
-            </Alert>
-          )}
-        </Block>
-      )}
-
-      </Box>
-      </Box>
-
-      {/* Total berjalan dan pesan galat selalu terlihat di bawah. */}
-      <Box
-        sx={{ position: 'sticky', bottom: 0, zIndex: 2, mt: 3, mx: -2, px: 2, pt: 1.5, pb: 'calc(12px + env(safe-area-inset-bottom))', bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}
-      >
-        {tried && error && (
-          <Alert severity="error" sx={{ flex: '1 0 100%', py: 0.25 }}>
-            {error}
+      <Block title={t.orderForm.when}>
+        <ToggleButtonGroup exclusive fullWidth value={payWhen} onChange={(_, v: QrisWhen | null) => v && setWhen(v)} aria-label={t.orderForm.when}>
+          {QRIS_WHEN.map((w) => (
+            <ToggleButton key={w} value={w}>
+              {w === 'now' ? t.orderForm.payNow : t.orderForm.payLater}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        {payHint && (
+          <Alert severity="info" sx={{ mt: 1.5 }}>
+            {payHint}
           </Alert>
         )}
+      </Block>
+    </>
+  );
+  const saveLabel = before ? t.orderForm.saveEdit : payWhen === 'later' || total === 0 ? t.orderForm.saveNew : method === 'qris' ? t.orderForm.saveQr : t.orderForm.savePay;
+  const saveButton = (
+    <Tip title={before ? t.orderForm.saveEditTip : t.orderForm.saveNewTip}>
+      <Button fullWidth variant="contained" size="large" startIcon={!before && payWhen === 'now' && method === 'qris' && total > 0 ? <QrCode2 /> : <Check />} loading={busy} loadingPosition="start" onClick={() => void save()}>
+        {saveLabel}
+      </Button>
+    </Tip>
+  );
+  const running = lines.length ? t.orderForm.runningTotal(f.money(total), f.mid(f.when(dueAt, now))) : t.orderForm.noService;
+  const from = booking && (
+    <Alert severity="info" sx={{ mb: 2 }}>
+      {t.orderForm.fromBooking(booking.name)}
+    </Alert>
+  );
+  const dialogs = (
+    <>
+      <ConfirmDialog open={oldTotal !== null && !busy} danger={false} title={t.orderForm.repriced} confirmLabel={t.orderForm.saveAt(f.money(total))} stayLabel={t.orderForm.checkFirst} onClose={() => setOldTotal(null)} onConfirm={() => void save()}>
+        {t.orderForm.repricedBody(f.money(oldTotal ?? 0), f.money(total))}
+      </ConfirmDialog>
+      {!(steps && step > 0) && <LeaveDialog guard={guard} />}
+    </>
+  );
+  const back = () => guard.leaveTo(before ? `/order/${before.id}` : booking ? `/bookings/${booking.id}` : '/');
+
+  if (steps) {
+    const sub = t.orderForm.stepOf(step + 1, 3);
+    const person = isNew ? name : customer?.name;
+    const extraText = [...(pieces ? [t.pieces(pieces)] : []), ...(photos.length ? [t.orderForm.extraPhotos(photos.length)] : []), ...(note.trim() ? [t.orderForm.extraNote] : [])].join(' · ');
+    const toPay = () => {
+      setTried(true);
+      if (!workError) return goStep(2);
+      setShakes((n) => n + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    return (
+      <Box>
+        <PageHead
+          title={[t.orderForm.who, t.orderForm.what, t.orderForm.how][step]}
+          sub={step > 0 && person ? t.orderForm.stepFor(sub, person) : sub}
+          onBack={() => (step > 0 ? goStep(step - 1) : back())}
+        />
+        <StepBar at={step + 1} of={3} />
+        {step === 0 && (
+          <CustomerStep
+            value={who}
+            onPick={(next) => {
+              setWho(next);
+              goStep(1);
+            }}
+          />
+        )}
+        {step === 1 && (
+          <>
+            {from}
+            {errorBar(workError)}
+            <Box sx={{ mb: 1.5 }}>{speedPicker}</Box>
+            {servicePicker}
+            <Box sx={{ mt: 1.25 }}>
+              <MenuRow icon={<PhotoCamera />} title={t.orderForm.extras} sub={extraText || t.orderForm.optional} onClick={() => setExtras(true)} />
+            </Box>
+            <Dock note={<span style={{ margin: '0 auto' }} aria-live="polite">{running}</span>}>
+              <Tip title={t.orderForm.toPayTip}>
+                <Button fullWidth variant="contained" size="large" startIcon={<ArrowForward />} onClick={toPay} sx={workError ? { bgcolor: '#d9d3c7', color: 'text.secondary', '&:hover': { bgcolor: '#cfc8ba' } } : undefined}>
+                  {t.orderForm.toPay}
+                </Button>
+              </Tip>
+            </Dock>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            {errorBar(error)}
+            {totals}
+            {savings && <Block title={t.orderForm.savings}>{savings}</Block>}
+            {payment}
+            <Dock note={payWhen === 'now' && total > 0 ? <span style={{ margin: '0 auto' }}>{t.orderForm.unpaidYet}</span> : undefined}>{saveButton}</Dock>
+          </>
+        )}
+        {extras && (
+          <Sheet
+            form
+            title={t.orderForm.extras}
+            onClose={() => setExtras(false)}
+            footer={
+              <Tip title={t.orderForm.extrasDone}>
+                <Button fullWidth variant="contained" size="large" startIcon={<Check />} onClick={() => setExtras(false)}>
+                  {t.orderForm.extrasDone}
+                </Button>
+              </Tip>
+            }
+          >
+            {extrasPart}
+          </Sheet>
+        )}
+        {dialogs}
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
+      <PageHead title={before ? t.orderForm.editTitle(nameOf(before)) : t.orderForm.newTitle} onBack={back} />
+      {from}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, columnGap: 4, alignItems: 'start' }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Block title={t.orderForm.customer}>
+            <CustomerPicker value={who} onChange={setWho} tried={tried} />
+          </Block>
+          <Block title={t.orderForm.speed}>{speedPicker}</Block>
+          <Block title={t.orderForm.services}>{servicePicker}</Block>
+          {savings && <Block title={t.orderForm.savings}>{savings}</Block>}
+          {!before && payment}
+        </Box>
+        <Box sx={{ minWidth: 0 }}>
+          {extrasPart}
+          {lines.length > 0 && <Box sx={{ mt: 2.5 }}>{totals}</Box>}
+        </Box>
+      </Box>
+      <Dock note={<span aria-live="polite">{running}</span>}>
+        {errorBar(error)}
         {excess > 0 && !error && (
-          <Alert severity="warning" sx={{ flex: '1 0 100%', py: 0.25 }}>
+          <Alert severity="warning" sx={{ mb: 1.5 }}>
             {t.orderForm.excess(f.money(excess))}
           </Alert>
         )}
-        <Box sx={{ flex: '1 1 96px', minWidth: 0 }} aria-live="polite">
-          <Typography sx={{ fontFamily: numberFont, fontWeight: 700, fontSize: '2rem', lineHeight: 1 }}>{f.money(total)}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {lines.length ? t.orderForm.readyBy(f.when(dueAt, now)) : t.orderForm.noService}
-          </Typography>
-          {!before && lines.length > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              {t.flow.afterSave}
-            </Typography>
-          )}
-        </Box>
-        <Tip title={before ? t.orderForm.saveEditTip : t.orderForm.saveNewTip}>
-          <Button variant="contained" size="large" startIcon={<CheckRounded />} loading={busy} loadingPosition="start" onClick={() => void save()} sx={{ flex: '1 1 160px', minHeight: 56, whiteSpace: 'nowrap' }}>
-            {before ? t.orderForm.saveEdit : t.orderForm.saveNew}
-          </Button>
-        </Tip>
-      </Box>
-
-      <LeaveDialog guard={guard} />
+        {saveButton}
+      </Dock>
+      {dialogs}
     </Box>
   );
 }

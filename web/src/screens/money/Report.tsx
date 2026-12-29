@@ -1,230 +1,201 @@
-import { Alert, Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import type { ReactNode } from 'react';
-import type { MoneyTotals, ReportDto } from '../../../../shared/api';
-import { dayStart } from '../../../../shared/days';
-import { PAY_METHODS } from '../../../../shared/domain';
+import AccountBalance from '@mui/icons-material/AccountBalance';
+import BarChart from '@mui/icons-material/BarChart';
+import Payments from '@mui/icons-material/Payments';
+import QrCode2 from '@mui/icons-material/QrCode2';
+import { Alert, Box, Button, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import type { MouseEvent, ReactNode } from 'react';
+import type { ReportDto } from '../../../../shared/api';
+import { PAY_METHODS, type PayMethod } from '../../../../shared/domain';
 import { profitAfterMaterials, profitOf } from '../../../../shared/money';
+import { useCountUp } from '../../lib/motion';
 import { useRemote } from '../../lib/remote';
-import { replace } from '../../lib/router';
+import { back, go, replace } from '../../lib/router';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
-import { Block } from '../../ui/common';
+import { Block, Empty, Facts, PageHead, Row } from '../../ui/common';
+import { Info } from '../../ui/Info';
 import { Remote } from '../../ui/Remote';
-import { numberFont, stampPurple } from '../../ui/theme';
+import { green, red } from '../../ui/theme';
 import { PeriodNav, usePeriod, type Period } from '../Money';
 
-const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
+/** Label dengan penjelasan yang dibuka lewat ikon (i). */
+const Told = ({ label, about }: { label: string; about: string }) => (
+  <>
+    {label} <Info label={label}>{about}</Info>
+  </>
+);
 
-function Line({ label, value, strong, hint }: { label: ReactNode; value: ReactNode; strong?: boolean; hint?: string }) {
+function Profit({ label, about, value, children }: { label: string; about: string; value: number; children?: ReactNode }) {
+  const { f } = useSession();
+  const counted = useCountUp(value);
   return (
-    <Box className="receipt-row" sx={{ py: 0.5, fontWeight: strong ? 800 : undefined, alignItems: 'baseline' }}>
-      <span>
-        {label}
-        {hint && (
-          <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-            {hint}
-          </Typography>
-        )}
+    <div className="profit">
+      <span className="profit-label">
+        <Told label={label} about={about} />
       </span>
-      <span>{value}</span>
-    </Box>
+      <b className={children ? 'small' : undefined} style={{ color: value < 0 ? red : green }}>
+        {f.money(counted)}
+      </b>
+      {children}
+    </div>
   );
 }
 
-/** Laba satu-satunya angka besar. Rumusnya dibuka kalau perlu. */
-export function ProfitCard({ totals }: { totals: MoneyTotals }) {
+/** Laba per hari. Batangnya terlalu tipis untuk jari satu per satu, jadi yang dibuka adalah hari terdekat dari ketukannya. */
+function Bars({ report }: { report: ReportDto }) {
   const { f } = useSession();
   const t = useT();
-  const profit = profitOf(totals);
+  const days = report.days.map((d) => ({ day: d.day, profit: profitOf(d) }));
+  const most = Math.max(1, ...days.map((d) => Math.abs(d.profit)));
+  const best = days.reduce((a, b) => (b.profit > a.profit ? b : a), days[0]);
+  const open = (e: MouseEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = Math.min(days.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * days.length)));
+    go(`/money/report/${days[at].day}`);
+  };
   return (
-    <Box sx={card}>
-      <Typography variant="body2" color="text.secondary">
-        {t.money.profit}
-      </Typography>
-      <Typography sx={{ fontFamily: numberFont, fontWeight: 800, fontSize: '2.25rem', lineHeight: 1.15, color: profit < 0 ? 'error.main' : 'success.main' }}>{f.money(profit)}</Typography>
-      <Box sx={{ borderTop: '2px dashed', borderColor: 'divider', mt: 1, pt: 0.5 }}>
-        <Line label={t.money.paidIn} value={f.money(totals.paidIn)} />
-        {totals.refunded !== 0 && <Line label={t.money.lessRefunds} value={f.money(-totals.refunded)} />}
-        {totals.spent !== 0 && (
-          <Line
-            label={
-              <a className="text-link" href="#/money/expenses">
-                {t.money.lessExpenses}
-              </a>
-            }
-            value={f.money(-totals.spent)}
-          />
-        )}
-      </Box>
-      <details className="more">
-        <summary>{t.money.howCounted}</summary>
-        <Typography variant="body2" color="text.secondary">
-          {t.money.formula}
-        </Typography>
-      </details>
-    </Box>
+    <>
+      <div className="bars" aria-hidden onClick={open}>
+        {days.map((d, i) => (
+          <span key={d.day} className={d.profit < 0 ? 'minus' : d === best && d.profit > 0 ? 'best' : undefined} style={{ height: `${Math.max(3, (Math.abs(d.profit) / most) * 100)}%`, animationDelay: `${i * 12}ms` }} />
+        ))}
+      </div>
+      {best.profit > 0 && <small>{t.money.bestDay(f.day(best.day, null), f.money(best.profit))}</small>}
+    </>
   );
 }
 
-/** Satu baris per hari yang ada uangnya. Panjang batang = uang masuk hari itu. */
+/** Satu baris per hari yang ada uangnya. */
 function Days({ report }: { report: ReportDto }) {
-  const { f, branch } = useSession();
+  const { f } = useSession();
   const t = useT();
   const busy = report.days.filter((d) => d.orders || d.paidIn || d.refunded || d.spent).reverse();
-  const most = Math.max(1, ...busy.map((d) => d.paidIn));
-  if (!busy.length) return <Typography color="text.secondary">{t.money.nothing}</Typography>;
   return (
-    <Stack spacing={1}>
-      {busy.map((d) => (
-        <a key={d.day} className="menu-row" href={`#/money/report/${d.day}`} style={{ display: 'block' }}>
-          <span className="receipt-row">
-            <b>{f.date(new Date(dayStart(d.day, branch.timezone).getTime() + 12 * 3_600_000).toISOString())}</b>
-            <b>{f.money(profitOf(d))}</b>
-          </span>
-          <Box component="span" aria-hidden sx={{ display: 'block', height: 8, my: 0.75, borderRadius: 4, bgcolor: 'divider', overflow: 'hidden' }}>
-            <Box component="span" sx={{ display: 'block', height: '100%', width: `${(d.paidIn / most) * 100}%`, bgcolor: stampPurple }} />
-          </Box>
-          <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-            {t.money.dayLine(f.money(d.paidIn), f.money(d.refunded + d.spent), d.orders)}
-          </Typography>
-        </a>
-      ))}
-    </Stack>
-  );
-}
-
-function Materials({ report }: { report: ReportDto }) {
-  const { f } = useSession();
-  const t = useT();
-  const after = profitAfterMaterials(report.totals, report.materials);
-  return (
-    <Block title={t.money.materials}>
-      <Box sx={card}>
-        <Line label={t.money.materialsUsed} value={f.money(report.materials.used)} />
-        <Line strong label={t.money.profitAfter} value={f.money(after)} />
-        <details className="more">
-          <summary>{t.money.howCounted}</summary>
-          {report.materials.suppliesSpent > 0 && <Line label={t.money.suppliesSpent} value={f.money(report.materials.suppliesSpent)} hint={t.money.suppliesSpentHint} />}
-          <Line label={t.money.stockValueNow} value={f.money(report.materials.stockValue)} hint={t.money.stockValueHint} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {t.money.materialsHint} {t.money.profitAfterFormula}
-          </Typography>
-        </details>
-      </Box>
-      {report.materials.unpriced > 0 && (
-        <Alert severity="warning" sx={{ mt: 1 }}>
-          {t.money.materialsUnpriced(report.materials.unpriced)}
-        </Alert>
-      )}
-    </Block>
+    <details className="more" style={{ marginTop: 8 }}>
+      <summary>{t.money.perDay}</summary>
+      <div className="rows">
+        {busy.map((d) => (
+          <Row key={d.day} title={f.day(d.day, null)} sub={t.money.dayLine(f.money(d.paidIn), f.money(d.refunded + d.spent), d.orders)} value={f.money(profitOf(d))} href={`#/money/report/${d.day}`} />
+        ))}
+      </div>
+    </details>
   );
 }
 
 function Content({ report, period }: { report: ReportDto; period: Period }) {
-  const { f } = useSession();
+  const { f, now } = useSession();
   const t = useT();
-  const { totals } = report;
-  const methods = PAY_METHODS.map((m) => ({ m, ...report.methods[m] })).filter((x) => x.paidIn || x.refunded || x.spent);
+  const { totals, materials } = report;
+  const quiet = !totals.orders && !totals.paidIn && !totals.refunded && !totals.spent && !materials.used && !materials.unpriced;
+  const isToday = !period.month && f.day(period.key, now) === t.common.today;
+  if (quiet) return <Empty art="kosong-cari" title={t.money.nothing} body={isToday ? t.money.nothingToday : t.money.nothingThen} />;
   return (
-    <>
-      <ProfitCard totals={totals} />
-      <Materials report={report} />
-
-      {period.month && (
-        <Block title={t.money.perDay}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            {t.money.perDayHint}
-          </Typography>
-          <Days report={report} />
-        </Block>
-      )}
-
+    <div className="rows">
+      <Profit key={period.key} label={period.month ? t.money.profitOfMonth : t.money.profit} about={t.money.formula} value={profitOf(totals)}>
+        {period.month && <Bars report={report} />}
+      </Profit>
+      <Facts
+        rows={[
+          { label: t.money.paidIn, value: f.money(totals.paidIn) },
+          ...(totals.refunded ? [{ label: t.money.lessRefunds, value: f.money(-totals.refunded) }] : []),
+          { label: t.money.lessExpenses, value: f.money(-totals.spent) },
+        ]}
+      />
+      <Facts
+        rows={[
+          { label: <Told label={t.money.materialsUsed} about={t.money.materialsHint} />, value: f.money(materials.used) },
+          { label: <Told label={t.money.profitAfter} about={t.money.profitAfterFormula} />, value: f.money(profitAfterMaterials(totals, materials)) },
+        ]}
+      />
+      {materials.unpriced > 0 && <Alert severity="warning">{t.money.materialsUnpriced(materials.unpriced)}</Alert>}
       {report.owedBack > 0 && (
-        <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" href="#/money/owed">{t.money.owed}</Button>}>
+        <Alert severity="warning" action={<Button color="inherit" href="#/money/owed">{t.money.owed}</Button>}>
           {t.money.owedBackHint}
         </Alert>
       )}
-
-      <details className="more" style={{ marginTop: 12 }}>
-      <summary>{t.money.otherDetails}</summary>
-      <Block title={t.money.revenue}>
-        <Box sx={card}>
-          <Line strong label={t.money.ordersIn(totals.orders)} value={f.money(totals.revenue)} hint={t.money.revenueHint} />
-          {report.packages > 0 && <Line label={t.money.packagesSold} value={f.money(report.packages)} />}
-          {report.discounts > 0 && <Line label={t.money.discounts} value={f.money(report.discounts)} hint={t.money.discountsHint} />}
-        </Box>
-      </Block>
-
-      {(report.topups > 0 || report.redeemed > 0) && (
-        <Block title={t.money.deposits}>
-          <Box sx={card}>
-            {report.topups > 0 && <Line label={t.money.topups} value={f.money(report.topups)} hint={t.money.topupsHint} />}
-            {report.redeemed > 0 && <Line label={t.money.redeemed} value={f.money(report.redeemed)} hint={t.money.redeemedHint} />}
-          </Box>
-        </Block>
-      )}
-
-      <Block title={t.money.byMethod}>
-        <Box sx={card}>
-          {methods.length === 0 && <Typography color="text.secondary">{t.money.nothing}</Typography>}
-          {methods.map((x) => (
-            <Line
-              key={x.m}
-              strong
-              label={t.payMethods[x.m]}
-              value={f.money(x.paidIn - x.refunded - x.spent)}
-              hint={t.money.methodLine(f.money(x.paidIn), f.money(x.refunded + x.spent))}
-            />
-          ))}
-        </Box>
-      </Block>
-
-      {report.categories.length > 0 && (
-        <Block title={t.money.byCategory}>
-          <Box sx={card}>
-            {report.categories.map((c) => (
-              <Line key={c.category} label={t.expense.categories[c.category]} value={f.money(c.amount)} />
-            ))}
-          </Box>
-        </Block>
-      )}
-
-      <Block title={t.money.balancesNow}>
-        <Box sx={card}>
-          <Line label={t.money.owedNow} value={f.money(report.owed)} />
-          <Line label={t.money.owedBackNow} value={f.money(report.owedBack)} />
-          <Line label={t.money.heldNow} value={f.money(report.held)} hint={t.money.heldHint} />
-        </Box>
-      </Block>
-      </details>
-    </>
+      <Row icon={<BarChart />} title={t.money.otherDetails} sub={t.money.otherHint} href={`#/money/detail/${period.key}`} />
+      {period.month && <Days report={report} />}
+    </div>
   );
 }
 
-export function Report({ period: key }: { period?: string }) {
+const useReport = (period: Period) => {
   const { branch } = useSession();
+  return useRemote<ReportDto>(`/branches/${branch.id}/reports?from=${period.from}&to=${period.to}`);
+};
+
+export function Report({ period: key }: { period?: string }) {
   const t = useT();
   const period = usePeriod(key, 'day');
-  const report = useRemote<ReportDto>(`/branches/${branch.id}/reports?from=${period.from}&to=${period.to}`);
+  const report = useReport(period);
   return (
-    <>
+    <Box sx={{ maxWidth: 560 }}>
       <ToggleButtonGroup
         exclusive
         fullWidth
-        color="primary"
         value={period.month ? 'month' : 'day'}
         aria-label={t.money.periodLength}
-        style={{ maxWidth: 560, display: 'flex' }}
         onChange={(_, v: 'day' | 'month' | null) => v && replace(`/money/report/${v === 'month' ? period.from.slice(0, 7) : period.key.length === 7 ? 'today' : period.key}`)}
-        sx={{ mt: 2 }}
+        sx={{ mt: 1.5 }}
       >
         <ToggleButton value="day">{t.money.daily}</ToggleButton>
         <ToggleButton value="month">{t.money.monthly}</ToggleButton>
       </ToggleButtonGroup>
-      <Box sx={{ maxWidth: 560 }}>
-        <PeriodNav period={period} base="/money/report" />
-        <Remote of={report}>{(data) => <Content report={data} period={period} />}</Remote>
-      </Box>
-    </>
+      <PeriodNav period={period} base="/money/report" />
+      <Remote of={report}>{(data) => <Content report={data} period={period} />}</Remote>
+    </Box>
+  );
+}
+
+const METHOD_ICON: Record<PayMethod, ReactNode> = { cash: <Payments />, transfer: <AccountBalance />, qris: <QrCode2 /> };
+
+/** Rincian yang jarang dibuka: per cara bayar, omzet, saldo titipan, dan piutang. */
+export function ReportDetails({ period: key }: { period?: string }) {
+  const { f } = useSession();
+  const t = useT();
+  const period = usePeriod(key, 'day');
+  const report = useReport(period);
+  return (
+    <Box sx={{ maxWidth: 560, mx: 'auto' }}>
+      <PageHead title={t.money.otherDetails} sub={period.label} onBack={() => back(`/money/report/${period.key}`)} />
+      <Remote of={report}>
+        {(data) => {
+          const methods = PAY_METHODS.map((m) => ({ m, ...data.methods[m] })).filter((x) => x.paidIn || x.refunded || x.spent);
+          return (
+            <>
+              <Block title={t.money.byMethod}>
+                {methods.length === 0 && <Typography color="textSecondary">{t.money.noMethods}</Typography>}
+                <div className="rows">
+                  {methods.map((x) => (
+                    <Row key={x.m} icon={METHOD_ICON[x.m]} title={t.payMethods[x.m]} sub={x.refunded + x.spent ? t.money.methodLine(f.money(x.paidIn), f.money(x.refunded + x.spent)) : t.money.paidIn} value={f.money(x.paidIn - x.refunded - x.spent)} />
+                  ))}
+                </div>
+              </Block>
+              <Block title={t.money.others}>
+                <Facts
+                  rows={[
+                    { label: <Told label={t.money.revenueOf(data.totals.orders)} about={t.money.revenueHint} />, value: f.money(data.totals.revenue) },
+                    ...(data.packages ? [{ label: t.money.packagesSold, value: f.money(data.packages) }] : []),
+                    ...(data.discounts ? [{ label: <Told label={t.money.discounts} about={t.money.discountsHint} />, value: f.money(data.discounts) }] : []),
+                    ...(data.topups ? [{ label: <Told label={t.money.topups} about={t.money.topupsHint} />, value: f.money(data.topups) }] : []),
+                    ...(data.redeemed ? [{ label: <Told label={t.money.redeemed} about={t.money.redeemedHint} />, value: f.money(data.redeemed) }] : []),
+                    ...(data.materials.suppliesSpent ? [{ label: <Told label={t.money.suppliesSpent} about={t.money.suppliesSpentHint} />, value: f.money(data.materials.suppliesSpent) }] : []),
+                    { label: <Told label={t.money.heldNow} about={t.money.heldHint} />, value: f.money(data.held) },
+                    { label: <Told label={t.money.stockValueNow} about={t.money.stockValueHint} />, value: f.money(data.materials.stockValue) },
+                    { label: t.money.owedNow, value: f.money(data.owed), color: data.owed ? red : undefined },
+                    ...(data.owedBack ? [{ label: t.money.owedBackNow, value: f.money(data.owedBack), color: red }] : []),
+                  ]}
+                />
+              </Block>
+              {data.categories.length > 0 && (
+                <Block title={t.money.byCategory}>
+                  <Facts rows={data.categories.map((c) => ({ label: t.expense.categories[c.category], value: f.money(c.amount) }))} />
+                </Block>
+              )}
+            </>
+          );
+        }}
+      </Remote>
+    </Box>
   );
 }

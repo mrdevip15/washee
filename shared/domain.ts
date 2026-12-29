@@ -31,6 +31,10 @@ export type OrderPayMethod = (typeof ORDER_PAY_METHODS)[number];
 /** Cara yang dipilih saat pesanan dibuat. Bukan tanda uang sudah masuk. */
 export const ORDER_INTENTS = ['cash', 'qris', 'balance'] as const;
 export type OrderIntent = (typeof ORDER_INTENTS)[number];
+/** Stiker di pesanan yang sudah lunas; urutannya sama dengan pilihan di Pengaturan, yang pertama bawaan. */
+export const PAID_STICKERS = ['sleep', 'hug', 'wave', 'stamp', 'text'] as const;
+export type PaidSticker = (typeof PAID_STICKERS)[number];
+
 /** QRIS sekarang tampil di layar kasir. QRIS nanti ikut nota. Keduanya hilang setelah ditandai lunas. */
 export const QRIS_WHEN = ['now', 'later'] as const;
 export type QrisWhen = (typeof QRIS_WHEN)[number];

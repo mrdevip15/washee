@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import { DICTIONARIES } from '../../shared/i18n';
 import type { Lang } from '../../shared/domain';
-import { audit, press, visit, type Shot } from './gallery';
-import { DESKTOP, finish, PHONE, startSite, step } from './site';
+import { audit, leave, press, visit, type Shot } from './gallery';
+import { DESKTOP, finish, PHONE, startSite, step, type Device } from './site';
 
 const site = await startSite(5414);
 const { db } = site;
@@ -16,6 +16,20 @@ const photo = await find('Mbak Tiara', 'washing');
 const cancelled = await db.order.findFirstOrThrow({ where: { cancelledAt: { not: null }, refunds: { none: {} } } });
 const offlineBorn = await find('Pak Surya', 'received');
 
+const onPhone = (d: Device) => d.page.viewportSize()!.width < 700;
+const washing = (d: Device) => (d.lang === 'id' ? 'Cuci setrika' : 'Wash & iron');
+/** Dari daftar layanan ke langkah bayar; di layar lebar semuanya satu halaman. */
+const pickService = async (d: Device) => {
+  const { page, t } = d;
+  if (onPhone(d)) await page.getByRole('button', { name: /^Bu Melati/ }).first().click();
+  await page.getByRole('button', { name: t.orderForm.more(washing(d)) }).click();
+};
+
+/** Di HP fotonya ada di lembar "Riwayat dan foto". */
+const showPhoto = async (d: Device) => {
+  if (onPhone(d)) await press((x) => x.t.order.historyPhotos)(d);
+  await d.page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.photo-button img')?.naturalWidth ?? 0) > 0);
+};
 const month = new Date().toISOString().slice(0, 7);
 const shared: Shot[] = [
   { name: 'hari-ini', route: '/' },
@@ -23,16 +37,18 @@ const shared: Shot[] = [
   { name: 'papan-cari', route: '/board', act: async (d) => (await d.page.getByLabel(d.t.board.search).fill('bima'), await d.page.locator('a.tag').first().waitFor()) },
   { name: 'pelanggan', route: '/customers' },
   { name: 'pelanggan-riwayat', route: `/customers/${ready.customerId}` },
-  { name: 'pesanan-baru', route: '/new', act: async (d) => void (await d.page.getByRole('button', { name: d.t.orderForm.more(d.lang === 'id' ? 'Cuci setrika' : 'Wash & iron') }).click()), after: async (d) => (await d.go('/'), await d.page.getByRole('button', { name: d.t.leave.confirm }).click()) },
+  { name: 'pesanan-baru', route: '/new' },
+  { name: 'pesanan-baru-cucian', route: '/new', act: pickService, after: leave },
+  { name: 'pesanan-baru-bayar', route: '/new', act: async (d) => (await pickService(d), onPhone(d) && (await d.page.getByRole('button', { name: d.t.orderForm.toPay }).click()), await d.page.getByRole('button', { name: d.t.payMethods.qris }).click()), after: leave },
   { name: 'pesanan-siap', route: `/order/${ready.id}` },
-  { name: 'pesanan-foto', route: `/order/${photo.id}`, act: async (d) => d.page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.photo-button img')?.naturalWidth ?? 0) > 0).then(() => {}) },
-  { name: 'foto-besar', route: `/order/${photo.id}`, act: async (d) => (await d.page.locator('.photo-button').click(), await d.page.getByRole('dialog').waitFor(), await d.page.waitForTimeout(400)) },
+  { name: 'pesanan-foto', route: `/order/${photo.id}`, act: showPhoto },
+  { name: 'foto-besar', route: `/order/${photo.id}`, act: async (d) => (await showPhoto(d), await d.page.locator('.photo-button').first().click(), await d.page.getByRole('dialog').last().waitFor(), await d.page.mouse.move(0, 0), await d.page.waitForTimeout(400)) },
   { name: 'pesanan-offline', route: `/order/${offlineBorn.id}` },
   { name: 'pesanan-batal', route: `/order/${cancelled.id}` },
   { name: 'ubah', route: `/edit/${photo.id}` },
   { name: 'bayar', route: `/order/${ready.id}`, act: press((d) => d.t.order.pay(d.lang === 'id' ? 'Rp60.000' : 'Rp60,000')) },
   { name: 'pengembalian', route: `/order/${cancelled.id}`, act: press((d) => d.t.refund.action(d.lang === 'id' ? 'Rp10.000' : 'Rp10,000')) },
-  { name: 'pesan-siap', route: `/order/${ready.id}`, act: press((d) => d.t.contact.ready) },
+  { name: 'pesan-siap', route: `/order/${ready.id}`, act: press((d) => d.t.contact.byWhatsApp) },
   { name: 'nota', route: `/order/${ready.id}`, act: press((d) => d.t.order.sendNote) },
   { name: 'batalkan', route: `/order/${ready.id}`, act: press((d) => d.t.order.cancel) },
   { name: 'pengeluaran', route: '/money/expenses' },
@@ -40,6 +56,8 @@ const shared: Shot[] = [
   { name: 'piutang', route: '/money/owed' },
   { name: 'stok', route: '/money/stock' },
   { name: 'stok-baru', route: '/money/stock', act: press((d) => d.t.stock.add) },
+  { name: 'stok-rincian', route: '/money/stock', act: async (d) => (await d.page.locator('.supply-open').first().click(), await d.page.getByRole('dialog').waitFor(), await d.page.waitForTimeout(250)) },
+  { name: 'stok-masuk', route: '/money/stock', act: async (d) => (await d.page.locator('.supply').first().getByRole('button').last().click(), await d.page.getByRole('dialog').waitFor(), await d.page.waitForTimeout(250)) },
   { name: 'sinkronisasi', route: '/sync' },
   { name: 'pengaturan', route: '/settings' },
 ];
@@ -49,6 +67,10 @@ const ownerOnly: Shot[] = [
   { name: 'pengeluaran-jejak', route: '/money/expenses', act: async (d) => (await d.page.getByRole('button', { name: /Pewangi/ }).first().click(), await d.page.getByRole('dialog').waitFor(), await d.page.waitForTimeout(250)) },
   { name: 'pengaturan-layanan', route: '/settings/services' },
   { name: 'pengaturan-staf', route: '/settings/staff' },
+  { name: 'pengaturan-tag', route: '/settings/tags' },
+  { name: 'pengaturan-stiker', route: '/settings/sticker' },
+  { name: 'pengaturan-tahap', route: '/settings/stages' },
+  { name: 'laporan-rincian', route: `/money/detail/${month}` },
 ];
 
 const make = (lang: Lang, phone: boolean) => site.device({ lang, viewport: phone ? PHONE : DESKTOP });
@@ -75,7 +97,7 @@ await step('Admin: tidak ada laporan, laba, maupun pengaturan toko; alamatnya pu
   const t = DICTIONARIES.id;
   await admin.go('/');
   await admin.page.getByRole('heading', { level: 1, name: t.today.title }).waitFor();
-  assert.equal(await admin.page.getByText(t.today.money).count(), 0);
+  assert.equal(await admin.page.getByText(t.today.profit).count(), 0);
   await admin.go('/money');
   await admin.page.getByText(t.expense.ownOnly).waitFor();
   assert.equal(await admin.page.getByRole('link', { name: t.money.report }).count(), 0);

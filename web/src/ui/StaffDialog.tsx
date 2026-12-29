@@ -1,10 +1,12 @@
+import CheckRounded from '@mui/icons-material/CheckRounded';
 import { Alert, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { STAFF_ROLES, type StaffRole } from '../../../shared/domain';
 import { USERNAME_PATTERN } from '../../../shared/pin';
 import { errorText } from '../lib/api';
 import { useT } from '../state/language';
-import { Sheet } from './common';
+import { Chips } from './Chips';
+import { Sheet, Tip } from './common';
 import { isPinPairReady, NO_PIN, PinFields } from './PinFields';
 
 export interface StaffValues {
@@ -31,12 +33,19 @@ interface Props {
   initial?: StaffValues;
   onSave: (values: StaffValues, pin: string) => void | Promise<void>;
   onClose: () => void;
+  /** Aksi lain untuk akun yang sudah ada. */
+  children?: ReactNode;
 }
 
-export function StaffDialog({ title, initial, onSave, onClose }: Props) {
+const OTHER = 'other';
+
+export function StaffDialog({ title, initial, onSave, onClose, children }: Props) {
   const t = useT();
   const [name, setName] = useState(initial?.name ?? '');
   const [jobTitle, setJobTitle] = useState(initial?.jobTitle ?? '');
+  // Tugas disimpan sebagai tulisan biasa; pilihannya hanya mempercepat yang paling sering.
+  const jobs: string[] = Object.values(t.staff.jobs);
+  const [job, setJob] = useState(() => (!jobTitle ? null : jobs.includes(jobTitle) ? jobTitle : OTHER));
   const [typedUsername, setUsername] = useState<string | null>(initial?.username ?? null);
   const [role, setRole] = useState<StaffRole>(initial?.role ?? 'ADMIN');
   const [pins, setPins] = useState(NO_PIN);
@@ -69,22 +78,40 @@ export function StaffDialog({ title, initial, onSave, onClose }: Props) {
       title={title}
       onClose={onClose}
       footer={
-        <Button type="submit" form="staff-form" variant="contained" size="large" fullWidth loading={busy} sx={{ minHeight: 56 }}>
-          {t.common.save}
-        </Button>
+        <Tip title={t.common.save}>
+          <Button type="submit" form="staff-form" variant="contained" size="large" fullWidth startIcon={<CheckRounded />} loading={busy} loadingPosition="start">
+            {t.common.save}
+          </Button>
+        </Tip>
       }
     >
-      <Stack component="form" id="staff-form" noValidate onSubmit={submit} spacing={0.5}>
+      <Stack component="form" id="staff-form" noValidate onSubmit={submit} spacing={1.5}>
         <TextField
           label={t.staff.name}
           value={name}
           onChange={(e) => setName(e.target.value)}
           error={tried && !name.trim()}
-          helperText={tried && !name.trim() ? t.profile.required : ' '}
+          helperText={tried && !name.trim() ? t.profile.required : undefined}
           fullWidth
           slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' } }}
         />
-        <TextField label={t.staff.jobTitle} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} helperText=" " fullWidth slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' } }} />
+        <div>
+          <Typography variant="body2" sx={{ mb: 0.75, fontWeight: 700 }}>
+            {t.staff.job}
+          </Typography>
+          <Chips
+            label={t.staff.job}
+            options={[...jobs.map((name) => ({ value: name, label: name })), { value: OTHER, label: t.staff.jobOther }]}
+            value={job}
+            onChange={(next) => {
+              // Ketukan kedua melepas pilihannya; tugas memang boleh kosong.
+              const off = next === job;
+              setJob(off ? null : next);
+              setJobTitle(off || next === OTHER ? '' : next);
+            }}
+          />
+        </div>
+        {job === OTHER && <TextField label={t.staff.jobTitle} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' } }} />}
         <TextField
           label={t.staff.username}
           value={username}
@@ -104,11 +131,12 @@ export function StaffDialog({ title, initial, onSave, onClose }: Props) {
             </ToggleButton>
           ))}
         </ToggleButtonGroup>
-        <Typography variant="body2" color="text.secondary" sx={{ pb: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ pb: 2 }}>
           {t.staff.roleHint[role]}
         </Typography>
         {!initial && <PinFields value={pins} onChange={setPins} tried={tried} />}
         {failure !== null && <Alert severity="error">{errorText(t, failure)}</Alert>}
+        {children}
       </Stack>
     </Sheet>
   );

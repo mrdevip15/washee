@@ -1,4 +1,4 @@
-import { Typography } from '@mui/material';
+import { Stack, Typography } from '@mui/material';
 import { useState } from 'react';
 import { PIN_LENGTH } from '../../../shared/pin';
 import { useSubmit } from '../lib/submit';
@@ -26,11 +26,11 @@ export function ChangePin({ hint, send, onClose }: { hint: string; send: (body: 
   };
   return (
     <FormSheet title={t.settings.changePin} action={t.common.save} busy={busy} failure={failure} onSubmit={save} onClose={onClose}>
-      <Typography color="text.secondary">{hint}</Typography>
-      <div>
+      <Typography color="textSecondary">{hint}</Typography>
+      <Stack spacing={1.5}>
         <PinInput label={t.settings.currentPin} value={current} onValue={setCurrent} error={tried && current.length !== PIN_LENGTH ? t.staff.pinInvalid : null} autoComplete="current-password" />
         <PinFields label={t.settings.newPin} value={pins} onChange={setPins} tried={tried} />
-      </div>
+      </Stack>
     </FormSheet>
   );
 }

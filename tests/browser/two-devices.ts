@@ -14,7 +14,7 @@ const { t } = dedi;
 
 const offline = async () => {
   await dedi.context.setOffline(true);
-  await dedi.page.getByText(/^Tanpa sambungan/).first().waitFor();
+  await dedi.page.locator('.status-bar', { hasText: t.sync.offlineTitle }).waitFor();
 };
 const online = async () => {
   await dedi.context.setOffline(false);
@@ -105,6 +105,7 @@ await step('uang yang ternyata tidak berpindah: tidak dicatat, tetapi meninggalk
   await resolved();
   assert.equal(await db.payment.count({ where: { orderId: surya.id } }), 1);
   await dedi.go(`/order/${surya.id}`);
+  await dedi.page.getByRole('button', { name: t.order.historyPhotos }).click();
   await dedi.page.getByText(t.events.moneyDropped.payment(t.payMethods.cash, 'Rp48.000')).waitFor();
 });
 
@@ -146,7 +147,7 @@ await step('server belum menjawab: lembar uang tetap terbuka, dan penolakannya t
   await page.getByRole('button', { name: t.refund.open }).click();
   await sheet.getByLabel(t.refund.amount).fill('60000');
   await page.getByRole('button', { name: t.refund.record('Rp60.000') }).click();
-  await page.getByLabel(t.order.pay('Rp60.000')).waitFor();
+  await page.getByText(t.order.pay('Rp60.000')).first().waitFor();
   assert.ok(await sheet.getByLabel(t.refund.amount).isVisible());
   await release();
   await sheet.waitFor({ state: 'hidden' });
@@ -157,13 +158,9 @@ const damar = await byStage('received', 'Kak Damar');
 await step('tahap dipindah di dua HP: tidak mundur diam-diam', async () => {
   await offline();
   await dedi.go(`/order/${damar.id}`);
-  await dedi.page.getByRole('button', { name: t.order.markAs(t.stages.washing) }).click();
-  await dedi.page.getByText(t.events.stageChanged(t.stages.washing)).waitFor();
+  await dedi.mark('washing');
   await sari.go(`/order/${damar.id}`);
-  for (const stage of ['washing', 'drying'] as const) {
-    await sari.page.getByRole('button', { name: t.order.markAs(t.stages[stage]) }).click();
-    await sari.page.getByText(t.events.stageChanged(t.stages[stage])).waitFor();
-  }
+  for (const stage of ['washing', 'drying'] as const) await sari.mark(stage);
   await arrived(async () => (await db.order.findUniqueOrThrow({ where: { id: damar.id } })).stage === 'drying');
   await online();
   await openCheck();
@@ -174,20 +171,15 @@ await step('tahap dipindah di dua HP: tidak mundur diam-diam', async () => {
 
 const newOrder = async (device: typeof dedi, name: string, times: number) => {
   await device.go('/new');
-  await device.page.getByRole('button', { name: t.orderForm.newCustomer }).click();
-  await device.page.getByLabel(t.orderForm.name, { exact: true }).fill(`${name} (contoh)`);
-  await device.page.getByLabel(t.orderForm.phone).fill('0800-0000-0031');
+  await device.newCustomer(`${name} (contoh)`, '0800-0000-0031');
   for (let i = 0; i < times; i++) await device.page.getByRole('button', { name: t.orderForm.more('Cuci setrika') }).click();
-  await device.page.getByRole('button', { name: t.payMethods.cash }).click();
-  await device.page.getByRole('button', { name: t.orderForm.saveNew }).click();
-  await device.page.waitForURL(/#\/order\//);
-  return device.page.url().split('/').pop()!;
+  return device.saveOrder();
 };
 await step('harga naik saat HP offline: pesanan disimpan dengan harga yang disepakati', async () => {
   await offline();
   const id = await newOrder(dedi, 'Bu Anggrek', 2);
   await sari.go('/settings/services');
-  await sari.page.getByRole('button', { name: t.service.edit('Cuci setrika') }).click();
+  await sari.page.getByRole('button', { name: /^Cuci setrika/ }).click();
   await sari.page.getByLabel(t.service.regular).fill('9000');
   await sari.page.getByRole('dialog').getByRole('button', { name: t.common.save }).click();
   await sari.page.getByText(/Rp9\.000\/kg/).waitFor();
@@ -213,10 +205,11 @@ await step('dua HP membuat pesanan bersamaan: nomor tag berbeda dan saling terli
 await step('akun dinonaktifkan saat HP offline: data toko dihapus dari HP, antreannya tidak', async () => {
   await dedi.go(`/order/${damar.id}`);
   await offline();
-  await dedi.page.getByRole('button', { name: t.order.markAs(t.stages.ironing) }).click();
+  await dedi.page.getByRole('button', { name: t.order.mark.ironing }).click();
   await dedi.page.getByText(t.sync.barOfflineWaiting(1)).waitFor();
   await sari.go('/settings/staff');
-  await sari.page.getByRole('button', { name: `${t.staff.deactivate} Dedi` }).click();
+  await sari.page.getByRole('button', { name: /Dedi/ }).first().click();
+  await sari.page.getByRole('dialog').getByRole('button', { name: t.staff.deactivate }).click();
   await sari.page.getByRole('dialog', { name: t.staff.deactivateTitle('Dedi') }).getByRole('button', { name: t.staff.deactivate }).click();
   await sari.page.getByText(t.staff.inactive).first().waitFor();
   await online();

@@ -38,11 +38,11 @@ export function usePrintNota(nota: Nota, lang: Lang, paper: PaperWidth, qrisSvg 
         <b>{nota.shopName}</b>
         <div>{nota.address}</div>
         {nota.demoMark && <b>{nota.demoMark}</b>}
-        <div className="slip-tag">{nota.tag}</div>
+        <div className={nota.tag ? 'slip-tag' : 'slip-name'}>{nota.tag ?? nota.customer}</div>
         {nota.tagPending && <div>{`${t.tagNo}: ${nota.tagPending}`}</div>}
       </div>
       <hr />
-      <div>{nota.customer}</div>
+      {nota.tag && <div>{nota.customer}</div>}
       {nota.dates.map((d) => (
         <div className="slip-row" key={d.label}>
           <span>{d.label}</span>

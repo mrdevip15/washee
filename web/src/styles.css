@@ -1,72 +1,462 @@
 /* Bilah tetap di bawah tidak boleh menutupi isian yang sedang difokus. */
 html {
   scroll-padding: 16px 0 150px;
+  --page: #fbf7ef;
+  --pad: 16px;
+}
+
+@media (min-width: 380px) {
+  html {
+    --pad: 20px;
+  }
+}
+
+@media (min-width: 700px) {
+  html {
+    --pad: 24px;
+  }
 }
 
 body {
   overflow-wrap: break-word;
 }
 
-/* Tag klaim: kertas dengan sudut atas terpotong, lubang tali, dan garis sobek. */
+/* Kartu pesanan: sobekan tag dengan pangkal bernomor, garis sobek, dan takik di atas-bawahnya. */
+.tag-wrap {
+  position: relative;
+  --stub: 82px;
+}
+
 .tag {
   position: relative;
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  background: #fffdf8;
-  border: 1px solid #e6ddcc;
-  border-radius: 6px 14px 14px 6px;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  min-height: 86px;
+  background: #fff;
+  border-radius: 18px;
   color: inherit;
   text-decoration: none;
-  box-shadow: 0 1px 0 #e6ddcc, 0 6px 14px -12px rgba(34, 29, 46, 0.5);
+  box-shadow: 0 6px 18px #221d2e1f;
+  transition: box-shadow 160ms, transform 120ms;
 }
 
 a.tag:hover {
-  border-color: #5b3fbf;
+  box-shadow: 0 0 0 2px #5b3fbf, 0 6px 18px #221d2e1f;
+}
+
+a.tag:active {
+  transform: scale(0.99);
 }
 
 a.tag:focus-visible,
 .pin-key:focus-visible,
 .nav-link:focus-visible,
+.fab:focus-visible,
+.avatar:focus-visible,
+.day:focus-visible,
+.late-box:focus-visible,
 .menu-row:focus-visible {
   outline: 3px solid #5b3fbf;
   outline-offset: 2px;
 }
 
 .tag-stub {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 10px 4px;
-  border-right: 2px dashed rgba(34, 29, 46, 0.28);
-  border-radius: 5px 0 0 5px;
+  gap: 3px;
+  padding: 12px 2px;
+  border-radius: 18px 0 0 18px;
+  background: #ece6fb;
+  color: #43299c;
+  text-align: center;
 }
 
-.tag-hole {
-  width: 11px;
-  height: 11px;
+/* Garis sobek. */
+.tag-stub::after {
+  content: '';
+  position: absolute;
+  right: -1px;
+  top: 12px;
+  bottom: 12px;
+  border-right: 2px dashed #cfc6e8;
+}
+
+/* Takik: dua lingkaran sewarna halaman di ujung garis sobek. */
+.tag::before,
+.tag::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: calc(var(--stub, 82px) - 8px);
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #fbf7ef;
-  box-shadow: inset 0 1px 2px rgba(34, 29, 46, 0.45);
+  background: var(--page, #fbf7ef);
+}
+
+.tag::before {
+  top: -8px;
+}
+
+.tag::after {
+  bottom: -8px;
+}
+
+.stub-ready {
+  background: #d8f0dc;
+  color: #1f6b35;
+}
+
+.stub-late {
+  background: #fbe3e0;
+  color: #b3261e;
+}
+
+.stub-today {
+  background: #fdecc4;
+  color: #8a5a00;
+}
+
+.stub-done {
+  background: #efe8da;
+  color: #665d73;
+}
+
+.tag-head {
+  font-size: 0.656rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .tag-no {
-  font-family: 'Figtree Variable', system-ui, sans-serif;
-  font-weight: 800;
-  font-size: 1.6rem;
-  line-height: 1;
+  font-weight: 900;
+  font-size: 1.375rem;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
 
-.tag-stage {
-  font-size: 0.72rem;
-  font-weight: 800;
+.tag-no-long {
+  font-size: 1.05rem;
 }
 
-.tag-temp {
-  font-size: 0.66rem;
-  line-height: 1.1;
+.tag-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px 12px 16px;
+}
+
+.tag-name {
+  overflow: hidden;
+  font-size: 1.03rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-work {
+  overflow: hidden;
+  min-width: 0;
+  color: #665d73;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.tag-due {
+  min-width: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.due-late {
+  color: #b3261e;
+}
+
+.due-today {
+  color: #8a5a00;
+}
+
+.due-ready {
+  color: #1f6b35;
+}
+
+.due-plain,
+.due-done {
+  color: #665d73;
+}
+
+.tag-price {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Penanda kecil: kurang bayar, perlu dicek, belum terkirim. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #efe8da;
+  color: #221d2e;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pill svg {
+  font-size: 0.95rem;
+}
+
+.pill-late {
+  background: #fbe3e0;
+  color: #b3261e;
+}
+
+.pill-today {
+  background: #fdecc4;
+  color: #8a5a00;
+}
+
+.pill-ready {
+  background: #d8f0dc;
+  color: #1f6b35;
+}
+
+.pill-plain {
+  background: #ece6fb;
+  color: #43299c;
+}
+
+/* Stiker lunas berdiri di atas baris harga, jadi harganya tidak pernah tertutup. */
+.paid-sticker {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  width: auto;
+  height: 50px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.paid-sticker.paid-stamp {
+  top: 6px;
+  height: 46px;
+}
+
+.paid-sticker.paid-text {
+  top: 9px;
+  height: 31px;
+}
+
+.tag-wrap {
+  --sticker: 0px;
+  --action: 0px;
+}
+
+.is-paid {
+  --sticker: 52px;
+}
+
+.is-paid:has(.paid-text) {
+  --sticker: 80px;
+}
+
+.has-action {
+  --action: 48px;
+}
+
+.is-paid .tag-name,
+.has-action .tag-name,
+.is-paid .tag-body > .tag-work,
+.has-action .tag-body > .tag-work {
+  margin-right: calc(var(--sticker) + var(--action));
+}
+
+/* Kartu tanpa nomor tag: dua baris, stikernya lebih kecil. */
+.is-paid:has(.tag-foot-plain) .paid-sticker {
+  height: 40px;
+}
+
+.is-paid:has(.tag-foot-plain) .paid-sticker.paid-text {
+  top: 8px;
+  height: 25px;
+}
+
+.tag-foot-plain {
+  font-size: 0.844rem;
+  margin-top: 4px;
+}
+
+/* Tombol di kartu: 48 px untuk jari, lingkarannya 40 px. */
+.tag-action {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: calc(8px + var(--sticker));
+}
+
+.round-soft {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #ece6fb;
+  color: #43299c;
+}
+
+/* Tombol kurang dan tambah: lingkaran 36 px di dalam sasaran 48 px. */
+.round-step {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.round-less {
+  background: #efe8da;
+  color: #221d2e;
+}
+
+.round-more {
+  background: #5b3fbf;
+  color: #fff;
+}
+
+.Mui-disabled > .round-step {
+  opacity: 0.45;
+}
+
+/* Satu layanan di formulir pesanan. */
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 8px 6px 8px 12px;
+  border: 1px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fffdf8;
+  transition: border-color 160ms, box-shadow 160ms;
+}
+
+.pick-row.on {
+  border-color: #5b3fbf;
+  box-shadow: 0 0 0 1px #5b3fbf;
+}
+
+.pick-row.wrong {
+  border-color: #b3261e;
+  box-shadow: 0 0 0 1px #b3261e;
+}
+
+@media (max-width: 379px) {
+  .pick-row.on > .row-icon {
+    display: none;
+  }
+}
+
+/* Garis langkah formulir. */
+.step-bar {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+
+.step-bar span {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: #e6ddcc;
+  transition: background-color 240ms;
+}
+
+.step-bar .on {
+  background: #5b3fbf;
+}
+
+/* Papan layar lebar: pita nomor di atas agar enam kolom muat. */
+.is-compact .tag {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-compact .tag::before,
+.is-compact .tag::after {
+  display: none;
+}
+
+.is-compact .tag-stub {
+  flex-direction: row;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: flex-start;
+  padding: 8px 14px 7px;
+  border-radius: 18px 18px 0 0;
+}
+
+.is-compact .tag-stub::after {
+  inset: auto 12px -1px;
+  border: 0;
+  border-bottom: 2px dashed #cfc6e8;
+}
+
+.is-compact .tag-no {
+  font-size: 1.2rem;
+}
+
+.is-compact .tag-foot {
+  flex-wrap: wrap;
+}
+
+.is-compact .paid-sticker {
+  top: 30px;
+}
+
+/* Kartu masuk bergantian. */
+.deal > * {
+  animation: deal 260ms ease-out both;
+}
+
+.deal > :nth-child(2) { animation-delay: 40ms; }
+.deal > :nth-child(3) { animation-delay: 80ms; }
+.deal > :nth-child(4) { animation-delay: 120ms; }
+.deal > :nth-child(5) { animation-delay: 160ms; }
+.deal > :nth-child(n + 6) { animation-delay: 200ms; }
+
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 /* Ilustrasi mengisi kartu kertas sampai tepi, jadi latar gambarnya menjadi kertasnya. */
@@ -76,17 +466,17 @@ a.tag:focus-visible,
   height: auto;
   margin: 0 auto;
   border: 1px solid #e6ddcc;
-  border-radius: 14px;
-  box-shadow: 0 1px 0 #e6ddcc, 0 6px 14px -12px rgba(34, 29, 46, 0.5);
+  border-radius: 20px;
 }
 
 /* Cap tinta saat pesanan siap. */
 .stamp {
   display: inline-block;
-  border: 3px double #1f6b35;
+  border: 3px solid #1f6b35;
+  background: #d8f0dc;
   color: #1f6b35;
-  border-radius: 6px;
-  padding: 0 10px;
+  border-radius: 8px;
+  padding: 2px 12px;
   font-family: 'Figtree Variable', system-ui, sans-serif;
   font-weight: 800;
   font-size: 1.15rem;
@@ -95,7 +485,21 @@ a.tag:focus-visible,
 }
 
 .stamp-in {
+  transform-origin: right center;
   animation: stamp-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+/* Stiker menempel seperti dicap. Membesar ke kiri, supaya halamannya tidak ikut melebar. */
+.stamped {
+  transform-origin: right center;
+  animation: stamped 420ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes stamped {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) scale(2);
+  }
 }
 
 @keyframes stamp-in {
@@ -154,17 +558,48 @@ a.tag:focus-visible,
 }
 
 .pin-key {
-  height: 64px;
-  border: 1px solid #e6ddcc;
-  border-radius: 14px;
+  width: 70px;
+  height: 70px;
+  border: 1.5px solid #e6ddcc;
+  border-radius: 50%;
   background: #fffdf8;
-  font: 700 1.9rem 'Figtree Variable', system-ui, sans-serif;
+  font: 700 1.6rem 'Figtree Variable', system-ui, sans-serif;
   color: #221d2e;
   cursor: pointer;
+  transition: background-color 120ms, transform 120ms;
 }
 
 .pin-key:active {
   background: #ece6fb;
+  transform: scale(0.94);
+}
+
+.pin-dot {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #cfc8ba;
+  border-radius: 50%;
+  transition: transform 140ms, background-color 140ms;
+}
+
+.pin-dot.on {
+  border-color: #5b3fbf;
+  background: #5b3fbf;
+  transform: scale(1.15);
+}
+
+.pin-dot.bad {
+  border-color: #b3261e;
+  background: #b3261e;
+}
+
+.shake {
+  animation: shake 360ms ease-in-out;
+}
+
+@keyframes shake {
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
 }
 
 .nav-link {
@@ -185,41 +620,19 @@ a.tag:focus-visible,
   color: #43299c;
 }
 
-/* Papan desktop: pita nomor di atas agar enam kolom muat. */
-.tag-compact {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tag-compact .tag-stub {
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 6px 10px;
-  border-right: 0;
-  border-bottom: 2px dashed rgba(34, 29, 46, 0.28);
-  border-radius: 5px 13px 0 0;
-}
-
-.tag-compact .tag-no {
-  font-size: 1.35rem;
-}
-
-.tag-compact .tag-stage {
-  margin-left: auto;
-}
-
-/* Baris menu pengaturan. */
+/* Baris menu: kotak ikon, judul, keterangan, nilai di kanan. */
 .menu-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 64px;
-  padding: 10px 14px;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px 10px 12px;
   border: 1px solid #e6ddcc;
   border-radius: 14px;
   background: #fffdf8;
   color: inherit;
   text-decoration: none;
+  transition: border-color 160ms, transform 120ms;
 }
 
 button.menu-row {
@@ -234,62 +647,1077 @@ a.menu-row:hover {
   border-color: #5b3fbf;
 }
 
-/* Kartu langkah setup: tag klaim besar dengan nomor langkah di pangkalnya. */
-.step-tag {
+button.menu-row:active,
+a.menu-row:active {
+  transform: scale(0.99);
+}
+
+.menu-row.on {
+  border-color: #5b3fbf;
+  box-shadow: 0 0 0 1px #5b3fbf;
+}
+
+.menu-row.on > .MuiSvgIcon-root {
+  color: #5b3fbf;
+}
+
+.row-icon {
+  flex: 0 0 auto;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: stretch;
-  background: #fffdf8;
-  border: 1px solid #e6ddcc;
-  border-radius: 6px 14px 14px 6px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #ece6fb;
+  color: #43299c;
+  font-weight: 800;
 }
 
-/* Bilah menu HP: ikon di atas tulisan supaya lima menu muat di 360 px. */
-.tab-bar {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  margin-top: 6px;
+.row-icon svg {
+  font-size: 1.3rem;
 }
 
-.tab-bar .nav-link {
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  min-height: 52px;
-  padding: 0;
-  font-size: 0.75rem;
+.row-icon img {
+  max-width: 34px;
+  max-height: 34px;
 }
 
-/* Pita keadaan sambungan dan antrean; seluruhnya bisa ditekan. */
-.status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 4px 16px;
-  color: #fff;
+.tint-plain {
+  background: #efe8da;
+  color: #665d73;
+}
+
+.tint-red {
+  background: #fbe3e0;
+  color: #b3261e;
+}
+
+.tint-amber {
+  background: #fdecc4;
+  color: #8a5a00;
+}
+
+.tint-green {
+  background: #d8f0dc;
+  color: #1f6b35;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.row-sub {
+  display: block;
+  color: #665d73;
+  font-size: 0.7875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.row-value {
+  flex: 0 0 auto;
   font-size: 0.875rem;
   font-weight: 700;
-  line-height: 1.25;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-row > .MuiSvgIcon-root {
+  flex: 0 0 auto;
+  color: #665d73;
+  font-size: 1.25rem;
+}
+
+.rows {
+  display: grid;
+  gap: 10px;
+}
+
+/* Kartu rincian: label di kiri, angka di kanan. */
+.facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fffdf8;
+  font-size: 0.875rem;
+}
+
+.facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.facts dt {
+  min-width: 0;
+  color: #665d73;
+  overflow-wrap: anywhere;
+}
+
+.facts dd {
+  flex: 0 0 auto;
+  max-width: 65%;
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts .strong dt,
+.facts .strong dd {
+  color: #221d2e;
+  font-weight: 800;
+  font-size: 0.9375rem;
+}
+
+/* Kepala Hari Ini. */
+.avatar {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #ece6fb;
+  color: #43299c;
+  font-size: 1.05rem;
+  font-weight: 800;
   text-decoration: none;
 }
 
-.status-alert {
+/* Kalender tenggat: yang terlambat besar di kiri, empat hari di kanan. */
+.due-strip {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.5fr) minmax(0, 1fr);
+  gap: 12px;
+  max-width: 460px;
+}
+
+.late-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 104px;
+  padding: 14px 4px 0;
+  border: 0;
+  border-radius: 20px;
+  background: #fbe3e0;
+  color: #b3261e;
+  font: 700 0.75rem/1.2 'Figtree Variable', system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 6px 18px #221d2e14;
+  transition: background-color 180ms, color 180ms;
+}
+
+.late-box b {
+  margin-top: 6px;
+  font-size: 3rem;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.late-box b.long {
+  margin-top: 12px;
+  font-size: 2.2rem;
+}
+
+.late-box[aria-pressed='true'] {
   background: #b3261e;
+  color: #fff;
 }
 
-.status-offline {
-  background: #221d2e;
+.late-box[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 9px;
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: #fff;
 }
 
-.status-busy {
+.days {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  height: 104px;
+  padding: 6px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 18px #221d2e14;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 9px 0 6px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: none;
+  color: #665d73;
+  font: 700 0.6875rem/1.1 'Figtree Variable', system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms, border-color 180ms;
+}
+
+.day b {
+  color: #221d2e;
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.day i {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 13px;
+  background: #5b3fbf;
+  color: #fff;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.day i.none {
+  background: #efe8da;
+  color: #665d73;
+}
+
+.day-today {
+  background: #fdecc4;
+  color: #8a5a00;
+}
+
+.day[aria-pressed='true'] {
+  border-color: #5b3fbf;
+}
+
+.day-today[aria-pressed='true'] {
+  border-color: #8a5a00;
+}
+
+/* Bilah tetap di bawah dengan satu tombol utama. */
+.dock {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 0;
+  padding: 12px var(--pad) calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid #e6ddcc;
+  background: #fffdf8;
+}
+
+.dock-note {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  color: #665d73;
+  font-size: 0.8125rem;
+}
+
+.dock-note b {
+  color: #221d2e;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+
+@media (min-width: 700px) {
+  .dock {
+    position: sticky;
+    inset: auto 0 16px;
+    margin-top: 24px;
+    padding: 12px;
+    border: 1px solid #e6ddcc;
+    border-radius: 18px;
+    box-shadow: 0 10px 30px #221d2e1f;
+  }
+
+  .dock > .MuiButton-root {
+    max-width: 420px;
+  }
+}
+
+/* Layar yang memang kosong. */
+.empty {
+  display: grid;
+  justify-items: center;
+  padding: 36px 12px 12px;
+  text-align: center;
+}
+
+.empty-art {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: #ece6fb;
+  animation: bounce-in 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.empty-art img {
+  max-width: 100px;
+  max-height: 96px;
+}
+
+.empty-art svg {
+  color: #43299c;
+  font-size: 3.6rem;
+}
+
+.empty-ok {
+  background: #d8f0dc;
+}
+
+.empty-ok svg {
+  color: #1f6b35;
+}
+
+@keyframes bounce-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* Kerangka selama data dimuat. */
+.bone {
+  border-radius: 20px;
+  background: linear-gradient(100deg, #efe8da 40%, #f7f1e5 50%, #efe8da 60%) 0 0 / 300% 100%;
+  animation: bone 1.4s linear infinite;
+}
+
+@keyframes bone {
+  from { background-position: 100% 0; }
+  to { background-position: -50% 0; }
+}
+
+/* Pilihan berbentuk ubin, misalnya cara bayar. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 84px;
+  padding: 10px 6px;
+  border: 1.5px solid #e6ddcc;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: #221d2e;
+  font: 700 0.875rem/1.2 'Figtree Variable', system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color 160ms, border-color 160ms;
+}
+
+.tile svg {
+  color: #665d73;
+}
+
+.tile small {
+  color: #665d73;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tile[aria-pressed='true'],
+.tile[aria-checked='true'] {
+  border: 2px solid #5b3fbf;
+  background: #ece6fb;
+  color: #43299c;
+}
+
+.tile[aria-pressed='true'] svg,
+.tile[aria-checked='true'] svg {
+  color: #43299c;
+}
+
+.tile:focus-visible,
+.pick:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+.tile:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Pil pilihan: tingginya 40 px di dalam sasaran sentuh 48 px. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.chip {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 48px;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: #221d2e;
+  font: 700 0.8438rem/1.2 'Figtree Variable', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.chip::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4px 0;
+  border: 1.5px solid #e6ddcc;
+  border-radius: 20px;
+  background: #fffdf8;
+  transition: background-color 160ms, border-color 160ms;
+}
+
+.chip[aria-pressed='true'],
+.chip[aria-checked='true'] {
+  color: #fff;
+}
+
+.chip[aria-pressed='true']::before,
+.chip[aria-checked='true']::before {
+  border-color: #5b3fbf;
   background: #5b3fbf;
 }
 
+.chip:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: -1px;
+}
+
+.chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chips.wrong .chip::before {
+  border-color: #b3261e;
+}
+
+/* Laba: satu-satunya angka besar di laporan. */
+.profit {
+  padding: 16px 20px 18px;
+  border: 1px solid #e6ddcc;
+  border-radius: 20px;
+  background: #fffdf8;
+}
+
+.profit-label {
+  color: #665d73;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.profit > b {
+  display: block;
+  margin-top: 6px;
+  font-size: 2.625rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.profit > b.small {
+  font-size: 1.6rem;
+}
+
+.profit > small {
+  display: block;
+  margin-top: 8px;
+  color: #665d73;
+  font-size: 0.75rem;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 104px;
+  margin-top: 16px;
+  cursor: pointer;
+}
+
+.bars span {
+  flex: 1;
+  border-radius: 4px 4px 2px 2px;
+  background: #cabdf0;
+  transform-origin: bottom;
+  animation: grow 320ms ease-out backwards;
+}
+
+.bars .best {
+  background: #5b3fbf;
+}
+
+.bars .minus {
+  background: #eab3ad;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Satu bahan dengan batang sisanya. */
+.supply {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 84px;
+  padding-right: 10px;
+  border: 1.5px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fffdf8;
+}
+
+.supply-low {
+  border-color: #8a5a00;
+}
+
+.supply-out {
+  border-color: #b3261e;
+}
+
+.supply-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 80px;
+  padding: 10px 0 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.supply-open:focus-visible {
+  border-radius: 12px;
+  outline: 3px solid #5b3fbf;
+  outline-offset: -2px;
+}
+
+.supply-art {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #ece6fb;
+  color: #43299c;
+}
+
+.supply-art img {
+  max-width: 40px;
+  max-height: 42px;
+}
+
+.supply-left {
+  display: block;
+  margin: 2px 0 7px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.supply-bar {
+  display: block;
+  height: 7px;
+  border-radius: 4px;
+  background: #efe8da;
+  overflow: hidden;
+}
+
+.supply-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #1f6b35;
+  transition: width 420ms ease-out;
+}
+
+.supply-low .supply-bar span {
+  background: #8a5a00;
+}
+
+.supply-off .supply-bar span {
+  background: #b9b2a5;
+}
+
+/* Baris yang baru disimpan menyala sebentar. */
+.glow > * {
+  animation: glow 1.6s ease-out;
+}
+
+@keyframes glow {
+  from {
+    border-color: #1f6b35;
+    background: #d8f0dc;
+  }
+}
+
+/* Tombol utama di bawah daftar; kalau daftarnya panjang, ia menunggu di atas bilah menu. */
+.list-action {
+  position: sticky;
+  z-index: 2;
+  bottom: 16px;
+  max-width: 420px;
+  margin-top: 12px;
+}
+
+@media (max-width: 699px) {
+  .list-action {
+    bottom: calc(108px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
+}
+
+/* Satu tugas kurir. */
+.trip {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fffdf8;
+}
+
+.trip-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.trip-head > .MuiSvgIcon-root {
+  flex: 0 0 auto;
+  color: #665d73;
+  font-size: 1.25rem;
+}
+
+a.trip-head:focus-visible {
+  border-radius: 10px;
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+.trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trip-actions .MuiButton-outlined {
+  padding: 0 10px;
+  border-color: #e6ddcc;
+}
+
+/* Sebaris dengan peta dan chat bila tulisannya muat; kalau tidak, turun dan memenuhi barisnya. */
+.trip-actions .MuiButton-contained {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 429px) {
+  .trip-actions .MuiButton-contained .MuiButton-startIcon {
+    display: none;
+  }
+}
+
+/* Kartu saldo ungu. */
+.purse {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 110px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: #5b3fbf;
+  color: #dcd2ff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.purse > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.purse b {
+  display: block;
+  margin: 4px 0;
+  color: #fff;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cucian yang sedang jalan, di beranda pelanggan. */
+.now-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: #ece6fb;
+  color: #43299c;
+  text-decoration: none;
+}
+
+.now-card.is-ready {
+  background: #d8f0dc;
+  color: #1f6b35;
+}
+
+.now-card > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.now-card > svg {
+  flex: 0 0 auto;
+  font-size: 3.2rem;
+}
+
+.now-card > .paid-sticker {
+  position: static;
+  flex: 0 0 auto;
+  height: 62px;
+}
+
+.now-card > .paid-sticker.paid-text {
+  height: 38px;
+}
+
+.now-title {
+  display: block;
+  font-size: 1.3125rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.now-line {
+  display: block;
+  margin: 6px 0 12px;
+  color: #221d2e;
+  font-size: 0.8438rem;
+  overflow-wrap: anywhere;
+}
+
+.now-open {
+  display: inline-grid;
+  place-items: center;
+  min-width: 132px;
+  min-height: 38px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: #5b3fbf;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.is-ready .now-open {
+  background: #1f6b35;
+}
+
+.now-card:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+.paid-inline {
+  flex: 0 0 auto;
+  width: auto;
+  height: 72px;
+}
+
+.paid-inline.paid-text {
+  height: 40px;
+}
+
+/* QR membesar begitu dibuka. */
+.qr-in {
+  animation: bounce-in 260ms ease-out both;
+}
+
+.front-art {
+  width: 180px;
+  height: 180px;
+}
+
+.front-art img {
+  max-width: 126px;
+  max-height: 146px;
+}
+
+/* Motor kurir melintas sekali. */
+.ride {
+  height: 28px;
+  overflow: hidden;
+  color: #5b3fbf;
+}
+
+.ride svg {
+  animation: ride 1.6s ease-in-out both;
+}
+
+@keyframes ride {
+  from {
+    transform: translateX(-40px);
+  }
+
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ride {
+    display: none;
+  }
+}
+
+/* Kartu pilihan tunggal dengan bulatan radio. */
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 14px 8px 16px;
+  border: 1px solid #e6ddcc;
+  border-radius: 16px;
+  background: #fffdf8;
+  box-shadow: 0 0 0 1px transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick > svg {
+  color: #b9b2a5;
+}
+
+.pick[aria-checked='true'] {
+  border-color: #5b3fbf;
+  box-shadow: 0 0 0 1px #5b3fbf;
+}
+
+.pick[aria-checked='true'] > svg {
+  color: #5b3fbf;
+}
+
+.pick-art {
+  flex: 0 0 auto;
+  width: 90px;
+  display: grid;
+  justify-items: end;
+}
+
+.pick-art img {
+  width: auto;
+  height: 56px;
+}
+
+.pick-art img.paid-text {
+  height: 36px;
+}
+
+/* Lembar dari bawah di HP. */
+.sheet-handle {
+  width: 44px;
+  height: 4px;
+  margin: 10px auto 0;
+  border-radius: 2px;
+  background: #d9d3c7;
+}
+
+/* Langkah berikutnya masuk dari samping. */
+.step-in {
+  animation: step-in 220ms ease-out backwards;
+}
+
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+/* Bilah menu HP: empat menu dan satu tombol bulat di tengahnya. */
+.tab-bar {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid #e6ddcc;
+  background: #fffdf8;
+}
+
+.tab-bar-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tab-bar .nav-link,
+.fab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-height: 60px;
+  padding: 0 0 4px;
+  border-radius: 14px;
+  background: none;
+  color: #665d73;
+  font: 700 0.6875rem/1.2 'Figtree Variable', system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.tab-bar .nav-link svg {
+  box-sizing: content-box;
+  padding: 3px 12px;
+  border-radius: 14px;
+  font-size: 1.4rem;
+  transition: background-color 160ms;
+}
+
+.tab-bar .nav-link[aria-current] {
+  background: none;
+  color: #43299c;
+}
+
+.tab-bar .nav-link[aria-current] svg {
+  background: #ece6fb;
+}
+
+.fab {
+  position: relative;
+  border: 0;
+  color: #43299c;
+  cursor: pointer;
+}
+
+.fab-disc {
+  position: absolute;
+  top: -24px;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 4px solid #fffdf8;
+  border-radius: 50%;
+  background: #5b3fbf;
+  color: #fff;
+  transition: transform 120ms;
+}
+
+.fab:active .fab-disc {
+  transform: scale(0.93);
+}
+
+.fab-pulse .fab-disc {
+  animation: pulse 1.1s ease-in-out 2;
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+/* Kabar sambungan dan antrean; seluruhnya bisa ditekan. */
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-decoration: none;
+  animation: deal 240ms ease-out both;
+}
+
+.status-bar b {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.status-alert {
+  background: #fbe3e0;
+  color: #b3261e;
+}
+
+.status-offline {
+  background: #fdecc4;
+  color: #8a5a00;
+}
+
+.status-busy {
+  background: #ece6fb;
+  color: #43299c;
+}
+
 .status-bar:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: -5px;
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
 }
 
 /* Tombol foto berbentuk kotak. */
@@ -331,6 +1759,10 @@ a.menu-row:hover {
   font: 700 34pt/1.1 'Figtree Variable', system-ui, sans-serif;
 }
 
+.slip-name {
+  font: 700 18pt/1.2 'Figtree Variable', system-ui, sans-serif;
+}
+
 .slip-row {
   display: flex;
   justify-content: space-between;
@@ -361,29 +1793,53 @@ a.menu-row:hover {
   }
 }
 
-/* Tab di dalam satu halaman. */
+/* Tab di dalam satu halaman: alas pasir, yang terbuka jadi kertas putih. */
 .sub-tabs {
   display: grid;
-  gap: 4px;
-  margin-top: 16px;
-  border-bottom: 2px solid #e6ddcc;
+  margin-top: 12px;
+  border-radius: 14px;
+  background: #efe8da;
 }
 
 .sub-tabs a {
-  min-width: 48px;
+  position: relative;
+  z-index: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  min-width: 48px;
   min-height: 48px;
-  margin-bottom: -2px;
-  padding: 4px 2px;
-  border-bottom: 3px solid transparent;
-  color: #221d2e;
-  text-align: center;
-  line-height: 1.15;
-  font-size: 0.9rem;
-  text-decoration: none;
+  padding: 4px 6px;
+  border-radius: 14px;
+  color: #665d73;
+  font-size: 0.8438rem;
   font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+}
+
+.sub-tabs a::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4px;
+  border-radius: 11px;
+}
+
+.sub-tabs a[aria-current='page'] {
+  color: #221d2e;
+  font-weight: 800;
+}
+
+.sub-tabs a[aria-current='page']::before {
+  background: #fffdf8;
+  box-shadow: 0 2px 8px #221d2e1a;
+}
+
+.sub-tabs a:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: -3px;
 }
 
 /* Rincian yang dibuka hanya kalau perlu. */
@@ -404,7 +1860,7 @@ a.menu-row:hover {
 /* Daftar kartu: satu kolom di HP, bertambah kalau layarnya cukup. */
 .cards {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
@@ -428,17 +1884,7 @@ a.menu-row:hover {
   }
 }
 
-.sub-tabs a[aria-current='page'] {
-  border-color: #5b3fbf;
-  color: #43299c;
-}
-
-.sub-tabs a:focus-visible {
-  outline: 3px solid #5b3fbf;
-  outline-offset: -3px;
-}
-
-/* Perjalanan cucian: tali tag dengan satu simpul per tahap. */
+/* Perjalanan cucian: satu bulatan per tahap, jamnya di kanan. */
 .steps {
   margin: 0;
   padding: 0;
@@ -448,40 +1894,143 @@ a.menu-row:hover {
 .steps li {
   position: relative;
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
   min-height: 46px;
+  color: #665d73;
+  font-size: 0.9375rem;
+  line-height: 24px;
+}
+
+.steps li:last-child {
+  min-height: 26px;
 }
 
 .steps li:not(:last-child)::before {
   content: '';
   position: absolute;
-  left: 9px;
-  top: 22px;
-  bottom: -4px;
-  border-left: 2px dashed #cfc5b2;
+  left: 11px;
+  top: 24px;
+  bottom: 0;
+  border-left: 2px solid #e6ddcc;
 }
 
 .steps li.passed::before {
-  border-left: 2px solid #221d2e;
+  border-color: #5b3fbf;
 }
 
 .step-knot {
-  position: relative;
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
-  border: 2px solid #cfc5b2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 2px solid #d9d3c7;
   border-radius: 50%;
   background: #fffdf8;
+  color: #fff;
+}
+
+.step-knot svg {
+  font-size: 0.95rem;
+}
+
+.steps li.passed,
+.steps li[aria-current] {
+  color: #221d2e;
 }
 
 .steps li.passed .step-knot,
 .steps li[aria-current] .step-knot {
-  border-color: #221d2e;
+  border-color: #5b3fbf;
+  background: #5b3fbf;
 }
 
-.steps li[aria-current] .step-knot {
-  box-shadow: 0 0 0 4px #ece6fb;
+.steps li[aria-current] {
+  font-weight: 800;
+}
+
+.steps li.step-ready .step-knot {
+  border-color: #1f6b35;
+  background: #1f6b35;
+}
+
+.steps-live li[aria-current] .step-knot {
+  animation: beat 1.8s ease-out infinite;
+}
+
+@keyframes beat {
+  0% {
+    box-shadow: 0 0 0 0 #5b3fbf66;
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px #5b3fbf00;
+  }
+}
+
+.step-time {
+  color: #665d73;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+/* Geser kartu ke kanan untuk memindahkan tahap. */
+.swipe {
+  position: relative;
+  touch-action: pan-y;
+}
+
+.swipe-under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding-left: 24px;
+  border-radius: 18px;
+  background: #1f6b35;
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  opacity: 0;
+}
+
+.swiping .swipe-under {
+  opacity: 1;
+}
+
+.swipe-top {
+  position: relative;
+  transition: transform 200ms ease-out;
+}
+
+.swiping .swipe-top {
+  transition: none;
+}
+
+/* Hanya untuk pembaca layar. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Tombol tersembunyi yang muncul begitu difokus dengan keyboard. */
+.on-focus:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* Link di tengah kalimat: tetap setinggi jari walau tulisannya kecil. */

@@ -55,3 +55,4 @@ Settings > General > About > Certificate Trust Settings. Berkas `rootCA-key.pem`
 5. Cetak satu nota ke printer struk, bila ada.
 6. Sebagai kurir: tandai berangkat dan selesai saat sambungan mati, lalu pastikan terkirim setelah tersambung.
 7. Sebagai pelanggan di demo (`/c/`): masuk, minta dijemput, dan buka link lacak dari HP lain di WiFi yang sama.
+8. Sebagai Owner: ganti stiker lunas dan matikan nomor tag di Pengaturan, lalu lihat HP kasir ikut berubah dalam 15 detik.

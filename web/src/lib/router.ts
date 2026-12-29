@@ -6,6 +6,9 @@ export const go = (path: string) => {
 /** Mengganti alamat tanpa menambah riwayat, supaya tombol Kembali tidak masuk lagi ke formulir yang sudah disimpan. */
 export const replace = (path: string) => location.replace(`#${path}`);
 
+/** Ke halaman sebelumnya, atau ke `fallback` bila aplikasinya langsung dibuka di sini. */
+export const back = (fallback: string) => (history.length > 1 ? history.back() : go(fallback));
+
 const read = () => location.hash.replace(/^#/, '') || '/';
 
 /** Dipasang oleh formulir yang belum disimpan; menerima alamat yang mau dituju. */

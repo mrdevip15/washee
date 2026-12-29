@@ -11,7 +11,7 @@ import { seedDemo } from '../../scripts/demo-data';
 import { createApp } from '../../server/app';
 import { DEMO_ACCOUNTS, DEMO_CUSTOMER } from '../../shared/demo';
 import { DICTIONARIES, type Dictionary } from '../../shared/i18n';
-import type { Lang } from '../../shared/domain';
+import type { Lang, Stage } from '../../shared/domain';
 import { openDatabase, testEnv } from '../harness';
 
 export const PHONE = { width: 360, height: 740 };
@@ -146,9 +146,39 @@ export class Device {
     await page.reload();
     await page.getByLabel(this.t.my.phone).fill(phone);
     await page.getByLabel(this.t.staff.pin, { exact: true }).fill(pin);
-    await page.getByRole('button', { name: this.t.my.signIn }).click();
+    await page.getByRole('button', { name: this.t.my.signInTitle, exact: true }).click();
     await page.getByRole('navigation').waitFor();
     return page;
+  }
+  /** Pelanggan baru di formulir pesanan. Di HP diisi di lembarnya sendiri, lalu langsung ke daftar layanan. */
+  async newCustomer(name: string, phone: string): Promise<void> {
+    const { page, t } = this;
+    // Toko yang belum punya pelanggan langsung mendapat isiannya di layar lebar.
+    const open = page.getByRole('button', { name: t.orderForm.newCustomer });
+    const field = page.getByLabel(t.orderForm.name, { exact: true });
+    await open.or(field).first().waitFor();
+    if (await open.isVisible()) await open.click();
+    await field.fill(name);
+    await page.getByLabel(t.orderForm.phone).fill(phone);
+    if (this.phone) await page.getByRole('button', { name: t.orderForm.useNew }).click();
+  }
+  /** Menyimpan pesanan baru yang dibayar nanti, lalu melewati layar "tersimpan". Di HP ada langkah bayar di antaranya. */
+  async saveOrder(): Promise<string> {
+    const { page, t } = this;
+    if (this.phone) await page.getByRole('button', { name: t.orderForm.toPay }).click();
+    await page.getByRole('button', { name: t.orderForm.saveNew }).click();
+    await page.waitForURL(/#\/order\//);
+    await page.getByRole('button', { name: t.saved.open }).click();
+    return page.url().split('/').pop()!;
+  }
+  /** Memindahkan pesanan yang sedang terbuka, dan menunggu perjalanannya ikut berpindah. */
+  async mark(stage: Stage): Promise<void> {
+    await this.page.getByRole('button', { name: this.t.order.mark[stage] }).click();
+    await this.page.locator('[aria-current=step]', { hasText: this.t.order.steps[stage] }).waitFor();
+  }
+  /** Lebar tempat formulir pesanan dibagi tiga langkah. */
+  get phone(): boolean {
+    return this.page.viewportSize()!.width < 700;
   }
   /** Aplikasi siap dibuka tanpa server: service worker aktif dan mengendalikan halaman ini. */
   async readyOffline(): Promise<void> {

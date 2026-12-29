@@ -1,54 +1,81 @@
 import CloudOffOutlined from '@mui/icons-material/CloudOffOutlined';
 import ReportOutlined from '@mui/icons-material/ReportOutlined';
-import { Box, Chip, Typography } from '@mui/material';
-import { localName } from '../../../shared/i18n';
+import type { ReactNode } from 'react';
+import type { OrderDto } from '../../../shared/api';
+import { cardTime } from '../../../shared/card';
+import { localName, type Dictionary, type Formatters } from '../../../shared/i18n';
 import { dueOf, owedBackOf } from '../../../shared/money';
-import { isLate } from '../../../shared/nota';
+import { lastContact } from '../../../shared/nota';
+import type { Lang } from '../../../shared/domain';
 import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useLanguage } from '../state/language';
+import { useDisplay } from './display';
+import { PaidSticker } from './PaidSticker';
 import { TagStub } from './TagStub';
-import { useStages } from './stages';
 
-/**
- * `title` menggantikan nama pelanggan, misalnya di halaman pelanggan itu sendiri. `quiet` dipakai di bawah judul antrean:
- * kata yang sudah ada di judul atau di tag tidak diulang, dan "Lunas" tidak ditulis karena tidak meminta tindakan.
- */
-export function ClaimTag({ order, compact = false, title, quiet = false }: { order: OrderView; compact?: boolean; title?: string; quiet?: boolean }) {
-  const { customer, f, now } = useSession();
-  const stages = useStages();
+/** "4 kg Cuci setrika", ditambah kecepatannya bila express. */
+export const workText = (order: Pick<OrderDto, 'lines' | 'speed'>, t: Dictionary, f: Formatters, lang: Lang) =>
+  [...order.lines.map((l) => `${f.qty(l.qtyCenti)} ${t.units[l.unit]} ${localName(l, lang)}`), ...(order.speed === 'express' ? [t.speeds.express] : [])].join(' · ');
+
+interface Props {
+  order: OrderView;
+  /** Kartu sempit di papan layar lebar: pangkalnya di atas. */
+  compact?: boolean;
+  /** Di halaman pelanggannya sendiri: judulnya isi cucian, bukan nama yang sudah tertulis di atas. */
+  own?: boolean;
+  /** Tulis kapan masuknya; membantu mencari bila toko tidak memakai nomor tag. */
+  since?: boolean;
+  /** Tombol bulat di kanan atas, di luar tautan kartunya. */
+  action?: ReactNode;
+}
+
+/** Kartu pesanan berbentuk sobekan tag. Harga selalu tampil; stiker lunas menempel di kanan atas. */
+export function ClaimTag({ order, compact = false, own = false, since = false, action }: Props) {
+  const { customer, f, now, branch } = useSession();
   const { t, lang } = useLanguage();
+  const { tags } = useDisplay();
   const due = dueOf(order);
   const back = owedBackOf(order);
-  const late = isLate(order, now);
-  // Setelah siap, yang berguna adalah sudah berapa lama menunggu, bukan tenggatnya.
-  const finished = order.stage === 'ready' || order.stage === 'picked_up';
-  const summary = order.lines.map((l) => `${f.qty(l.qtyCenti)} ${t.units[l.unit]} ${localName(l, lang)}`).join(' · ');
+  const time = cardTime(order, t, f, now, branch.timezone);
+  const paid = due === 0 && !order.cancelledAt;
+  const last = order.stage === 'ready' ? lastContact(order) : undefined;
+  const told = order.stage === 'ready' ? (last ? t.tag.told(f.brief(last.at, now)) : t.tag.notTold) : null;
+  const work = workText(order, t, f, lang);
+  const summary = own ? t.tag.since(f.brief(order.receivedAt, now)) : tags && order.stage === 'ready' && !order.cancelledAt ? `${work} · ${time.line}` : since && !tags ? `${work} · ${t.tag.since(f.brief(order.receivedAt, now))}` : work;
+  const line = order.tagNo === null ? t.tag.waiting : (told ?? time.line);
+  const price = <span className="tag-price">{f.money(order.total)}</span>;
+  const notes = [
+    ...(due > 0 && due < order.total ? [<span key="due" className="pill pill-late">{t.tag.owed(f.money(due))}</span>] : []),
+    ...(back > 0 ? [<span key="back" className="pill pill-late">{t.tag.owedBack(f.money(back))}</span>] : []),
+    ...(order.check > 0 ? [<span key="check" className="pill pill-late"><ReportOutlined />{t.tag.check}</span>] : order.waiting > 0 && (order.tagNo !== null || !tags) ? [<span key="wait" className="pill"><CloudOffOutlined />{t.tag.waiting}</span>] : []),
+  ];
 
   return (
-    <a className={compact ? 'tag tag-compact' : 'tag'} href={`#/order/${order.id}`}>
-      <TagStub order={order} />
-      <Box component="span" sx={{ display: 'block', p: 1.25, minWidth: 0 }}>
-        <Typography component="span" noWrap sx={{ display: 'block', fontWeight: 800 }}>
-          {title ?? customer(order.customerId)?.name}
-        </Typography>
-        <Typography component="span" noWrap variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-          {summary}
-        </Typography>
-        <Typography component="span" variant="body2" sx={{ display: 'block', mt: 0.5, fontWeight: 700, color: late ? 'error.main' : 'text.primary' }}>
-          {finished ? (quiet ? f.when(order.stageAt, now) : `${stages.names[order.stage]} · ${f.when(order.stageAt, now)}`) : late && !quiet ? t.tag.late(f.when(order.dueAt, now)) : f.when(order.dueAt, now)}
-        </Typography>
-        <Box component="span" sx={{ display: 'flex', gap: 0.75, mt: 0.75, flexWrap: 'wrap' }}>
-          {order.speed === 'express' && <Chip component="span" size="small" color="primary" label={t.speeds.express} />}
-          {(due > 0 || (!quiet && !order.cancelledAt)) && <Chip component="span" size="small" variant="outlined" color={due ? 'error' : 'success'} label={due ? t.tag.owed(f.money(due)) : t.tag.paid} />}
-          {back > 0 && <Chip component="span" size="small" color="error" label={t.tag.owedBack(f.money(back))} />}
-          {order.check > 0 ? (
-            <Chip component="span" size="small" color="error" icon={<ReportOutlined />} label={t.tag.check} />
+    <div className={`tag-wrap${paid ? ' is-paid' : ''}${action ? ' has-action' : ''}${compact ? ' is-compact' : ''}`}>
+      <a className="tag" href={`#/order/${order.id}`}>
+        <TagStub order={order} time={time} />
+        <span className="tag-body">
+          <span className="tag-name">{own ? work : customer(order.customerId)?.name}</span>
+          {tags || told ? (
+            <>
+              <span className="tag-work">{summary}</span>
+              <span className="tag-foot">
+                <span className={`tag-due due-${order.tagNo === null ? 'plain' : time.tone}`}>{line}</span>
+                {price}
+              </span>
+            </>
           ) : (
-            order.waiting > 0 && <Chip component="span" size="small" color="default" icon={<CloudOffOutlined />} label={t.tag.waiting} />
+            <span className="tag-foot tag-foot-plain">
+              <span className="tag-work">{summary}</span>
+              {price}
+            </span>
           )}
-        </Box>
-      </Box>
-    </a>
+          {notes.length > 0 && <span className="tag-notes">{notes}</span>}
+        </span>
+        {paid && <PaidSticker />}
+      </a>
+      {action && <span className="tag-action">{action}</span>}
+    </div>
   );
 }

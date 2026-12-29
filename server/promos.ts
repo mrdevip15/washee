@@ -2,7 +2,7 @@
 import type { z } from 'zod';
 import type { PromoRowDto } from '../shared/api';
 import { promoProblem } from '../shared/charge';
-import type { planSchema, planUpdateSchema, promoSchema, promoUpdateSchema, rulesSchema } from '../shared/schemas';
+import type { planSchema, planUpdateSchema, promoSchema, promoUpdateSchema, displaySchema, rulesSchema } from '../shared/schemas';
 import { audit } from './accounts';
 import { bumpConfig, lockShop, type Db, type Tx } from './db';
 import { promoDto } from './dto';
@@ -122,5 +122,15 @@ export async function updateRules(db: Db, actorId: string, input: z.output<typeo
     await tx.shop.update({ where: { id: 1 }, data: input });
     await bumpConfig(tx);
     await audit(tx, actorId, 'rules.updated', input);
+  });
+}
+
+/** Tahap lacak, nomor tag, dan stiker lunas: hanya cara pesanan ditampilkan, tidak menyentuh uang. */
+export async function updateDisplay(db: Db, actorId: string, input: z.output<typeof displaySchema>): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await lockShop(tx);
+    await tx.shop.update({ where: { id: 1 }, data: input });
+    await bumpConfig(tx);
+    await audit(tx, actorId, 'display.updated', input);
   });
 }

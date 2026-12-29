@@ -1,6 +1,5 @@
-import Add from '@mui/icons-material/Add';
-import EditOutlined from '@mui/icons-material/EditOutlined';
-import { Alert, Box, Button, Chip, FormControlLabel, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import LocalOffer from '@mui/icons-material/LocalOffer';
+import { Alert, Box, Button, FormControlLabel, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 import type { BootDto, PromoRowDto } from '../../../../shared/api';
 import { PROMO_CODE_PATTERN, promoCode } from '../../../../shared/charge';
@@ -14,11 +13,10 @@ import { promoValueText } from '../../lib/wallet-text';
 import { useSession } from '../../state/app';
 import { useLanguage, useT } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { IconAction, Tip } from '../../ui/common';
+import { Block, Row } from '../../ui/common';
 import { FormSheet } from '../../ui/FormSheet';
 import { MoneyField } from '../../ui/MoneyField';
 import { NumberField } from '../../ui/NumberField';
-import { SettingsPage } from './Page';
 
 function PromoDialog({ promo, onClose, onSaved }: { promo: PromoRowDto | null; onClose: () => void; onSaved: (list: PromoRowDto[]) => void }) {
   const { branch, now, call } = useSession();
@@ -99,7 +97,7 @@ function PromoDialog({ promo, onClose, onSaved }: { promo: PromoRowDto | null; o
         <NumberField label={t.promo.quota} value={quota} onValue={setQuota} />
         <NumberField label={t.promo.perCustomer} value={perCustomer} onValue={setPerCustomer} digits={3} />
       </Stack>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {t.promo.emptyMeans}
       </Typography>
       <FormControlLabel control={<Switch checked={listed} onChange={(_, on) => setListed(on)} />} label={t.promo.listed} sx={{ minHeight: 48 }} />
@@ -108,13 +106,13 @@ function PromoDialog({ promo, onClose, onSaved }: { promo: PromoRowDto | null; o
   );
 }
 
-export function PromoSettings() {
+/** Kode diskon toko; yang masih berlaku di atas. */
+export function PromoList({ open, onOpen }: { open: PromoRowDto | 'new' | null; onOpen: (promo: PromoRowDto | 'new' | null) => void }) {
   const { branch, f, now, call, setBoot } = useSession();
   const { t, lang } = useLanguage();
   const { notify } = useToast();
   const [promos, setPromos] = useState<PromoRowDto[] | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
-  const [open, setOpen] = useState<PromoRowDto | 'new' | null>(null);
   const load = useCallback(() => {
     setFailure(null);
     call<PromoRowDto[]>('GET', '/settings/promos').then(setPromos, setFailure);
@@ -130,42 +128,31 @@ export function PromoSettings() {
   const isOver = (p: PromoRowDto) => !p.active || (p.endsOn !== null && p.endsOn < today);
   const state = (p: PromoRowDto) => (!p.active ? t.promo.turnedOff : isOver(p) ? t.promo.ended : p.startsOn > today ? t.promo.soon(f.day(p.startsOn, now)) : null);
   return (
-    <SettingsPage list title={t.promo.title} hint={t.promo.hint}>
+    <Block title={t.promo.title}>
       {failure !== null && (
         <Alert severity="warning" action={<Button color="inherit" onClick={load}>{t.common.retry}</Button>}>
           {errorText(t, failure)}
         </Alert>
       )}
-      {promos?.length === 0 && <Typography color="text.secondary">{t.promo.empty}</Typography>}
+      {promos?.length === 0 && <Typography color="textSecondary">{t.promo.empty}</Typography>}
       <Box className="cards">
         {promos?.toSorted((a, b) => Number(isOver(a)) - Number(isOver(b))).map((p) => {
           const note = state(p);
+          const used = p.quota ? t.promo.usedOf(p.used, p.quota, f.money(p.given)) : t.promo.used(p.used, f.money(p.given));
           return (
-            <Box key={p.id} className="menu-row" sx={{ opacity: note ? 0.8 : 1 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{p.code}</Typography>
-                <Typography variant="body2">{localName({ name: p.title, nameEn: p.titleEn }, lang)}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {promoValueText(p, t, f)}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {p.quota ? t.promo.usedOf(p.used, p.quota, f.money(p.given)) : t.promo.used(p.used, f.money(p.given))}
-                </Typography>
-                {note && <Chip size="small" label={note} sx={{ mt: 0.5 }} />}
-              </Box>
-              <IconAction label={t.promo.editTitle(p.code)} onClick={() => setOpen(p)}>
-                <EditOutlined />
-              </IconAction>
-            </Box>
+            <Row
+              key={p.id}
+              onClick={() => onOpen(p)}
+              icon={<LocalOffer />}
+              tint={note ? 'plain' : undefined}
+              title={localName({ name: p.title, nameEn: p.titleEn }, lang)}
+              sub={`${p.code} · ${promoValueText(p, t, f)} · ${used}`}
+              value={note ?? <Box component="span" sx={{ color: 'success.main' }}>{t.promo.on}</Box>}
+            />
           );
         })}
       </Box>
-      <Tip title={t.promo.addTip}>
-        <Button variant="contained" size="large" startIcon={<Add />} disabled={!promos} onClick={() => setOpen('new')} sx={{ mt: 2, minHeight: 56 }}>
-          {t.promo.add}
-        </Button>
-      </Tip>
-      {open && <PromoDialog promo={open === 'new' ? null : open} onClose={() => setOpen(null)} onSaved={saved} />}
-    </SettingsPage>
+      {open && <PromoDialog promo={open === 'new' ? null : open} onClose={() => onOpen(null)} onSaved={saved} />}
+    </Block>
   );
 }

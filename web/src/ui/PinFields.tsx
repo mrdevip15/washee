@@ -1,3 +1,4 @@
+import Lock from '@mui/icons-material/Lock';
 import VisibilityOffOutlined from '@mui/icons-material/VisibilityOffOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { InputAdornment, Stack, TextField } from '@mui/material';
@@ -25,11 +26,16 @@ export function PinInput({ label, value, onValue, error, autoComplete }: PinInpu
       type={visible ? 'text' : 'password'}
       onChange={(e) => onValue(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
       error={!!error}
-      helperText={error ?? ' '}
+      helperText={error}
       fullWidth
       slotProps={{
         htmlInput: { inputMode: 'numeric', autoComplete, maxLength: PIN_LENGTH, style: { letterSpacing: '0.3em', fontWeight: 800 } },
         input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <Lock />
+            </InputAdornment>
+          ),
           endAdornment: (
             <InputAdornment position="end">
               <IconAction label={visible ? t.staff.hidePin : t.staff.showPin} onClick={() => setVisible((v) => !v)} edge="end">
@@ -60,7 +66,7 @@ export function PinFields({ value, onChange, tried, label }: { value: PinPair; o
   const t = useT();
   const errors = pinPairError(t, value);
   return (
-    <Stack spacing={0.5}>
+    <Stack spacing={1.5}>
       <PinInput
         label={label ?? t.staff.pin}
         value={value.pin}

@@ -1,13 +1,11 @@
-import { createContext, useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 import { shownStage, stagesFor, type Stage } from '../../../shared/domain';
 import { useT } from '../state/language';
-
-const DetailStages = createContext(false);
-export const DetailStagesProvider = DetailStages.Provider;
+import { useDisplay } from './display';
 
 /** Daftar dan nama tahap menurut pengaturan toko. */
 export function useStages() {
-  const detail = useContext(DetailStages);
+  const { detail } = useDisplay();
   const t = useT();
   return useMemo(() => {
     const list = stagesFor(detail);

@@ -36,6 +36,7 @@ import {
   redeemSchema,
   refundSchema,
   removePhotoSchema,
+  displaySchema,
   rulesSchema,
   supplyMoveSchema,
   supplySchema,
@@ -75,7 +76,7 @@ import { createSupply, listSupplies, moveSupply, updateSupply } from './supplies
 import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, setTrackLink, updateOrder } from './orders';
 import { sendNota } from './wa';
 import { addPhoto, photoFile, removePhoto } from './photos';
-import { createPlan, createPromo, listPromos, updatePlan, updatePromo, updateRules } from './promos';
+import { createPlan, createPromo, listPromos, updatePlan, updateDisplay, updatePromo, updateRules } from './promos';
 import { reportDto } from './reports';
 import { actorOf, clearSessionCookie, findActor, readToken, requireRole, setSessionCookie } from './security/session';
 import { ipKey } from './security/throttle';
@@ -233,6 +234,10 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
   });
   settings.put('/rules', async (req, res) => {
     await updateRules(db, actorOf(res).id, rulesSchema.parse(req.body));
+    res.json(await boot(actorOf(res)));
+  });
+  settings.put('/display', async (req, res) => {
+    await updateDisplay(db, actorOf(res).id, displaySchema.parse(req.body));
     res.json(await boot(actorOf(res)));
   });
   api.use('/settings', settings);

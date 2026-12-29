@@ -1,3 +1,4 @@
+import Check from '@mui/icons-material/Check';
 import { Alert, Box, Button, TextField, Typography } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import type { BootDto } from '../../../../shared/api';
@@ -8,7 +9,7 @@ import { go, useLeaveGuard } from '../../lib/router';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { LanguagePicker, LeaveDialog } from '../../ui/common';
+import { Dock, LanguagePicker, LeaveDialog, Tip } from '../../ui/common';
 import { isProfileReady, ProfileFields } from '../../ui/ProfileFields';
 import { SettingsPage } from './Page';
 
@@ -50,10 +51,10 @@ export function ShopSettings() {
     <SettingsPage title={t.settings.shop} hint={t.setup.profileHint} onBack={() => guard.leaveTo('/settings')}>
       <Box component="form" noValidate onSubmit={submit}>
         <ProfileFields value={profile} onChange={setProfile} tried={tried} />
-        <Typography sx={{ fontWeight: 700, mt: 3, mb: 1 }}>{t.settings.noteLanguage}</Typography>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.8125rem', color: 'text.secondary', mt: 3, mb: 0.75 }}>{t.settings.noteLanguage}</Typography>
         <LanguagePicker value={noteLang} onChange={setNoteLang} label={t.settings.noteLanguage} />
-        <Typography sx={{ fontWeight: 700, mt: 3, mb: 1 }}>{t.settings.qris}</Typography>
         <TextField
+          sx={{ mt: 3 }}
           label={t.settings.qris}
           value={qrisStatic}
           onChange={(e) => setQrisStatic(e.target.value)}
@@ -69,9 +70,13 @@ export function ShopSettings() {
             {errorText(t, failure)}
           </Alert>
         )}
-        <Button type="submit" variant="contained" size="large" fullWidth loading={busy} sx={{ mt: 3, minHeight: 56 }}>
-          {t.common.save}
-        </Button>
+        <Dock>
+          <Tip title={t.common.saveTip}>
+            <Button type="submit" variant="contained" size="large" fullWidth startIcon={<Check />} loading={busy}>
+              {t.common.save}
+            </Button>
+          </Tip>
+        </Dock>
       </Box>
       <LeaveDialog guard={guard} />
     </SettingsPage>

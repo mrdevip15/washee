@@ -1,10 +1,15 @@
 import Add from '@mui/icons-material/Add';
-import { tab } from '../../lib/storage';
+import Badge from '@mui/icons-material/Badge';
 import BlockIcon from '@mui/icons-material/Block';
-import ChevronRight from '@mui/icons-material/ChevronRight';
-import CloudOffOutlined from '@mui/icons-material/CloudOffOutlined';
-import { Alert, Box, Button, Chip, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useState, type FormEvent, useEffect } from 'react';
+import Bolt from '@mui/icons-material/Bolt';
+import Build from '@mui/icons-material/Build';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import MoreHoriz from '@mui/icons-material/MoreHoriz';
+import Sanitizer from '@mui/icons-material/Sanitizer';
+import Storefront from '@mui/icons-material/Storefront';
+import TwoWheeler from '@mui/icons-material/TwoWheeler';
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { ExpenseDto, ExpenseEventDto } from '../../../../shared/api';
 import { dayOf, dayStart } from '../../../../shared/days';
 import { EXPENSE_CATEGORIES, type ExpenseCategory, type PayMethod } from '../../../../shared/domain';
@@ -12,16 +17,19 @@ import type { Dictionary, Formatters } from '../../../../shared/i18n';
 import { errorText } from '../../lib/api';
 import { newId } from '../../lib/id';
 import { useRemote } from '../../lib/remote';
+import { go } from '../../lib/router';
+import { tab } from '../../lib/storage';
 import type { OpOf } from '../../offline/ops';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { Block, ConfirmDialog, Sheet, Tip } from '../../ui/common';
+import { Chips } from '../../ui/Chips';
+import { Block, ConfirmDialog, Empty, Facts, Row, Sheet, Tip } from '../../ui/common';
 import { traceText } from '../../ui/events';
 import { MoneyField } from '../../ui/MoneyField';
 import { Remote } from '../../ui/Remote';
 import { PeriodNav, usePeriod } from '../Money';
-import { MethodPicker } from '../OrderDialogs';
+import { MethodPicker } from '../../ui/PayDialog';
 
 /** `local`: masih di perangkat ini, belum diterima server. */
 type ExpenseView = ExpenseDto & { local?: 'waiting' | 'check' };
@@ -40,7 +48,7 @@ function changeText(e: ExpenseEventDto, t: Dictionary, f: Formatters): string {
 
 type ExpenseDraft = { amount: string; note: string };
 
-function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { expense?: ExpenseDto; draft?: ExpenseDraft | null; day: string; onClose: () => void; onSaved: () => void }) {
+function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { expense?: ExpenseDto; draft?: ExpenseDraft | null; day: string; onClose: () => void; onSaved: (id?: string) => void }) {
   const { branch, now, f, save, call } = useSession();
   const t = useT();
   const { notify } = useToast();
@@ -65,7 +73,7 @@ function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { ex
     setFailure(null);
     try {
       notify(await work());
-      onSaved();
+      onSaved(id);
       onClose();
     } catch (error) {
       setFailure(error);
@@ -103,9 +111,11 @@ function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { ex
       onClose={onClose}
       footer={
         closed ? undefined : (
-          <Button type="submit" form="expense" fullWidth variant="contained" size="large" loading={busy} sx={{ minHeight: 56 }}>
+          <Tip title={t.expense.addTip}>
+          <Button type="submit" form="expense" fullWidth variant="contained" size="large" startIcon={<CheckRounded />} loading={busy} loadingPosition="start">
             {t.expense.save(f.money(value))}
           </Button>
+          </Tip>
         )
       }
     >
@@ -121,26 +131,28 @@ function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { ex
         </Stack>
       ) : (
         <Stack component="form" id="expense" noValidate spacing={2} onSubmit={submit}>
-          <TextField select label={t.expense.category} value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)} fullWidth>
-            {EXPENSE_CATEGORIES.map((c) => (
-              <MenuItem key={c} value={c} sx={{ minHeight: 48 }}>
-                {t.expense.categories[c]}
-              </MenuItem>
-            ))}
-          </TextField>
-          <MoneyField label={t.expense.amount} value={amount} onValue={setAmount} error={tried && !value} helperText={tried && !value ? t.expense.amountMissing : ' '} />
+          <MoneyField label={t.expense.amount} value={amount} onValue={setAmount} error={tried && !value} helperText={tried && !value ? t.expense.amountMissing : undefined} />
+          <div>
+            <Typography variant="h2" sx={{ mb: 0.5 }}>
+              {t.expense.category}
+            </Typography>
+            <Chips label={t.expense.category} options={EXPENSE_CATEGORIES.map((c) => ({ value: c, label: t.expense.categories[c] }))} value={category} onChange={setCategory} />
+          </div>
           <MethodPicker value={method} onChange={setMethod} label={t.expense.method} />
           <TextField label={t.expense.note} placeholder={t.expense.noteExample} value={note} onChange={(e) => setNote(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 200 } }} />
-          <TextField
-            type="date"
-            label={t.expense.day}
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-            error={badDay}
-            helperText={badDay ? t.expense.dayWrong : ' '}
-            fullWidth
-            slotProps={{ htmlInput: { max: today }, inputLabel: { shrink: true } }}
-          />
+          <details className="more" open={badDay || undefined}>
+            <summary>{t.expense.on(badDay ? day : f.day(day, now))}</summary>
+            <TextField
+              type="date"
+              label={t.expense.day}
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+              error={badDay}
+              helperText={badDay ? t.expense.dayWrong : undefined}
+              fullWidth
+              slotProps={{ htmlInput: { max: today }, inputLabel: { shrink: true } }}
+            />
+          </details>
         </Stack>
       )}
       {failure !== null && (
@@ -155,7 +167,7 @@ function ExpenseDialog({ expense, draft, day: startDay, onClose, onSaved }: { ex
               <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
                 {changeText(e, t, f)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {traceText(e, t, f, now)}
               </Typography>
             </Box>
@@ -193,42 +205,40 @@ const asView = (op: OpOf<'expense'>, dayTime: (day: string) => string): ExpenseV
   local: op.state,
 });
 
-function Rows({ list, onOpen }: { list: ExpenseView[]; onOpen: (e: ExpenseView) => void }) {
-  const { f, branch } = useSession();
+const CATEGORY_ICON: Record<ExpenseCategory, ReactNode> = { supplies: <Sanitizer />, utilities: <Bolt />, salary: <Badge />, rent: <Storefront />, maintenance: <Build />, transport: <TwoWheeler />, other: <MoreHoriz /> };
+
+function Rows({ list, fresh, onOpen }: { list: ExpenseView[]; fresh: string | null; onOpen: (e: ExpenseView) => void }) {
+  const { f, isOwner } = useSession();
   const t = useT();
   const total = list.reduce((sum, e) => (e.voidedAt ? sum : sum + e.amount), 0);
-  if (!list.length) return <Typography color="text.secondary">{t.expense.empty}</Typography>;
-  const byDay = Map.groupBy(list, (e) => dayOf(new Date(e.spentAt), branch.timezone));
+  if (!list.length) return <Empty art="kosong-cari" title={t.expense.empty} body={t.expense.emptyBody} />;
   return (
     <>
-      <Typography sx={{ fontWeight: 800 }}>{t.expense.total(f.money(total))}</Typography>
-      {[...byDay].map(([day, rows]) => (
-        <Box key={day} sx={{ mt: 2 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 700, mb: 0.5 }}>
-            {f.date(rows[0].spentAt)}
-          </Typography>
-          <Box className="cards">
-            {rows.map((e) => (
-              <button key={e.id} type="button" className="menu-row" onClick={() => onOpen(e)}>
-                <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-                    {t.expense.categories[e.category]}
-                  </Typography>
-                  <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
-                    {[e.note, t.payMethods[e.method], e.by].filter(Boolean).join(' · ')}
-                  </Typography>
-                  {e.voidedAt && <Chip component="span" size="small" color="error" variant="outlined" label={t.expense.voidedMark} sx={{ mt: 0.5 }} />}
-                  {e.local && <Chip component="span" size="small" color={e.local === 'check' ? 'error' : 'default'} icon={<CloudOffOutlined />} label={e.local === 'check' ? t.tag.check : t.tag.waiting} sx={{ mt: 0.5 }} />}
-                </Box>
-                <Typography component="b" sx={{ fontWeight: 800, textDecoration: e.voidedAt ? 'line-through' : undefined }}>
-                  {f.money(e.amount)}
-                </Typography>
-                <ChevronRight />
-              </button>
-            ))}
-          </Box>
-        </Box>
-      ))}
+      <Box sx={{ maxWidth: 560, mb: 1.25 }}>
+        <Facts rows={[{ label: t.expense.total, value: f.money(total) }]} />
+      </Box>
+      <Box className="cards">
+        {list.map((e) => (
+          <div key={e.id} className={e.id === fresh ? 'glow' : undefined}>
+            <Row
+              icon={CATEGORY_ICON[e.category]}
+              tint={e.voidedAt ? 'plain' : undefined}
+              title={e.note || t.expense.categories[e.category]}
+              sub={[
+                f.dayMonth(new Date(e.spentAt)),
+                e.note && t.expense.categories[e.category],
+                isOwner && e.by,
+                e.voidedAt && t.expense.voidedMark,
+                e.local && (e.local === 'check' ? t.tag.check : t.tag.waiting),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              value={<span style={e.voidedAt ? { textDecoration: 'line-through', color: '#665d73' } : undefined}>{f.money(e.amount)}</span>}
+              onClick={() => onOpen(e)}
+            />
+          </div>
+        ))}
+      </Box>
     </>
   );
 }
@@ -240,6 +250,7 @@ export function Expenses({ period: key }: { period?: string }) {
   const remote = useRemote<ExpenseDto[]>(`/branches/${branch.id}/expenses?from=${period.from}&to=${period.to}`);
   const [draft, setDraft] = useState(() => (tab.get('expense-draft') as ExpenseDraft | null | undefined) ?? null);
   const [open, setOpen] = useState<ExpenseView | 'new' | null>(draft ? 'new' : null);
+  const [fresh, setFresh] = useState<string | null>(null);
   useEffect(() => tab.set('expense-draft', null), []);
   const today = dayOf(now, branch.timezone);
 
@@ -252,24 +263,31 @@ export function Expenses({ period: key }: { period?: string }) {
     .map((op) => asView(op, (day) => new Date(dayStart(day, branch.timezone).getTime() + 12 * 3_600_000).toISOString()))
     .filter(inPeriod);
 
+  const rows = (data: ExpenseDto[]) => (
+    <Rows list={[...local, ...data].sort((a, b) => b.spentAt.localeCompare(a.spentAt))} fresh={fresh} onOpen={(e) => (e.local ? go('/sync') : setOpen(e))} />
+  );
+  const saved = (id?: string) => {
+    if (id) setFresh(id);
+    remote.reload();
+  };
   return (
     <>
       <PeriodNav period={period} base="/money/expenses" />
-      <Tip title={t.expense.addTip}>
-        <Button variant="contained" size="large" startIcon={<Add />} onClick={() => setOpen('new')} sx={{ minHeight: 56, mb: 2, width: { xs: '100%', sm: 320 }, display: 'flex' }}>
-          {t.expense.add}
-        </Button>
-      </Tip>
       {!isOwner && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
           {t.expense.ownOnly}
         </Typography>
       )}
-      {local.length > 0 && !remote.data && <Rows list={local} onOpen={() => (location.hash = '/sync')} />}
-      <Remote of={remote}>
-        {(data) => <Rows list={[...local, ...data].sort((a, b) => b.spentAt.localeCompare(a.spentAt))} onOpen={(e) => (e.local ? (location.hash = '/sync') : setOpen(e))} />}
-      </Remote>
-      {open && <ExpenseDialog key={open === 'new' ? 'new' : `${open.id}`} expense={open === 'new' ? undefined : open} day={period.to < today ? period.to : today} draft={open === 'new' ? draft : null} onClose={() => (setOpen(null), setDraft(null))} onSaved={remote.reload} />}
+      {local.length > 0 && !remote.data && rows([])}
+      <Remote of={remote}>{rows}</Remote>
+      <div className="list-action">
+        <Tip title={t.expense.addTip}>
+          <Button fullWidth variant="contained" size="large" startIcon={<Add />} onClick={() => setOpen('new')}>
+            {t.expense.add}
+          </Button>
+        </Tip>
+      </div>
+      {open && <ExpenseDialog key={open === 'new' ? 'new' : `${open.id}`} expense={open === 'new' ? undefined : open} day={period.to < today ? period.to : today} draft={open === 'new' ? draft : null} onClose={() => (setOpen(null), setDraft(null))} onSaved={saved} />}
     </>
   );
 }

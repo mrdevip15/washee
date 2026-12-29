@@ -1,198 +1,285 @@
-import ChevronRight from '@mui/icons-material/ChevronRight';
-import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
+import EventOutlined from '@mui/icons-material/EventOutlined';
 import ExpandLess from '@mui/icons-material/ExpandLess';
 import ExpandMore from '@mui/icons-material/ExpandMore';
 import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
-import MoveToInboxOutlined from '@mui/icons-material/MoveToInboxOutlined';
-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
-import { useState, type ReactNode } from 'react';
+import MoveToInbox from '@mui/icons-material/MoveToInbox';
+import Payments from '@mui/icons-material/Payments';
+import ReceiptLong from '@mui/icons-material/ReceiptLong';
+import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
+import WifiOff from '@mui/icons-material/WifiOff';
+import { Box, Button, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportDto, SupplyDto } from '../../../shared/api';
+import { addDays, dayOf } from '../../../shared/days';
 import { isOpenTrip } from '../../../shared/domain';
-import { dayKey } from '../../../shared/i18n';
-import { profitOf } from '../../../shared/money';
+import { dueOf, profitOf } from '../../../shared/money';
 import { isLate } from '../../../shared/nota';
+import { useCountUp } from '../lib/motion';
 import { useRemote } from '../lib/remote';
+import { go } from '../lib/router';
+import { tab } from '../lib/storage';
 import type { OrderView } from '../offline/project';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { ClaimTag } from '../ui/ClaimTag';
-import { Art, Block, Tip } from '../ui/common';
+import { Block, Empty, Row, Tip } from '../ui/common';
 import { ReadyTag } from '../ui/ReadyContact';
+import { CardBones } from '../ui/Screens';
+import { StatusBar } from '../ui/StatusBar';
+import { soft } from '../ui/theme';
 import { useBecoming } from './Bookings';
 
-/** Khusus Owner: uang hari ini, dengan tautan ke laporan lengkap. */
-function MoneyToday({ today }: { today: string }) {
-  const { branch, f } = useSession();
+/** Yang dibuka di kalender: semua yang terlambat, atau satu tanggal. */
+type Pick = 'late' | string;
+
+/** Kalender tenggat: jumlah terlambat di kiri, hari ini dan tiga hari sesudahnya di kanan. */
+function DueStrip({ late, days, picked, onPick }: { late: number; days: { day: string; count: number }[]; picked: Pick; onPick: (pick: Pick) => void }) {
+  const { f } = useSession();
   const t = useT();
-  const { data } = useRemote<ReportDto>(`/branches/${branch.id}/reports?from=${today}&to=${today}`);
+  const shown = useCountUp(late);
   return (
-    <a className="menu-row" href="#/money/report" style={{ marginTop: 8 }}>
-      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-        <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-          {t.today.money}
-        </Typography>
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-          {data ? t.today.moneyLine(f.money(data.totals.paidIn), f.money(data.totals.refunded + data.totals.spent)) : t.today.moneyWaiting}
-        </Typography>
-      </Box>
-      {data && (
-        <Box component="span" sx={{ textAlign: 'right' }}>
-          <Typography component="span" variant="body2" sx={{ display: 'block' }}>
-            {t.money.profit}
-          </Typography>
-          <b>{f.money(profitOf(data.totals))}</b>
-        </Box>
-      )}
-      <ChevronRight />
-    </a>
+    <div className="due-strip" role="group" aria-label={t.today.pickDay}>
+      <button type="button" className="late-box" aria-pressed={picked === 'late'} aria-label={t.today.lateCount(late)} onClick={() => onPick('late')}>
+        {t.today.late}
+        <b className={late > 99 ? 'long' : undefined}>{shown}</b>
+      </button>
+      <div className="days">
+        {days.map(({ day, count }, i) => {
+          const name = i === 0 ? t.common.today : f.weekday(day);
+          return (
+            <button key={day} type="button" className={i === 0 ? 'day day-today' : 'day'} aria-pressed={picked === day} aria-label={t.today.dayCount(i === 0 ? name : f.day(day, null), count)} onClick={() => onPick(day)}>
+              {name}
+              <b>{Number(day.slice(8))}</b>
+              <i className={count ? undefined : 'none'}>{count}</i>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
-/** Permintaan yang menunggu jawaban toko, dan perjalanan kurir hari ini. */
-function OnlineToday({ today }: { today: string }) {
-  const { boot, bookings, trips, order } = useSession();
-  const t = useT();
-  const becoming = useBecoming();
-  const fresh = bookings.filter((b) => b.status === 'new' && !becoming.has(b.id)).length + trips.filter((x) => x.status === 'asked').length;
-  const due = trips.filter((x) => isOpenTrip(x.status) && x.status !== 'asked' && x.day !== null && x.day <= today && (x.kind === 'pickup' || (x.orderId && order(x.orderId)?.stage === 'ready')));
-  const mine = due.filter((x) => x.courierId === boot.me.id).length;
-  const rows = [
-    ...(fresh ? [{ href: '#/bookings', icon: <MoveToInboxOutlined color="error" />, title: t.today.requests(fresh), hint: null }] : []),
-    ...(due.length ? [{ href: '#/trips', icon: <LocalShippingOutlined color="primary" />, title: t.today.trips(due.length), hint: mine ? t.today.tripsMine(mine) : null }] : []),
-  ];
-  return rows.map((r) => (
-    <a key={r.href} className="menu-row" href={r.href} style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
-      {r.icon}
-      <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-        <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-          {r.title}
-        </Typography>
-        {r.hint && (
-          <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-            {r.hint}
-          </Typography>
-        )}
-      </Box>
-      <ChevronRight />
-    </a>
-  ));
-}
-
-/** Stok yang menipis ikut muncul di Hari Ini, jadi tidak perlu dicari di tab Uang. */
-function LowStock() {
-  const { branch } = useSession();
-  const t = useT();
-  const { data } = useRemote<SupplyDto[]>(`/branches/${branch.id}/supplies`);
-  const low = data?.filter((s) => s.active && s.low).length ?? 0;
-  if (!low) return null;
-  return (
-    <a className="menu-row" href="#/money/stock" style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
-      <Inventory2Outlined color="warning" />
-      <Typography component="span" sx={{ flex: 1, fontWeight: 800 }}>
-        {t.flow.lowStock(low)}
-      </Typography>
-      <ChevronRight />
-    </a>
-  );
-}
-
-function Cards({ orders, tag }: { orders: OrderView[]; tag?: (order: OrderView) => ReactNode }) {
-  return (
-    <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))' }}>
-      {orders.map((o) => (
-        <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} quiet />}</div>
-      ))}
-    </Box>
-  );
-}
+const Cards = ({ children }: { children: ReactNode }) => <Box className="cards deal">{children}</Box>;
 
 /** Cukup untuk dikerjakan sekarang; sisanya dibuka kalau diminta. */
 const FIRST = 4;
 
-function Queue({ title, orders, tag }: { title: string; orders: OrderView[]; tag?: (order: OrderView) => ReactNode }) {
+function Queue({ orders }: { orders: OrderView[] }) {
   const t = useT();
   const [all, setAll] = useState(false);
   const hidden = orders.length - FIRST;
   return (
-    <Block title={t.today.section(title, orders.length)}>
-      <Cards orders={all ? orders : orders.slice(0, FIRST)} tag={tag} />
+    <>
+      <Cards>
+        {(all ? orders : orders.slice(0, FIRST)).map((o) => (
+          <ClaimTag key={o.id} order={o} />
+        ))}
+      </Cards>
       {hidden > 0 && (
-        <Tip title={title}>
-          <Button fullWidth endIcon={all ? <ExpandLess /> : <ExpandMore />} onClick={() => setAll(!all)} aria-expanded={all} sx={{ mt: 1, minHeight: 48 }}>
-            {all ? t.today.showLess : t.today.showMore(hidden)}
-          </Button>
-        </Tip>
+        <Button fullWidth size="large" endIcon={all ? <ExpandLess /> : <ExpandMore />} onClick={() => setAll(!all)} aria-expanded={all} sx={{ ...soft, mt: 1.25 }}>
+          {all ? t.today.showLess : t.today.showMore(hidden)}
+        </Button>
       )}
+    </>
+  );
+}
+
+/** Uang, bahan, dan urusan luar toko: dilihat sesudah cuciannya. */
+function ToDo({ today, ready }: { today: string; ready: number }) {
+  const { boot, branch, bookings, trips, order, orders, unpaid, isOwner, f } = useSession();
+  const t = useT();
+  const { data: report } = useRemote<ReportDto>(isOwner ? `/branches/${branch.id}/reports?from=${today}&to=${today}` : '/me');
+  const { data: supplies } = useRemote<SupplyDto[]>(`/branches/${branch.id}/supplies`);
+  const low = (Array.isArray(supplies) ? supplies : []).filter((s) => s.active && s.low);
+  const rides = trips.filter((x) => isOpenTrip(x.status) && x.status !== 'asked' && x.day !== null && x.day <= today && (x.kind === 'pickup' || (x.orderId && order(x.orderId)?.stage === 'ready')));
+  const mine = rides.filter((x) => x.courierId === boot.me.id).length;
+  // Jumlah pesanannya hanya ditulis bila semua tagihannya memang ada di perangkat ini.
+  const owing = orders.filter((o) => dueOf(o) > 0);
+  const known = owing.reduce((sum, o) => sum + dueOf(o), 0) === unpaid;
+  return (
+    <Block title={t.today.toDo}>
+      <div className="rows">
+        {ready > 0 && <Row icon={<ShoppingBagOutlined />} tint="green" title={t.today.readyWaiting} sub={t.today.readyHint} value={ready} onClick={openReady} />}
+        {rides.length > 0 && <Row icon={<LocalShippingOutlined />} title={t.today.trips(rides.length)} sub={mine ? t.today.tripsMine(mine) : t.today.tripsHint} href="#/trips" />}
+        {unpaid > 0 && <Row icon={<ReceiptLong />} title={t.today.unpaid} sub={known ? t.customers.orders(owing.length) : t.today.unpaidHint} value={f.money(unpaid)} href="#/money/owed" />}
+        {isOwner && report && 'totals' in report && <Row icon={<Payments />} title={t.today.profit} sub={t.today.moneyIn(f.money(report.totals.paidIn))} value={f.money(profitOf(report.totals))} href="#/money/report" />}
+        {low.length > 0 && <Row icon={<img src="/img/bahan.webp" alt="" />} tint="amber" title={t.flow.lowStock(low.length)} sub={low.map((s) => s.name).join(', ')} href="#/money/stock" />}
+        {!bookings.some((b) => b.status === 'new') && !trips.some((x) => x.status === 'asked') && rides.length === 0 && <Row icon={<LocalShippingOutlined />} title={t.nav.online} sub={t.today.onlineHint} href="#/bookings" />}
+      </div>
     </Block>
   );
 }
 
-export function Today() {
-  const { orders, customers, bookings, unpaid, boot, branch, isOwner, f, now, loaded, online, refresh } = useSession();
-  const t = useT();
-  const open = orders.filter((o) => !o.cancelledAt && o.stage !== 'picked_up').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  const today = dayKey(now, branch.timezone);
+const openReady = () => {
+  tab.set('stage', 'ready');
+  go('/board');
+};
 
-  const late = open.filter((o) => isLate(o, now));
-  const dueToday = open.filter((o) => o.stage !== 'ready' && !isLate(o, now) && dayKey(new Date(o.dueAt), branch.timezone) === today);
+/** Menempel di atas saat digulir, dengan judul kecil di atasnya. */
+function Sticky({ children }: { children: ReactNode }) {
+  const t = useT();
+  const mark = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const watch = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting && entry.boundingClientRect.top < 60), { rootMargin: '-46px 0px 0px' });
+    watch.observe(mark.current!);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <>
+      <div ref={mark} />
+      {stuck && (
+        <Box aria-hidden sx={{ position: 'fixed', zIndex: 3, inset: '0 0 auto', height: 46, px: 'var(--pad)', pt: 1.5, bgcolor: 'background.default', fontWeight: 800, fontSize: '1.0625rem' }}>
+          {t.today.title}
+        </Box>
+      )}
+      <Box sx={{ position: 'sticky', zIndex: 2, top: 46, mx: 'calc(var(--pad) * -1)', px: 'var(--pad)', pb: 2, bgcolor: 'background.default' }}>{children}</Box>
+    </>
+  );
+}
+
+export function Today() {
+  const { orders, customers, bookings, trips, boot, branch, f, now, loaded, online, refresh } = useSession();
+  const t = useT();
+  const side = useMediaQuery('(min-width:700px)');
+  const becoming = useBecoming();
+  const today = dayOf(now, branch.timezone);
+  const open = orders.filter((o) => !o.cancelledAt && o.stage !== 'picked_up').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const working = open.filter((o) => o.stage !== 'ready');
+  const late = working.filter((o) => isLate(o, now));
+  const dueOn = (day: string) => working.filter((o) => !isLate(o, now) && dayOf(new Date(o.dueAt), branch.timezone) === day);
+  const days = [0, 1, 2, 3].map((n) => addDays(today, n)).map((day) => ({ day, count: dueOn(day).length }));
   // Yang paling lama menunggu diambil di atas.
   const ready = open.filter((o) => o.stage === 'ready').sort((a, b) => a.stageAt.localeCompare(b.stageAt));
-  const queues: { id: string; title: string; orders: OrderView[]; tag?: (order: OrderView) => ReactNode }[] = [
-    { id: 'late', title: t.today.late, orders: late },
-    { id: 'ready', title: t.today.ready, orders: ready, tag: (o: OrderView) => <ReadyTag order={o} /> },
-    { id: 'due', title: t.today.dueToday, orders: dueToday },
-  ].filter((q) => q.orders.length > 0);
+  const asked = bookings.filter((b) => b.status === 'new' && !becoming.has(b.id)).length + trips.filter((x) => x.status === 'asked').length;
+
+  // Belum dipilih = yang paling mendesak. Tanggal kemarin yang masih terpilih lewat tengah malam kembali ke bawaan.
+  const [choice, setChoice] = useState<Pick | null>(null);
+  const picked = choice === 'late' || days.some((d) => d.day === choice) ? choice! : late.length ? 'late' : today;
+  const list = picked === 'late' ? late : dueOn(picked);
+  const tomorrow = days[1];
+  const title =
+    picked === 'late' ? t.today.lateTitle(late.length) : picked === today ? t.today.todayTitle(list.length) : t.today.dayTitle(list.length, picked === tomorrow.day ? t.common.tomorrow.toLowerCase() : f.day(picked, null));
+  const allDone = list.length === 0 && late.length === 0 && (picked === today || picked === 'late');
+  const fresh = orders.length + customers.length + bookings.length === 0;
+
+  const head = side ? (
+    <Box sx={{ mb: 2 }}>
+      <Typography variant="h1">{t.today.title}</Typography>
+      <Typography color="textSecondary">{t.today.greeting(f.longDate(now), boot.me.name)}</Typography>
+    </Box>
+  ) : (
+    <Stack component="header" direction="row" spacing={1.25} sx={{ alignItems: 'center', mb: 1.75 }}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography component="h1" className="unseen">
+          {t.today.title}
+        </Typography>
+        <Typography noWrap color="textSecondary" sx={{ fontSize: '0.8125rem' }}>
+          {t.today.hello(boot.me.name)}
+        </Typography>
+        <Typography variant="h1" component="p">
+          {f.longDate(now)}
+        </Typography>
+      </Box>
+      {!online && (
+        <span className="pill pill-today">
+          <WifiOff />
+          {t.sync.offlineChip}
+        </span>
+      )}
+      <Tooltip title={t.nav.settings}>
+        <a className="avatar" href="#/settings" aria-label={t.nav.me(boot.me.name)}>
+          {boot.me.name.trim().slice(0, 1).toUpperCase()}
+        </a>
+      </Tooltip>
+    </Stack>
+  );
+  const strip = <DueStrip late={late.length} days={days} picked={picked} onPick={setChoice} />;
+  const headline = !allDone && (
+    <Typography variant="h2" sx={{ mb: 1.5, fontSize: '1.4rem !important', lineHeight: 1.2, color: picked === 'late' ? 'error.main' : picked === today ? 'warning.main' : 'text.primary' }} aria-live="polite">
+      {title}
+    </Typography>
+  );
+  const readyCards = ready.length > 0 && (side || picked === today) && (
+    <section>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
+        <Typography variant="h2">{t.today.section(t.today.readyWaiting, ready.length)}</Typography>
+        <Tip title={t.today.seeReady}>
+          <Button onClick={openReady}>{t.today.see}</Button>
+        </Tip>
+      </Stack>
+      <Cards>
+        {ready.slice(0, side ? 6 : 3).map((o) => (
+          <ReadyTag key={o.id} order={o} />
+        ))}
+      </Cards>
+    </section>
+  );
+
+  if (!loaded || fresh)
+    return (
+      <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
+        {head}
+        {!side && <Box sx={{ '&:not(:empty)': { mb: 1.75 } }}><StatusBar /></Box>}
+        {loaded ? (
+          <Empty art="kosong-cari" title={t.today.emptyTitle} body={side ? t.today.emptyHintWide : t.today.emptyHint} />
+        ) : online ? (
+          <>
+            <div className="due-strip" aria-hidden>
+              <div className="bone" style={{ height: 104 }} />
+              <div className="bone" style={{ height: 104 }} />
+            </div>
+            <Box sx={{ mt: 2.5 }}>
+              <CardBones />
+            </Box>
+          </>
+        ) : (
+          <Empty art="offline" title={t.sync.offlineTitle} body={t.today.noCopy}>
+            <Button variant="outlined" size="large" onClick={() => void refresh().catch(() => {})}>
+              {t.common.retry}
+            </Button>
+          </Empty>
+        )}
+      </Box>
+    );
 
   return (
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
-      <Typography variant="h1">{t.today.title}</Typography>
-      <Typography color="text.secondary">{t.today.greeting(f.longDate(now), boot.me.name)}</Typography>
-
-      {!loaded && !online ? (
-        <Alert severity="warning" sx={{ mt: 2 }} action={<Button color="inherit" onClick={() => void refresh().catch(() => {})}>{t.common.retry}</Button>}>
-          {t.today.noCopy}
-        </Alert>
-      ) : !loaded ? (
-        <Box sx={{ py: 6, textAlign: 'center' }}>
-          <CircularProgress aria-label={t.common.loading} />
-        </Box>
-      ) : orders.length + customers.length + bookings.length === 0 ? (
-        <Box sx={{ py: 3, textAlign: 'center' }}>
-          <Art name="empty" width={320} />
-          <Typography variant="h2" sx={{ mt: 2 }}>
-            {t.today.emptyTitle}
-          </Typography>
-          <Typography color="text.secondary">{t.today.emptyHint}</Typography>
-        </Box>
-      ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 320px' }, gridTemplateAreas: { xs: '"online" "queue" "more"', lg: '"online more" "queue more"' }, gridTemplateRows: { lg: 'auto 1fr' }, columnGap: 3, alignItems: 'start' }}>
+      {head}
+      {!side && <Box sx={{ '&:not(:empty)': { mb: 1.75 } }}><StatusBar /></Box>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' }, columnGap: 4, alignItems: 'start' }}>
+        <Box sx={{ minWidth: 0 }}>
+          {headline}
+          {side ? <Box sx={{ mb: 2.5 }}>{strip}</Box> : <Sticky>{strip}</Sticky>}
           {/* Ada orang yang menunggu jawaban, jadi ini paling atas. */}
-          <Box sx={{ gridArea: 'online', minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', columnGap: 1.25 }}>
-            <OnlineToday today={today} />
-          </Box>
-          <Box sx={{ gridArea: 'queue', minWidth: 0 }}>
-            {queues.length ? (
-              queues.map((q) => <Queue key={q.id} title={q.title} orders={q.orders} tag={q.tag} />)
-            ) : (
-              <Typography color="text.secondary" sx={{ mt: 2 }}>
-                {t.today.clear}
-              </Typography>
-            )}
-          </Box>
-          <Box sx={{ gridArea: 'more', minWidth: 0, mt: { xs: 2, lg: 0 } }}>
-            {unpaid > 0 && (
-              <a className="menu-row" href="#/money/owed" style={{ marginTop: 8, minHeight: 48, paddingBlock: 6 }}>
-                <Typography component="span" sx={{ flex: 1 }}>
-                  {t.today.unpaid} <b>{f.money(unpaid)}</b>
-                </Typography>
-                <ChevronRight />
-              </a>
-            )}
-            {isOwner && <MoneyToday today={today} />}
-            {isOwner && <LowStock />}
-          </Box>
+          {asked > 0 && (
+            <Box sx={{ mb: 1.25 }}>
+              <Row icon={<MoveToInbox />} tint="red" title={t.today.requests(asked)} sub={t.today.requestsHint} href="#/bookings" />
+            </Box>
+          )}
+          {allDone ? (
+            <Empty art="kosong-beres" title={t.today.doneTitle} body={[t.today.doneBody, ...(tomorrow.count ? [t.today.tomorrowCount(tomorrow.count)] : [])].join(' ')}>
+              {tomorrow.count > 0 && (
+                <Tip title={t.today.seeTomorrowTip}>
+                  <Button variant="outlined" size="large" startIcon={<EventOutlined />} onClick={() => setChoice(tomorrow.day)}>
+                    {t.today.seeTomorrow}
+                  </Button>
+                </Tip>
+              )}
+            </Empty>
+          ) : list.length ? (
+            <Queue key={picked} orders={list} />
+          ) : (
+            <Typography color="textSecondary" sx={{ py: 1 }}>
+              {picked === today ? t.today.noDue : t.today.noneThatDay}
+            </Typography>
+          )}
+          {readyCards}
         </Box>
-      )}
+        <Box sx={{ minWidth: 0 }}>
+          <ToDo today={today} ready={readyCards ? 0 : ready.length} />
+        </Box>
+      </Box>
     </Box>
   );
 }

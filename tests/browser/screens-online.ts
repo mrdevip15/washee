@@ -16,6 +16,15 @@ const melati = await db.customer.findFirstOrThrow({ where: { phone: DEMO_CUSTOME
 const washed = await db.order.findFirstOrThrow({ where: { customerId: melati.id, promoCode: { not: null } } });
 const ready = await db.order.findFirstOrThrow({ where: { stage: 'ready', customer: { name: 'Pak Bima (contoh)' } } });
 
+/** Membuka baris yang isinya lembar sendiri, lalu tombol di dalamnya. */
+const inside = (row: (d: Device) => string, name: (d: Device) => string) => async (d: Device) => {
+  await press(row)(d);
+  await d.page.getByRole('dialog').getByRole('button', { name: name(d) }).first().click();
+  await d.page.mouse.move(0, 0);
+  await d.page.waitForTimeout(300);
+};
+const inWallet = (name: (d: Device) => string) => inside((d) => d.t.wallet.more, name);
+
 /** Aksi yang tidak bisa ditarik kembali: isian dulu, lalu pertanyaan yang fokus awalnya di Batal dan bisa ditutup dengan Esc atau klik latar. */
 const asksAgain = (open: (d: Device) => string, action: (d: Device) => string | RegExp): Pick<Shot, 'act' | 'after'> => {
   const ask = async (d: Device) => {
@@ -26,7 +35,7 @@ const asksAgain = (open: (d: Device) => string, action: (d: Device) => string | 
   };
   const closed = (d: Device) => d.page.waitForFunction(() => document.querySelectorAll('[role=dialog]').length === 1);
   return {
-    act: async (d) => (await press(open)(d), await ask(d)),
+    act: async (d) => (await inWallet(open)(d), await ask(d)),
     after: async (d) => {
       await d.page.keyboard.press('Escape');
       await closed(d);
@@ -47,22 +56,22 @@ const shared: Shot[] = [
   { name: 'online-catat', route: '/bookings/new' },
   { name: 'online-timbang', route: `/new/booking/${accepted.id}` },
   { name: 'kurir', route: '/trips' },
-  { name: 'kurir-setujui', route: '/trips', act: press((d) => d.t.trip.approve) },
+  { name: 'kurir-setujui', route: '/trips', act: async (d) => (await d.page.getByRole('button', { name: d.t.trip.everyone, exact: true }).click(), await press((x) => x.t.trip.approve)(d)) },
   { name: 'pesanan-antar-promo', route: `/order/${washed.id}` },
-  { name: 'antaran-baru', route: `/order/${ready.id}`, act: press((d) => d.t.trip.add) },
+  { name: 'antaran-baru', route: `/order/${ready.id}`, act: press((d) => d.t.order.deliver) },
   { name: 'pelanggan-saldo', route: `/customers/${melati.id}` },
+  { name: 'pelanggan-saldo-paket', route: `/customers/${melati.id}`, act: press((d) => d.t.wallet.more) },
   { name: 'saldo-isi', route: `/customers/${melati.id}`, act: press((d) => d.t.wallet.topUp) },
-  { name: 'paket-jual', route: `/customers/${melati.id}`, act: press((d) => d.t.wallet.buy) },
-  { name: 'poin-tukar', route: `/customers/${melati.id}`, act: press((d) => d.t.wallet.redeem) },
+  { name: 'paket-jual', route: `/customers/${melati.id}`, act: inWallet((d) => d.t.wallet.buy) },
+  { name: 'poin-tukar', route: `/customers/${melati.id}`, act: inWallet((d) => d.t.wallet.redeem) },
   { name: 'saldo-tarik', route: `/customers/${melati.id}`, ...asksAgain((d) => d.t.wallet.withdraw, (d) => d.t.wallet.withdrawAction(formatters(d.lang, 'Asia/Makassar').money(melati.balance))) },
   { name: 'paket-tutup', route: `/customers/${melati.id}`, ...asksAgain((d) => d.t.wallet.close, (d) => d.t.wallet.close) },
-  { name: 'akun-link', route: `/customers/${ready.customerId}`, act: press((d) => d.t.access.make) },
+  { name: 'akun-link', route: `/customers/${ready.customerId}`, act: inside((d) => d.t.access.title, (d) => d.t.access.make) },
 ];
 const ownerOnly: Shot[] = [
-  { name: 'atur-promo', route: '/settings/promos' },
-  { name: 'atur-promo-baru', route: '/settings/promos', act: press((d) => d.t.promo.add) },
-  { name: 'atur-paket', route: '/settings/plans' },
-  { name: 'atur-paket-baru', route: '/settings/plans', act: press((d) => d.t.plan.add) },
+  { name: 'atur-promo', route: '/settings/deals' },
+  { name: 'atur-promo-baru', route: '/settings/deals', act: inside((d) => d.t.common.add, (d) => d.t.promo.title) },
+  { name: 'atur-paket-baru', route: '/settings/deals', act: inside((d) => d.t.common.add, (d) => d.t.plan.title) },
   { name: 'atur-aturan', route: '/settings/rules' },
 ];
 

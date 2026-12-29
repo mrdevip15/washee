@@ -30,6 +30,7 @@ cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan "siap diambil", pe
 pengeluaran, piutang, pengembalian, serta mode offline yang mengirim sendiri begitu tersambung. Stok bahan dan harga beli,
 HPP di laporan Owner, titik rumah untuk arah kurir, dan QRIS dari kode statis toko. Di Kirim Nota, pilih QRIS bila
 pelanggan mau bayar lewat situ: QR untuk sisa tagihan ikut di nota, di cetakan, dan di halaman lacak (tombol Bayar QRIS).
+Owner memilih stiker lunas dan memakai nomor tag atau tidak di Pengaturan; pilihannya berlaku untuk seluruh toko.
 
 **Sisi pelanggan.** Link lacak dan nota tanpa pasang aplikasi, pesan dari rumah dengan atau tanpa akun, antar-jemput
 dengan layar kurir, saldo, paket kiloan, poin, dan kode promo. Aplikasinya dibuka di `/c/`. Pesan online dan poin mati
@@ -65,7 +66,7 @@ npm run serve
 | `npm run admin -- setup-code` | Kode setup baru, selama toko belum disiapkan |
 | `npm run admin -- reset-pin NAMA_PENGGUNA` | PIN acak baru untuk staf yang lupa; juga membuka akun yang terkunci |
 | `npm run check` | Cek tipe dan semua tes sekaligus, di database dalam memori dan di PostgreSQL asli (sekitar 1 menit) |
-| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, cetak (sekitar 1 menit, setelah `npm run build`) |
+| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, stiker lunas dan nomor tag, cetak (sekitar 1 menit, setelah `npm run build`) |
 | `npm run typecheck`, `npm test`, `npm run test:pg` | Bagian-bagian dari `npm run check`, bila hanya perlu satu |
 
 Jalankan `check` dan `test:browser` bergantian, tidak bersamaan: bebannya membuat tes yang mengukur waktu gagal palsu.

@@ -1,11 +1,11 @@
 /** Siapa pelanggan yang masuk, dan data miliknya yang terakhir diterima dari server. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { MyDto, PublicOrderDto } from '../../../shared/api';
+import type { MyDto, PublicOrderDto, PublicShopDto } from '../../../shared/api';
 import { formatters, type Formatters } from '../../../shared/i18n';
 import { api, failedWith } from '../lib/api';
 import { usePolling } from '../lib/poll';
 import { useLanguage } from '../state/language';
-import { DetailStagesProvider } from '../ui/stages';
+import { displayOf, DisplayProvider } from '../ui/display';
 
 type Phase = { kind: 'loading' } | { kind: 'unreachable' } | { kind: 'guest'; ended: boolean } | { kind: 'mine'; my: MyDto };
 
@@ -107,7 +107,7 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Customer>(() => ({ phase, stale, load, enter, logout, act, older, loadOlder }), [phase, stale, load, enter, logout, act, older, loadOlder]);
   return (
     <Ctx.Provider value={value}>
-      <DetailStagesProvider value={phase.kind === 'mine' && !!phase.my.rules.detailStages}>{children}</DetailStagesProvider>
+      <DisplayProvider value={displayOf(phase.kind === 'mine' ? phase.my.rules : null)}>{children}</DisplayProvider>
     </Ctx.Provider>
   );
 }
@@ -138,6 +138,8 @@ export function useMine(): Mine {
     return { ...customer, my, f: formatters(lang, my.branch.timezone), now: new Date(my.now), orders: [...my.orders, ...extra], more: older?.more ?? my.moreOrders };
   }, [customer, my, older, lang]);
 }
+
+export const loadShop = () => api<PublicShopDto>('GET', '/public/shop');
 
 /** Data untuk pengunjung yang belum masuk, dimuat ulang bila sambungannya kembali. */
 export function usePublic<T>(load: () => Promise<T>) {

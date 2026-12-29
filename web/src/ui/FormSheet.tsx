@@ -1,13 +1,16 @@
+import CheckRounded from '@mui/icons-material/CheckRounded';
 import { Alert, Button, Stack } from '@mui/material';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { errorText } from '../lib/api';
 import { useT } from '../state/language';
-import { ConfirmDialog, Sheet } from './common';
+import { ConfirmDialog, Sheet, Tip } from './common';
 
 interface Props {
   title: string;
   /** Tulisan tombol utamanya. */
   action: string;
+  /** Ikon tombol utamanya; bawaannya centang. */
+  icon?: ReactNode;
   busy: boolean;
   failure: unknown;
   /** Isian wajibnya belum lengkap. */
@@ -20,7 +23,7 @@ interface Props {
 }
 
 /** Lembar isian dengan satu tombol di bawah; kegagalannya tampil tepat di atas tombol itu. */
-export function FormSheet({ title, action, busy, failure, blocked, confirm, onSubmit, onClose, children }: Props) {
+export function FormSheet({ title, action, icon = <CheckRounded />, busy, failure, blocked, confirm, onSubmit, onClose, children }: Props) {
   const t = useT();
   const id = useId();
   const [asking, setAsking] = useState(false);
@@ -42,9 +45,11 @@ export function FormSheet({ title, action, busy, failure, blocked, confirm, onSu
               {errorText(t, failure)}
             </Alert>
           )}
-          <Button type="submit" form={id} fullWidth variant="contained" size="large" color={confirm ? 'error' : 'primary'} disabled={blocked} loading={busy} sx={{ minHeight: 56 }}>
-            {action}
-          </Button>
+          <Tip title={action}>
+            <Button type="submit" form={id} fullWidth variant="contained" size="large" color={confirm ? 'error' : 'primary'} startIcon={icon} disabled={blocked} loading={busy} loadingPosition="start">
+              {action}
+            </Button>
+          </Tip>
         </>
       }
     >

@@ -148,7 +148,11 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Kamus sendiri di TypeScript, tanpa pustaka i18n | Hanya dua bahasa. Kunci atau parameter yang hilang langsung gagal di typecheck, dan ada tes yang mencari teks yang ditulis langsung di layar |
 | Layanan punya nama Inggris opsional | Bila kosong, nama aslinya dipakai |
 | Nota pesanan terlambat menulis "masih dikerjakan, kami kabari saat siap" | Pilihan bawaan Einstein, **belum dikonfirmasi Dayat**. Alasannya: perkiraan yang sudah lewat membingungkan pelanggan |
-| Lima tab di HP: Hari Ini, Papan, Pelanggan, Uang, Pengaturan | Uang di Hari Ini dan laporan hanya muncul untuk Owner; Admin melihat pekerjaan dan piutang |
+| Empat menu di HP dengan tombol Pesanan di tengah; Pengaturan pindah ke huruf nama di pojok atas | Pesanan baru yang paling sering ditekan, Pengaturan yang paling jarang. Uang di Hari Ini dan laporan hanya muncul untuk Owner; Admin melihat pekerjaan dan piutang |
+| Stiker lunas dan nomor tag disimpan per toko di server, bukan per HP | Kartu, nota, dan halaman pelanggan harus sama di semua perangkat. Hanya Owner yang mengubahnya, dan tiap layar mengirim satu pilihan supaya tidak menimpa yang lain |
+| Mematikan nomor tag hanya menyembunyikannya | Nomornya tetap keluar dan tercatat, jadi cucian lama tetap punya nomor saat dinyalakan lagi. Pesanan yang belum terkirim ditandai "Belum kirim", bukan kode sementara |
+| Pesanan QRIS menampilkan QR setelah tersimpan, dan baru lunas saat kasir menekan "Uang sudah masuk" | Aplikasi tidak tahu uang masuk atau tidak. QR yang tampil belum dicatat sebagai pembayaran |
+| Bila saldo tidak cukup, sisanya dibayar nanti | Satu pesanan menyimpan satu cara bayar di awal. Tunai atau QRIS untuk sisanya dicatat dari Detail |
 | Isian yang belum disimpan ditahan dengan pertanyaan saat pindah halaman | Pesanan setengah jadi tidak hilang karena salah tekan |
 
 ## Teknis

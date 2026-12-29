@@ -99,6 +99,7 @@ async function sendOnce(ctx: Context, orderId: string, input: NotaSendInput, env
       now: ctx.now,
       track,
       qris,
+      tags: shop.tagNumbers,
     }),
     input.lang,
   );

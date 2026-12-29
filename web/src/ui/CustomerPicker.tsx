@@ -1,13 +1,17 @@
-import Add from '@mui/icons-material/Add';
+import Check from '@mui/icons-material/Check';
+import Person from '@mui/icons-material/Person';
+import PersonAdd from '@mui/icons-material/PersonAdd';
 import PersonSearchOutlined from '@mui/icons-material/PersonSearchOutlined';
-import { Alert, Autocomplete, Box, Button, Stack, TextField, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import Phone from '@mui/icons-material/Phone';
+import SearchOutlined from '@mui/icons-material/SearchOutlined';
+import { Alert, Autocomplete, Box, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { CustomerDto, CustomerPageDto } from '../../../shared/api';
 import { isPhone, phoneKey, waNumber } from '../../../shared/phone';
 import { customerCopy } from '../offline/mirror';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
-import { Tip } from './common';
+import { Row, Sheet, Tip } from './common';
 
 /** Siapa pemilik cuciannya: dari buku pelanggan, atau orang baru yang diketik di sini. */
 export interface Who {
@@ -65,7 +69,7 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
         value={phone}
         onChange={(e) => set({ phone: e.target.value })}
         error={tried && !isPhone(phone)}
-        helperText={isPhone(phone) && !waNumber(phone) ? t.orderForm.phoneNotWa : tried && !isPhone(phone) ? t.profile.phoneInvalid : ' '}
+        helperText={isPhone(phone) && !waNumber(phone) ? t.orderForm.phoneNotWa : tried && !isPhone(phone) ? t.profile.phoneInvalid : undefined}
         fullWidth
         slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24, autoComplete: 'off' } }}
       />
@@ -104,7 +108,7 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
             <li key={key} {...props}>
               <Box>
                 <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {[c.phone, ...(c.balance ? [t.wallet.balanceOf(f.money(c.balance))] : [])].join(' · ')}
                 </Typography>
               </Box>
@@ -120,10 +124,122 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
         />
       )}
       <Tip title={t.orderForm.newCustomerTip}>
-        <Button variant={customers.length ? 'text' : 'outlined'} startIcon={<Add />} onClick={() => set({ isNew: true })}>
+        <Button variant={customers.length ? 'text' : 'outlined'} startIcon={<PersonAdd />} onClick={() => set({ isNew: true })}>
           {t.orderForm.newCustomer}
         </Button>
       </Tip>
     </Stack>
+  );
+}
+
+/** Langkah pertama pesanan di HP: ketik, lalu ketuk orangnya. Orang baru diisi di lembar terpisah. */
+export function CustomerStep({ value, onPick }: { value: Who; onPick: (who: Who) => void }) {
+  const { customers: nearby, f } = useSession();
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState<Who | null>(null);
+  const found = useCustomerSearch(query);
+  const customers = found.length ? [...nearby, ...found.filter((c) => !nearby.some((n) => n.id === c.id))] : nearby;
+  const list = matching(customers, query).slice(0, query.trim() ? 20 : 6);
+  const fresh = () => {
+    // Yang sudah terlanjur diketik di kolom cari tidak perlu diketik lagi.
+    const typed = query.trim();
+    const isNumber = /^[+\d][\d\s-]*$/.test(typed);
+    setDraft({ customer: null, isNew: true, name: value.isNew ? value.name : isNumber ? '' : typed, phone: value.isNew ? value.phone : isNumber ? typed : '' });
+  };
+  return (
+    <>
+      <TextField
+        type="search"
+        label={t.orderForm.searchCustomer}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        fullWidth
+        slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' }, input: { startAdornment: <InputAdornment position="start"><SearchOutlined /></InputAdornment> } }}
+      />
+      <Box className="rows" sx={{ mt: 1.5 }} aria-live="polite">
+        {list.map((c) => (
+          <Row
+            key={c.id}
+            icon={<Person />}
+            title={c.name}
+            sub={[c.phone, ...(c.balance ? [t.wallet.balanceOf(f.money(c.balance))] : [])].join(' · ')}
+            onClick={() => onPick({ ...value, customer: c, isNew: false })}
+          />
+        ))}
+        {!!query.trim() && list.length === 0 && <Typography color="textSecondary">{t.orderForm.noMatch}</Typography>}
+        <Tip title={t.orderForm.newCustomerTip}>
+          <Button fullWidth variant="outlined" size="large" startIcon={<PersonAdd />} onClick={fresh}>
+            {t.orderForm.newCustomer}
+          </Button>
+        </Tip>
+      </Box>
+      {draft && <NewCustomer draft={draft} known={customers} onChange={setDraft} onPick={onPick} onClose={() => setDraft(null)} />}
+    </>
+  );
+}
+
+function NewCustomer({ draft, known, onChange, onPick, onClose }: { draft: Who; known: CustomerDto[]; onChange: (who: Who) => void; onPick: (who: Who) => void; onClose: () => void }) {
+  const t = useT();
+  const [tried, setTried] = useState(false);
+  const byPhone = useCustomerSearch(draft.phone);
+  const same = isPhone(draft.phone) ? [...known, ...byPhone].find((c) => phoneKey(c.phone) === phoneKey(draft.phone)) : undefined;
+  return (
+    <Sheet
+      form
+      title={t.orderForm.newCustomer}
+      onClose={onClose}
+      footer={
+        <Tip title={t.orderForm.useNewTip}>
+          <Button type="submit" form="new-customer" fullWidth variant="contained" size="large" startIcon={<Check />}>
+            {t.orderForm.useNew}
+          </Button>
+        </Tip>
+      }
+    >
+      <Stack
+        component="form"
+        id="new-customer"
+        noValidate
+        spacing={1.5}
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          setTried(true);
+          if (isWhoReady(draft)) onPick(draft);
+        }}
+      >
+        <TextField
+          autoFocus
+          label={t.orderForm.name}
+          value={draft.name}
+          onChange={(e) => onChange({ ...draft, name: e.target.value })}
+          error={tried && !draft.name.trim()}
+          helperText={tried && !draft.name.trim() ? t.profile.required : undefined}
+          fullWidth
+          slotProps={{ htmlInput: { maxLength: 60, autoComplete: 'off' }, input: { startAdornment: <InputAdornment position="start"><Person /></InputAdornment> } }}
+        />
+        <TextField
+          label={t.orderForm.phone}
+          value={draft.phone}
+          onChange={(e) => onChange({ ...draft, phone: e.target.value })}
+          error={tried && !isPhone(draft.phone)}
+          helperText={isPhone(draft.phone) && !waNumber(draft.phone) ? t.orderForm.phoneNotWa : tried && !isPhone(draft.phone) ? t.profile.phoneInvalid : undefined}
+          fullWidth
+          slotProps={{ htmlInput: { inputMode: 'tel', maxLength: 24, autoComplete: 'off' }, input: { startAdornment: <InputAdornment position="start"><Phone /></InputAdornment> } }}
+        />
+        {same && (
+          <Alert
+            severity="info"
+            action={
+              <Button color="inherit" onClick={() => onPick({ ...draft, customer: same, isNew: false })}>
+                {t.orderForm.useKnown}
+              </Button>
+            }
+          >
+            {t.orderForm.phoneKnown(same.name)}
+          </Alert>
+        )}
+      </Stack>
+    </Sheet>
   );
 }

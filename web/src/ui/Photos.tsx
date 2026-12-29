@@ -78,7 +78,7 @@ function AddPhotos({ room, onAdd }: { room: number; onAdd: (photos: ReadyPhoto[]
       setBusy(false);
     }
   };
-  if (room <= 0) return <Typography variant="body2" color="text.secondary">{t.photos.limit(PHOTO_LIMIT)}</Typography>;
+  if (room <= 0) return <Typography variant="body2" color="textSecondary">{t.photos.limit(PHOTO_LIMIT)}</Typography>;
   return (
     <Stack direction="row" useFlexGap spacing={1}>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-hidden tabIndex={-1} data-testid="camera" onChange={(e) => void pick(e.currentTarget)} />
@@ -109,7 +109,7 @@ export function PhotoDrafts({ value, onChange }: { value: DraftPhoto[]; onChange
   const t = useT();
   return (
     <>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
         {t.photos.hint}
       </Typography>
       {value.length > 0 && (
@@ -173,7 +173,7 @@ export function OrderPhotos({ order }: { order: OrderView }) {
           ))}
         </Box>
       )}
-      {order.cancelledAt === null ? <AddPhotos room={PHOTO_LIMIT - order.photos.length} onAdd={add} /> : !order.photos.length && <Typography color="text.secondary">{t.photos.none}</Typography>}
+      {order.cancelledAt === null ? <AddPhotos room={PHOTO_LIMIT - order.photos.length} onAdd={add} /> : !order.photos.length && <Typography color="textSecondary">{t.photos.none}</Typography>}
 
       {shown && (
         <Sheet
@@ -181,7 +181,7 @@ export function OrderPhotos({ order }: { order: OrderView }) {
           onClose={() => setOpen(null)}
           footer={
             shown.local || !online ? (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {t.photos.removeLater}
               </Typography>
             ) : (
@@ -194,7 +194,7 @@ export function OrderPhotos({ order }: { order: OrderView }) {
           }
         >
           <Photo large orderId={order.id} photo={shown} label={t.photos.nth(index + 1)} />
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
             {shown.by} · {f.when(shown.at, now)}
           </Typography>
         </Sheet>

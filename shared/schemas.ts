@@ -1,7 +1,7 @@
 /** Bentuk permintaan API. Dipakai server untuk menolak input aneh, dan web untuk tipe serta cek awal. */
 import { z } from 'zod';
 import { PROMO_CODE_PATTERN, promoCode } from './charge';
-import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, MAX_SUPPLY_CENTI, ORDER_INTENTS, ORDER_PAY_METHODS, PAY_METHODS, PROMO_KINDS, QRIS_WHEN, SPEEDS, STAFF_ROLES, STAGES, SUPPLY_MOVE_KINDS, SUPPLY_UNITS, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
+import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, MAX_SUPPLY_CENTI, ORDER_INTENTS, ORDER_PAY_METHODS, PAID_STICKERS, PAY_METHODS, PROMO_KINDS, QRIS_WHEN, SPEEDS, STAFF_ROLES, STAGES, SUPPLY_MOVE_KINDS, SUPPLY_UNITS, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
 import { TOKEN_PATTERN } from './links';
 import { isPhone } from './phone';
 import { PIN_PATTERN, USERNAME_PATTERN } from './pin';
@@ -244,6 +244,10 @@ export const rulesSchema = z.strictObject({
   /** Tidak dikirim = tidak diubah. */
   detailStages: z.boolean().optional(),
 });
+/** Pilihan tampilan toko. Setiap layar mengirim satu pilihan saja, jadi yang lain tidak ikut tertimpa. */
+export const displaySchema = z
+  .strictObject({ detailStages: z.boolean().optional(), tagNumbers: z.boolean().optional(), paidSticker: z.enum(PAID_STICKERS).optional() })
+  .refine((input) => Object.values(input).some((value) => value !== undefined));
 
 const schedule = { day: day.nullable(), slot: z.enum(SLOTS).nullable() };
 const bothOrNone = (s: { day: string | null; slot: string | null }) => (s.day === null) === (s.slot === null);
@@ -319,6 +323,7 @@ export type PromoUpdateInput = z.input<typeof promoUpdateSchema>;
 export type PlanInput = z.input<typeof planSchema>;
 export type PlanUpdateInput = z.input<typeof planUpdateSchema>;
 export type RulesInput = z.input<typeof rulesSchema>;
+export type DisplayInput = z.input<typeof displaySchema>;
 export type MyBookingInput = z.input<typeof myBookingSchema>;
 export type PublicBookingInput = z.input<typeof publicBookingSchema>;
 export type StaffBookingInput = z.input<typeof staffBookingSchema>;

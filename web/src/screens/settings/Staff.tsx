@@ -1,9 +1,9 @@
 import Add from '@mui/icons-material/Add';
-import EditOutlined from '@mui/icons-material/EditOutlined';
+import CheckRounded from '@mui/icons-material/CheckRounded';
 import PasswordOutlined from '@mui/icons-material/PasswordOutlined';
 import PersonAddAltOutlined from '@mui/icons-material/PersonAddAltOutlined';
 import PersonOffOutlined from '@mui/icons-material/PersonOffOutlined';
-import { Alert, Box, Button, Chip, CircularProgress, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { StaffDto } from '../../../../shared/api';
 import { errorText } from '../../lib/api';
@@ -11,7 +11,7 @@ import { newId } from '../../lib/id';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { ConfirmDialog, IconAction, Sheet, Tip } from '../../ui/common';
+import { ConfirmDialog, Dock, Row, Sheet, Tip } from '../../ui/common';
 import { isPinPairReady, NO_PIN, PinFields } from '../../ui/PinFields';
 import { StaffDialog, type StaffValues } from '../../ui/StaffDialog';
 import { SettingsPage } from './Page';
@@ -46,12 +46,14 @@ function ResetPin({ person, onClose }: { person: StaffDto; onClose: () => void }
       title={t.staff.resetPinTitle(person.name)}
       onClose={onClose}
       footer={
-        <Button type="submit" form="reset-form" variant="contained" size="large" fullWidth loading={busy} sx={{ minHeight: 56 }}>
-          {t.common.save}
-        </Button>
+        <Tip title={t.common.save}>
+          <Button type="submit" form="reset-form" variant="contained" size="large" fullWidth startIcon={<CheckRounded />} loading={busy} loadingPosition="start">
+            {t.common.save}
+          </Button>
+        </Tip>
       }
     >
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
+      <Typography color="textSecondary" sx={{ mb: 2 }}>
         {t.staff.resetPinHint}
       </Typography>
       <Box component="form" id="reset-form" noValidate onSubmit={submit}>
@@ -97,6 +99,33 @@ export function StaffSettings() {
     await load();
   };
 
+  /** Urusan akun orang itu, di bawah isian datanya. */
+  const more = (p: StaffDto) => (
+    <Stack spacing={1.25} sx={{ pt: 1.5 }}>
+      {p.id !== boot.me.id && p.active && (
+        <>
+          <Tip title={t.staff.resetPinTitle(p.name)}>
+            <Button variant="outlined" size="large" startIcon={<PasswordOutlined />} onClick={() => setOpen({ kind: 'pin', person: p })}>
+              {t.staff.resetPin}
+            </Button>
+          </Tip>
+          <Tip title={t.staff.deactivateTip(p.name)}>
+            <Button variant="outlined" size="large" color="error" startIcon={<PersonOffOutlined />} onClick={() => setOpen({ kind: 'deactivate', person: p })}>
+              {t.staff.deactivate}
+            </Button>
+          </Tip>
+        </>
+      )}
+      {!p.active && (
+        <Tip title={t.staff.activateTip(p.name)}>
+          <Button variant="outlined" size="large" startIcon={<PersonAddAltOutlined />} onClick={() => void update(p, { active: true }).then(() => setOpen(null), notifyError)}>
+            {t.staff.activate}
+          </Button>
+        </Tip>
+      )}
+    </Stack>
+  );
+
   return (
     <SettingsPage list title={t.staff.listTitle} hint={t.staff.listHint}>
       {failure !== null ? (
@@ -108,61 +137,41 @@ export function StaffSettings() {
           <CircularProgress aria-label={t.common.loading} />
         </Box>
       ) : (
-        <Box className="cards">
-          {staff.map((p) => {
-            const me = p.id === boot.me.id;
-            return (
-              <Box key={p.id} className="menu-row" sx={{ flexWrap: 'wrap', columnGap: 1, rowGap: 0 }}>
-                <Box sx={{ flex: '1 1 150px', minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 800 }}>
-                    {p.name} {me && <Chip component="span" size="small" color="primary" label={t.staff.you} />} {!p.active && <Chip component="span" size="small" label={t.staff.inactive} />}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                    {[p.username, t.roles[p.role], p.jobTitle].filter(Boolean).join(' · ')}
-                  </Typography>
-                </Box>
-                <Stack direction="row" sx={{ ml: 'auto' }}>
-                  <IconAction label={t.staff.edit(p.name)} onClick={() => setOpen({ kind: 'edit', person: p })}>
-                    <EditOutlined />
-                  </IconAction>
-                  {!me && p.active && (
-                    <>
-                      <IconAction label={t.staff.resetPinTitle(p.name)} onClick={() => setOpen({ kind: 'pin', person: p })}>
-                        <PasswordOutlined />
-                      </IconAction>
-                      <IconAction label={`${t.staff.deactivate} ${p.name}`} color="error" onClick={() => setOpen({ kind: 'deactivate', person: p })}>
-                        <PersonOffOutlined />
-                      </IconAction>
-                    </>
-                  )}
-                  {!p.active && (
-                    <IconAction label={`${t.staff.activate}: ${p.name}`} color="primary" onClick={() => void update(p, { active: true }).catch(notifyError)}>
-                      <PersonAddAltOutlined />
-                    </IconAction>
-                  )}
-                </Stack>
-              </Box>
-            );
-          })}
-          <Tip title={t.staff.addTitle}>
-            <Button
-              variant="contained"
-              size="large"
-              startIcon={<Add />}
-              onClick={() => {
-                draftId.current = newId();
-                setOpen({ kind: 'new' });
-              }}
-              sx={{ alignSelf: 'flex-start', mt: '16px !important', minHeight: 56 }}
-            >
-              {t.staff.addTitle}
-            </Button>
-          </Tip>
-        </Box>
+        <>
+          <Box className="cards">
+            {staff.map((p) => (
+              <Row
+                key={p.id}
+                onClick={() => setOpen({ kind: 'edit', person: p })}
+                icon={p.name.trim().slice(0, 1).toUpperCase()}
+                tint={p.active ? undefined : 'plain'}
+                title={p.name}
+                sub={[p.username, p.jobTitle || t.roles[p.role]].join(' · ')}
+                value={p.id === boot.me.id ? t.staff.you : p.active ? undefined : t.staff.inactive}
+              />
+            ))}
+          </Box>
+          <Dock>
+            <Tip title={t.staff.addTip}>
+              <Button
+                fullWidth
+                variant="contained"
+                size="large"
+                startIcon={<Add />}
+                onClick={() => {
+                  draftId.current = newId();
+                  setOpen({ kind: 'new' });
+                }}
+              >
+                {t.staff.addTitle}
+              </Button>
+            </Tip>
+          </Dock>
+        </>
       )}
 
       {open?.kind === 'new' && <StaffDialog title={t.staff.addTitle} onSave={create} onClose={() => setOpen(null)} />}
-      {open?.kind === 'edit' && <StaffDialog title={t.staff.editTitle} initial={open.person} onSave={(values) => update(open.person, values)} onClose={() => setOpen(null)} />}
+      {open?.kind === 'edit' && <StaffDialog title={t.staff.editTitle} initial={open.person} onSave={(values) => update(open.person, values)} onClose={() => setOpen(null)}>{more(open.person)}</StaffDialog>}
       {open?.kind === 'pin' && <ResetPin person={open.person} onClose={() => setOpen(null)} />}
       {open?.kind === 'deactivate' && (
         <ConfirmDialog

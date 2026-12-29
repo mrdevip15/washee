@@ -1,10 +1,11 @@
+import CheckRounded from '@mui/icons-material/CheckRounded';
 import { Alert, Button, FormControlLabel, InputAdornment, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useState, type FormEvent } from 'react';
 import { UNITS, type Unit } from '../../../shared/domain';
 import type { ServiceUpdateInput } from '../../../shared/schemas';
 import { errorText } from '../lib/api';
 import { useT } from '../state/language';
-import { Sheet } from './common';
+import { Sheet, Tip } from './common';
 import { MoneyField } from './MoneyField';
 
 export type ServiceValues = ServiceUpdateInput;
@@ -87,9 +88,11 @@ export function ServiceDialog({ title, initial, withActive, onSave, onClose }: P
       title={title}
       onClose={onClose}
       footer={
-        <Button type="submit" form="service-form" variant="contained" size="large" fullWidth loading={busy} sx={{ minHeight: 56 }}>
-          {t.common.save}
-        </Button>
+        <Tip title={t.common.save}>
+          <Button type="submit" form="service-form" variant="contained" size="large" fullWidth startIcon={<CheckRounded />} loading={busy} loadingPosition="start">
+            {t.common.save}
+          </Button>
+        </Tip>
       }
     >
       <Stack component="form" id="service-form" noValidate onSubmit={submit} spacing={0.5}>

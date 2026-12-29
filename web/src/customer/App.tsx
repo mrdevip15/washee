@@ -1,7 +1,7 @@
-import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
-import HomeOutlined from '@mui/icons-material/HomeOutlined';
-import LocalLaundryServiceOutlined from '@mui/icons-material/LocalLaundryServiceOutlined';
-import PersonOutlined from '@mui/icons-material/PersonOutlined';
+import AccountBalanceWallet from '@mui/icons-material/AccountBalanceWallet';
+import HomeIcon from '@mui/icons-material/Home';
+import LocalLaundryService from '@mui/icons-material/LocalLaundryService';
+import Person from '@mui/icons-material/Person';
 import { Box, Typography, useMediaQuery } from '@mui/material';
 import { useEffect } from 'react';
 import { useRoute } from '../lib/router';
@@ -44,10 +44,10 @@ function Shell({ section, id }: { section: string; id?: string }) {
   const t = useT();
   const wide = useMediaQuery('(min-width:900px)');
   const nav = [
-    { path: '/', section: '', label: t.my.nav.home, icon: <HomeOutlined /> },
-    { path: '/book', section: 'book', label: t.my.nav.book, icon: <LocalLaundryServiceOutlined /> },
-    { path: '/wallet', section: 'wallet', label: t.my.nav.wallet, icon: <AccountBalanceWalletOutlined /> },
-    { path: '/account', section: 'account', label: t.my.nav.account, icon: <PersonOutlined /> },
+    { path: '/', section: '', label: t.my.nav.home, icon: <HomeIcon /> },
+    { path: '/book', section: 'book', label: t.my.nav.book, icon: <LocalLaundryService /> },
+    { path: '/wallet', section: 'wallet', label: t.my.nav.wallet, icon: <AccountBalanceWallet /> },
+    { path: '/account', section: 'account', label: t.my.nav.account, icon: <Person /> },
   ];
   const links = nav.map((item) => (
     <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={section === item.section ? 'page' : section === 'order' && item.section === '' ? 'true' : undefined}>
@@ -62,6 +62,8 @@ function Shell({ section, id }: { section: string; id?: string }) {
     if (section === 'account') return <Account />;
     return <Home />;
   };
+  // Halaman berisi satu tugas: tombol utamanya menempati tempat menu.
+  const focused = (section === 'order' && !!id) || (section === 'book' && my.rules.bookingOpen);
   return (
     <>
       {wide && (
@@ -76,21 +78,14 @@ function Shell({ section, id }: { section: string; id?: string }) {
           </Box>
         </Box>
       )}
-      <Box component="main" sx={{ maxWidth: 720, mx: 'auto', px: 2, pt: 2, pb: wide ? 4 : '104px' }}>
-        {!wide && (
-          <Typography noWrap variant="body2" color="text.secondary" sx={{ fontWeight: 700 }}>
-            {my.shop.name}
-          </Typography>
-        )}
+      <Box component="main" sx={{ maxWidth: 720, mx: 'auto', px: 'var(--pad)', pt: wide ? 3 : 1.5, pb: wide || focused ? 4 : '104px' }}>
         {stale && <StaleNote />}
         {screen()}
       </Box>
-      {!wide && (
-        <Box sx={{ position: 'fixed', insetInline: 0, bottom: 0, zIndex: 3, bgcolor: 'background.paper', borderTop: 2, borderColor: 'divider', px: 1, pb: 'calc(6px + env(safe-area-inset-bottom))' }}>
-          <nav className="tab-bar" aria-label={t.app.mainMenu} style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
-            {links}
-          </nav>
-        </Box>
+      {!wide && !focused && (
+        <nav className="tab-bar tab-bar-4" aria-label={t.app.mainMenu}>
+          {links}
+        </nav>
       )}
     </>
   );

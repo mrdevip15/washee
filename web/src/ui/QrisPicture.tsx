@@ -46,7 +46,8 @@ export async function qrisPng(payload: string): Promise<File | null> {
   }
 }
 
-export function QrisPicture({ payload, money, staff = false }: { payload: string; money: (amount: number) => string; staff?: boolean }) {
+/** `plain` = hanya QR dan nama tokonya; jumlahnya sudah tertulis besar di atasnya. */
+export function QrisPicture({ payload, money, staff = false, plain = false }: { payload: string; money: (amount: number) => string; staff?: boolean; plain?: boolean }) {
   const t = useT();
   const fields = payload ? readQris(payload) : null;
   const { svg, failed } = useQrisSvg(fields ? payload : '');
@@ -76,14 +77,16 @@ export function QrisPicture({ payload, money, staff = false }: { payload: string
           {city ? ` · ${city}` : ''}
         </Typography>
       )}
-      {amountLabel && (
-        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+      {amountLabel && !plain && (
+        <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center' }}>
           {amountLabel}
         </Typography>
       )}
-      <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
-        {t.pay.qrisAmount}
-      </Typography>
+      {!plain && (
+        <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center' }}>
+          {t.pay.qrisAmount}
+        </Typography>
+      )}
       {staff && (
         <Alert severity="info" sx={{ width: '100%' }}>
           {t.pay.qrisHint}

@@ -1,6 +1,5 @@
 import Add from '@mui/icons-material/Add';
-import EditOutlined from '@mui/icons-material/EditOutlined';
-import { Box, Button, Chip, Typography } from '@mui/material';
+import { Box, Button } from '@mui/material';
 import { useRef, useState } from 'react';
 import type { BootDto, ServiceDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
@@ -8,7 +7,8 @@ import { newId } from '../../lib/id';
 import { useSession } from '../../state/app';
 import { useLanguage } from '../../state/language';
 import { useToast } from '../../state/toast';
-import { IconAction, Tip } from '../../ui/common';
+import { Dock, Row, Tip } from '../../ui/common';
+import { serviceIcon } from '../../ui/serviceIcon';
 import { NEW_SERVICE, ServiceDialog, type ServiceValues } from '../../ui/ServiceDialog';
 import { SettingsPage } from './Page';
 
@@ -36,37 +36,33 @@ export function ServicesSettings() {
     <SettingsPage list title={t.service.listTitle} hint={t.service.listHint}>
       <Box className="cards">
         {services.map((s) => (
-          <Box key={s.id} className="menu-row" sx={{ opacity: s.active ? 1 : 0.75 }}>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 800 }}>{localName(s, lang)}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {t.service.price(f.money(s.priceRegular), t.units[s.unit], t.hours(s.hoursRegular))}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {s.priceExpress === null ? t.service.noExpress : `${t.speeds.express} ${f.money(s.priceExpress)} · ${t.hours(s.hoursExpress!)}`}
-              </Typography>
-              {!s.active && <Chip size="small" label={t.service.inactive} sx={{ mt: 0.5 }} />}
-            </Box>
-            <IconAction label={t.service.edit(localName(s, lang))} onClick={() => setOpen(s)}>
-              <EditOutlined />
-            </IconAction>
-          </Box>
+          <Row
+            key={s.id}
+            onClick={() => setOpen(s)}
+            icon={serviceIcon(s)}
+            tint={s.active ? undefined : 'plain'}
+            title={localName(s, lang)}
+            sub={[t.hours(s.hoursRegular), s.priceExpress === null ? t.service.noExpress : t.service.expressLine(f.money(s.priceExpress), t.hours(s.hoursExpress!)), ...(s.active ? [] : [t.service.inactive])].join(' · ')}
+            value={t.service.per(f.money(s.priceRegular), t.units[s.unit])}
+          />
         ))}
       </Box>
-      <Tip title={t.service.addTitle}>
-        <Button
-          variant="contained"
-          size="large"
-          startIcon={<Add />}
-          onClick={() => {
-            draftId.current = newId();
-            setOpen('new');
-          }}
-          sx={{ mt: 2, minHeight: 56 }}
-        >
-          {t.service.addTitle}
-        </Button>
-      </Tip>
+      <Dock>
+        <Tip title={t.service.addTip}>
+          <Button
+            fullWidth
+            variant="contained"
+            size="large"
+            startIcon={<Add />}
+            onClick={() => {
+              draftId.current = newId();
+              setOpen('new');
+            }}
+          >
+            {t.service.addTitle}
+          </Button>
+        </Tip>
+      </Dock>
       {open && (
         <ServiceDialog
           title={open === 'new' ? t.service.addTitle : t.service.editTitle}

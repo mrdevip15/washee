@@ -120,6 +120,15 @@ enum WalletKind {
   package_closed
 }
 
+/// Stiker di pesanan yang sudah lunas. Gambarnya ada di aplikasi, di sini hanya pilihannya.
+enum PaidSticker {
+  sleep
+  hug
+  wave
+  stamp
+  text
+}
+
 enum BookingSource {
   /// Dari akun pelanggan yang sudah aktif.
   account
@@ -176,6 +185,9 @@ model Shop {
   tripFee       Int     @default(0)
   /// True: enam tahap. False (bawaan): Masuk, Siap, Diambil.
   detailStages  Boolean @default(false)
+  /// False: toko tidak menempel nomor di cucian. Nomornya tetap dibuat, hanya tidak ditampilkan.
+  tagNumbers    Boolean @default(true)
+  paidSticker   PaidSticker @default(sleep)
   /// Payload QRIS statis. Kosong bila belum dipasang. Nominal ditambahkan saat ditampilkan, bukan disimpan.
   qrisStatic    String  @default("") @db.VarChar(512)
 

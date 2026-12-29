@@ -1,6 +1,6 @@
-import ChevronRight from '@mui/icons-material/ChevronRight';
-import SearchOutlined from '@mui/icons-material/SearchOutlined';
-import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material';
+import Person from '@mui/icons-material/Person';
+import Search from '@mui/icons-material/Search';
+import { Alert, Box, Button, InputAdornment, TextField } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import type { CustomerDto, CustomerPageDto, CustomerRowDto } from '../../../shared/api';
 import { phoneKey } from '../../../shared/phone';
@@ -8,8 +8,9 @@ import { errorText, failedWith } from '../lib/api';
 import { tab } from '../lib/storage';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
+import { Empty, PageHead, Row } from '../ui/common';
 
-type Row = CustomerDto & Partial<Pick<CustomerRowDto, 'orders' | 'active' | 'owed'>>;
+type Found = CustomerDto & Partial<Pick<CustomerRowDto, 'orders' | 'active' | 'owed'>>;
 
 /** Daftar dari server; tanpa sambungan, pelanggan yang tersimpan di perangkat. */
 function useCustomers(query: string) {
@@ -42,7 +43,7 @@ function useCustomers(query: string) {
   }, [q, online, rev, call, branch.id]);
 
   const away = !online || failedWith(failure, 'NETWORK', 'UNAVAILABLE');
-  const local = useMemo<Row[]>(() => {
+  const local = useMemo<Found[]>(() => {
     const digits = q.replace(/\D/g, '').replace(/^(62|0)/, '');
     return customers.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()) || (digits.length >= 3 && phoneKey(c.phone).includes(digits)));
   }, [customers, q]);
@@ -58,7 +59,7 @@ function useCustomers(query: string) {
     }
     setBusy(false);
   };
-  return { rows: away ? local : state?.q === q ? (state.rows as Row[]) : null, more: !away && state?.q === q && state.more, away, failure: away ? null : failure, busy, loadMore };
+  return { rows: away ? local : state?.q === q ? (state.rows as Found[]) : null, more: !away && state?.q === q && state.more, away, failure: away ? null : failure, busy, loadMore };
 }
 
 export function Customers() {
@@ -70,65 +71,64 @@ export function Customers() {
     tab.set('customers', text);
     setQuery(text);
   };
+  const none = rows?.length === 0 && !query.trim();
   return (
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
-      <Typography variant="h1">{t.customers.title}</Typography>
-      <TextField
-        type="search"
-        label={t.orderForm.searchCustomer}
-        value={query}
-        onChange={(e) => type(e.target.value)}
-        fullWidth
-        sx={{ my: 2, maxWidth: 560, display: 'flex' }}
-        slotProps={{
-          htmlInput: { maxLength: 60, autoComplete: 'off' },
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchOutlined />
-              </InputAdornment>
-            ),
-          },
-        }}
-      />
+      <PageHead title={t.customers.title} />
       {away && (
-        <Alert severity="info" sx={{ mb: 2 }}>
+        <Alert severity="warning" sx={{ mb: 1.5 }}>
           {t.customers.offline}
         </Alert>
       )}
       {failure !== null && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
+        <Alert severity="warning" sx={{ mb: 1.5 }}>
           {errorText(t, failure)}
         </Alert>
       )}
+      {!none && (
+        <TextField
+          type="search"
+          label={t.customers.search}
+          placeholder={t.orderForm.searchCustomer}
+          value={query}
+          onChange={(e) => type(e.target.value)}
+          fullWidth
+          sx={{ mb: 1.5, maxWidth: 560, display: 'flex' }}
+          slotProps={{
+            htmlInput: { maxLength: 60, autoComplete: 'off' },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+      )}
       {!rows ? (
         failure === null && (
-          <Box sx={{ py: 6, textAlign: 'center' }}>
-            <CircularProgress aria-label={t.common.loading} />
-          </Box>
+          <div className="cards" role="status" aria-label={t.common.loading}>
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} className="bone" style={{ height: 68, borderRadius: 14 }} />
+            ))}
+          </div>
         )
+      ) : none ? (
+        <Empty art="kosong-cari" title={t.customers.empty} body={t.customers.emptyBody} />
       ) : rows.length === 0 ? (
-        <Typography color="text.secondary">{query.trim() ? t.orderForm.notFound : t.customers.empty}</Typography>
+        <Empty art="kosong-cari" title={t.orderForm.notFound} />
       ) : (
         <Box className="cards">
           {rows.map((c) => (
-            <a key={c.id} className="menu-row" href={`#/customers/${c.id}`}>
-              <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-                <Typography component="span" noWrap sx={{ display: 'block', fontWeight: 800 }}>
-                  {c.name}
-                </Typography>
-                <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
-                  {[c.phone, ...(c.orders === undefined ? [] : [t.customers.orders(c.orders)])].join(' · ')}
-                </Typography>
-                {(!!c.active || !!c.owed) && (
-                  <Box component="span" sx={{ display: 'flex', gap: 0.75, mt: 0.5, flexWrap: 'wrap' }}>
-                    {!!c.active && <Chip component="span" size="small" variant="outlined" label={t.customers.active(c.active)} />}
-                    {!!c.owed && <Chip component="span" size="small" variant="outlined" color="error" label={t.tag.owed(f.money(c.owed))} />}
-                  </Box>
-                )}
-              </Box>
-              <ChevronRight />
-            </a>
+            <Row
+              key={c.id}
+              icon={<Person />}
+              title={c.name}
+              sub={c.orders === undefined ? c.phone : t.customers.orders(c.orders)}
+              value={c.owed ? <span className="due-late">{t.tag.owed(f.money(c.owed))}</span> : c.balance ? <span className="due-ready">{t.wallet.balanceOf(f.money(c.balance))}</span> : undefined}
+              href={`#/customers/${c.id}`}
+            />
           ))}
           {more && (
             <Button variant="outlined" loading={busy} onClick={() => void loadMore()} sx={{ gridColumn: '1 / -1' }}>
