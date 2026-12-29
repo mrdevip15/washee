@@ -25,7 +25,9 @@ Papan desainnya digambar di lebar 390 px dan diperiksa di 360 px. Isi di papan h
 | Stiker lunas | lima pilihan per toko: Tidur di baju (bawaan), Peluk cucian, Melambai, Stempel bulat, Tulisan. Pojok kanan atas kartu, tidak pernah menutupi harga. Gambarnya bertulisan LUNAS di kedua bahasa sampai versi Inggrisnya ada |
 | Nomor tag | pilihan per toko. Dimatikan = hilang dari kartu, judul, nota, pesan, dan halaman pelanggan; nomornya tetap dicatat, jadi bisa dinyalakan lagi |
 | Pesanan Baru | di HP tiga langkah: Pelanggan, Cucian, Bayar. Di 700 px ke atas dan saat mengubah pesanan, satu halaman. Setelah disimpan ada satu layar dengan nomor tag besar, foto, dan kirim nota |
-| Kirim Nota | satu tombol di Detail; pratinjau nota kertas dan teks WhatsApp memakai isi yang sama, tombol "Kirim ke WhatsApp" tetap terlihat di bawah |
+| Siapkan toko (papan 13) | kartu kemajuan di Hari Ini untuk Owner, roda gigi pada profil, petunjuk sekali setelah langkah selesai. Langkah WhatsApp hanya bila gateway dikonfigurasi |
+| QRIS dan WhatsApp | foto QRIS dengan pratinjau penerima, tanpa kolom kode. WhatsApp mengutamakan kode satu HP, QR sebagai alternatif. Ganti QRIS aktif atau putuskan nomor lewat konfirmasi dengan fokus Batal |
+| Kirim Nota | pratinjau pesan dan gambar QR untuk WhatsApp toko, tombol kirim di bawah. Jalur HP hanya membawa teks dan tautan bayar bila tersedia |
 | Isi cucian | Baju, Celana, Pakaian dalam, Lain-lain (bercatatan); minus/plus atau diketik, total potong selalu tampil, opsional, tidak mengubah harga |
 | Status sambungan | pita tipis di atas layar, hanya muncul bila perlu: tanpa sambungan, menunggu dikirim (jumlahnya), atau perlu dicek (merah). Diketuk = layar Sinkronisasi |
 | Kode sementara | pesanan offline memakai empat huruf/angka di tempat nomor tag, selalu dengan kata "sementara" |

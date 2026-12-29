@@ -11,7 +11,7 @@ export interface ReadyPhoto {
   height: number;
 }
 
-async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
+export async function decode(file: Blob): Promise<ImageBitmap | HTMLImageElement> {
   if ('createImageBitmap' in window) return createImageBitmap(file, { imageOrientation: 'from-image' });
   const image = new Image();
   image.src = URL.createObjectURL(file);

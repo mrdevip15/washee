@@ -1,4 +1,4 @@
-import express, { type ErrorRequestHandler, type Request } from 'express';
+import express, { type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import path from 'node:path';
 import { ZodError, type z } from 'zod';
@@ -31,6 +31,7 @@ import {
   planUpdateSchema,
   promoSchema,
   promoUpdateSchema,
+  qrisUpdateSchema,
   rangeSchema,
   reasonSchema,
   redeemSchema,
@@ -56,6 +57,7 @@ import {
   tripPlanSchema,
   tripSchema,
   tripStatusSchema,
+  waPhoneSchema,
   withdrawSchema,
   type Meta,
 } from '../shared/schemas';
@@ -63,18 +65,19 @@ import { closeCustomerAccess, createAccessLink } from './access';
 import { changeOwnPin, checkSetupCode, createStaff, listStaff, login, resetStaffPin, runSetup, updateStaff } from './accounts';
 import { receivablesDto } from './balances';
 import { acceptBooking, createStaffBooking, readBooking, refuseBooking, setBookingTrack } from './bookings';
-import { createService, updateService, updateShop } from './config';
+import { confirmPrices, createService, updateQris, updateService, updateShop } from './config';
 import { contextFor, type Context } from './context';
 import { customerApp } from './customer-app';
 import { customerDetail, searchCustomers, updateCustomer } from './customers';
 import { databaseIsAway, prismaCode, type Db } from './db';
+import { refuseDemoPin, usesDemoPin } from './demo-pin';
 import { bootDto, changesDto, visibleBranches } from './dto';
 import type { Env } from './env';
 import { ApiError } from './errors';
 import { createExpense, listExpenses, updateExpense, voidExpense } from './expenses';
 import { createSupply, listSupplies, moveSupply, updateSupply } from './supplies';
 import { addPayment, addRefund, cancelOrder, changeStage, createOrder, readOrder, recordContact, recordDrop, setTrackLink, updateOrder } from './orders';
-import { sendNota } from './wa';
+import { disconnectWa, pairByCode, pairByQr, reconnectWa, sendNota, sendTestMessage, shopWaStatus } from './wa';
 import { addPhoto, photoFile, removePhoto } from './photos';
 import { createPlan, createPromo, listPromos, updatePlan, updateDisplay, updatePromo, updateRules } from './promos';
 import { reportDto } from './reports';
@@ -92,7 +95,7 @@ export interface AppOptions {
 }
 
 export function createApp({ db, env, webDir, log = console.error }: AppOptions) {
-  const boot = (actor: Parameters<typeof bootDto>[1]) => bootDto(db, actor, env.gowa !== null);
+  const boot = async (actor: Parameters<typeof bootDto>[1]) => bootDto(db, actor, { waGateway: env.gowa !== null, demoPin: actor.role === 'OWNER' && (await usesDemoPin(db, env, actor.id)) });
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.trustProxy);
@@ -182,14 +185,59 @@ export function createApp({ db, env, webDir, log = console.error }: AppOptions) 
     res.status(204).end();
   });
 
+  api.post('/me/guide-seen', staffOnly, async (_req, res) => {
+    await db.account.update({ where: { id: actorOf(res).id }, data: { guideSeenAt: new Date() } });
+    res.status(204).end();
+  });
+
   api.post('/me/pin', staffOnly, async (req, res) => {
     const token = await changeOwnPin(db, env, 'staff', actorOf(res).id, pinChangeSchema.parse(req.body));
     setSessionCookie(res, env, token);
     res.status(204).end();
   });
 
+  /** Kirim Nota perlu tahu apakah nomor toko sedang tersambung, jadi semua staf boleh membacanya. */
+  api.get('/whatsapp', staffOnly, async (_req, res) => {
+    const status = await shopWaStatus(env);
+    res.json(actorOf(res).role === 'OWNER' ? status : { ...status, phone: null });
+  });
+
   const settings = express.Router();
   settings.use(ownerOnly);
+  /** Ke mana uang masuk dan nomor siapa yang bicara atas nama toko: tidak bisa diubah dengan PIN yang diketahui umum. */
+  const ownPin: RequestHandler = async (_req, res, next) => {
+    await refuseDemoPin(db, env, actorOf(res).id);
+    next();
+  };
+  settings.put('/qris', ownPin, async (req, res) => {
+    await updateQris(db, actorOf(res).id, qrisUpdateSchema.parse(req.body).payload);
+    res.json(await boot(actorOf(res)));
+  });
+  settings.use('/whatsapp', ownPin);
+  settings.post('/whatsapp/code', async (req, res) => {
+    res.json(await pairByCode(db, env, actorOf(res).id, waPhoneSchema.parse(req.body)));
+  });
+  settings.post('/whatsapp/qr', async (req, res) => {
+    emptySchema.parse(req.body);
+    res.json(await pairByQr(db, env, actorOf(res).id));
+  });
+  settings.post('/whatsapp/reconnect', async (req, res) => {
+    emptySchema.parse(req.body);
+    res.json(await reconnectWa(env));
+  });
+  settings.post('/whatsapp/logout', async (req, res) => {
+    emptySchema.parse(req.body);
+    res.json(await disconnectWa(db, env, actorOf(res).id));
+  });
+  settings.post('/whatsapp/test', async (req, res) => {
+    await sendTestMessage(db, env, actorOf(res).id, waPhoneSchema.parse(req.body));
+    res.status(204).end();
+  });
+  settings.post('/prices-checked', async (req, res) => {
+    emptySchema.parse(req.body);
+    await confirmPrices(db, actorOf(res).id);
+    res.json(await boot(actorOf(res)));
+  });
   settings.put('/branches/:branchId', async (req, res) => {
     await updateShop(db, actorOf(res).id, param(req, 'branchId'), shopUpdateSchema.parse(req.body));
     res.json(await boot(actorOf(res)));

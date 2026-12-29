@@ -2042,3 +2042,380 @@ a.trip-head:focus-visible {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+
+/* Roda gigi kecil di foto profil: di sinilah Pengaturan. */
+.avatar {
+  position: relative;
+}
+
+.avatar-gear {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #fbf7ef;
+  border-radius: 50%;
+  background: #5b3fbf;
+  color: #fff;
+}
+
+.avatar-gear svg {
+  font-size: 14px;
+}
+
+/* Kartu "Siapkan toko". */
+.guide {
+  max-width: 560px;
+  margin-bottom: 20px;
+  padding: 16px 16px 8px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 18px #221d2e14;
+  animation: drop-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}
+
+.guide-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.guide-head > span {
+  flex: 0 0 auto;
+  color: #5b3fbf;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.guide-bar {
+  height: 6px;
+  margin: 10px 0 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #efe8da;
+}
+
+.guide-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #5b3fbf;
+  transition: width 400ms ease-out;
+}
+
+.guide ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.guide-step:hover {
+  background: #fbf7ef;
+}
+
+a.guide-step:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: -2px;
+}
+
+.guide-step > .MuiSvgIcon-root {
+  color: #665d73;
+}
+
+.guide-step.done .row-title {
+  color: #665d73;
+}
+
+.guide-step.done .row-sub {
+  color: #1f6b35;
+  font-weight: 700;
+}
+
+/* Gelembung penunjuk Pengaturan. */
+.coach.MuiPaper-root {
+  display: grid;
+  gap: 4px;
+  width: 280px;
+  margin-top: 16px;
+  padding: 14px 16px 12px;
+  overflow: visible;
+  border-radius: 14px;
+  background: #221d2e;
+  color: #fff;
+}
+
+.coach::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  right: 16px;
+  border: 8px solid transparent;
+  border-top: 0;
+  border-bottom-color: #221d2e;
+}
+
+.coach > b {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.coach > span:not(.MuiTouchRipple-root) {
+  color: #d9d3e8;
+  font-size: 0.8125rem;
+}
+
+.coach > button {
+  justify-self: end;
+  margin-top: 6px;
+}
+
+/* QRIS toko. */
+.drop-box {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 250px;
+  padding: 24px 20px;
+  border: 1.5px solid #5b3fbf;
+  border-radius: 20px;
+  background: #fffdf8;
+  color: #665d73;
+  font: 400 0.8125rem/1.4 'Figtree Variable', system-ui, sans-serif;
+  cursor: pointer;
+  animation: beat-once 900ms ease-in-out 300ms 1;
+}
+
+.drop-box > span {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 14px;
+  border-radius: 50%;
+  background: #ece6fb;
+  color: #5b3fbf;
+}
+
+.drop-box > span svg {
+  font-size: 40px;
+}
+
+.drop-box > b {
+  color: #221d2e;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.drop-box:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 3px;
+}
+
+@keyframes beat-once {
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+.qr-card {
+  position: relative;
+  width: 228px;
+  min-height: 228px;
+  margin: 10px auto 0;
+  padding: 14px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 18px #221d2e1f;
+  animation: bounce-in 380ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.qr-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr-fresh {
+  animation: qr-glow 1.8s ease-out;
+}
+
+@keyframes qr-glow {
+  from {
+    box-shadow: 0 0 0 10px #8fdba3;
+  }
+}
+
+.qr-tick {
+  position: absolute;
+  right: -14px;
+  bottom: -14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 3px solid #fbf7ef;
+  border-radius: 50%;
+  background: #1f6b35;
+  color: #fff;
+  animation: bounce-in 320ms cubic-bezier(0.2, 1.3, 0.4, 1) 260ms both;
+}
+
+.empty-bad {
+  background: #fbe3e0;
+}
+
+.empty-bad svg {
+  color: #b3261e;
+}
+
+/* Kode dan QR untuk menautkan WhatsApp toko. */
+.wa-code {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 18px 8px 14px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 18px #221d2e14;
+  color: #665d73;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.wa-code b {
+  color: #221d2e;
+  font-size: 2.125rem;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.wa-code i {
+  display: inline-block;
+  font-style: normal;
+  animation: deal 260ms ease-out both;
+}
+
+.wa-code.gone b,
+.wa-qr.gone img {
+  opacity: 0.3;
+}
+
+.wa-qr {
+  display: grid;
+  place-items: center;
+  width: 260px;
+  height: 260px;
+  margin: 10px auto 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 6px 18px #221d2e1f;
+}
+
+.wa-steps {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.wa-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+
+.wa-steps li::before {
+  counter-increment: step;
+  content: counter(step);
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ece6fb;
+  color: #43299c;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+/* Pratinjau pesan WhatsApp. */
+.chat {
+  width: fit-content;
+  max-width: 93%;
+  margin: 4px 0 0 auto;
+  padding: 10px;
+  border-radius: 18px 18px 4px;
+  background: #dcf4d4;
+  font-size: 0.8438rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  animation: deal 320ms ease-out both;
+}
+
+.chat-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 18px 12px 14px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.chat-qr > div {
+  width: 160px;
+}
+
+.chat-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chat-qr > b {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.chat-text {
+  padding: 0 4px 2px;
+}
+
+.chat-text p {
+  margin: 0;
+  min-height: 0.7em;
+}

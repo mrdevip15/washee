@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { DEMO_QRIS_STATIC } from '../scripts/demo-qris';
-import { dynamicQris, isStaticQris, qrisCrc16, qrisMerchant, readQris } from '../shared/qris';
-import { shopUpdateSchema } from '../shared/schemas';
+import { dynamicQris, isStaticQris, qrisCrc16, qrisMerchant, qrisProblem, readQris } from '../shared/qris';
+import { qrisUpdateSchema, shopUpdateSchema } from '../shared/schemas';
+import { sampleQris } from './sample-qris';
 
 const profile = { shopName: 'Laundry Tes', address: 'Jl. Baru', phone: '0812 3456 7890', timezone: 'Asia/Makassar' as const, noteLang: 'id' as const };
 
@@ -31,10 +32,20 @@ describe('qris dinamis', () => {
     expect(isStaticQris(dynamicQris(DEMO_QRIS_STATIC, 1000))).toBe(false);
   });
 
-  test('pengaturan menerima tempelan dan tidak menghapus kode bila field-nya tidak dikirim', () => {
-    expect(shopUpdateSchema.parse(profile).qrisStatic).toBeUndefined();
-    expect(shopUpdateSchema.parse({ ...profile, qrisStatic: `\n${DEMO_QRIS_STATIC}\n` }).qrisStatic).toBe(DEMO_QRIS_STATIC);
-    expect(shopUpdateSchema.parse({ ...profile, qrisStatic: '   ' }).qrisStatic).toBe('');
-    expect(() => shopUpdateSchema.parse({ ...profile, qrisStatic: '000201010211bukan' })).toThrow();
+  test('hanya QRIS statis yang utuh yang bisa dipasang, dan alasannya dibedakan', () => {
+    expect(qrisProblem(DEMO_QRIS_STATIC)).toBeNull();
+    expect(qrisProblem(sampleQris())).toBeNull();
+    expect(qrisProblem(sampleQris('   '))).toBe('other');
+    expect(qrisProblem(sampleQris('Toko\nLain'))).toBe('other');
+    expect(qrisProblem(dynamicQris(sampleQris(), 32_000))).toBe('dynamic');
+    // QR lain yang biasa ada di toko: tautan, WiFi, dan QRIS yang satu hurufnya salah baca.
+    for (const other of ['', 'https://wa.me/6281200000000', 'WIFI:S:Toko;T:WPA;P:rahasia;;', sampleQris().replace('Contoh', 'Contuh')]) expect(qrisProblem(other), other).toBe('other');
+    expect(qrisUpdateSchema.parse({ payload: sampleQris() }).payload).toBe(sampleQris());
+    for (const payload of ['', '000201010211bukan', dynamicQris(sampleQris(), 1000)]) expect(() => qrisUpdateSchema.parse({ payload })).toThrow();
+  });
+
+  test('profil toko tidak lagi menerima kode QRIS', () => {
+    expect(shopUpdateSchema.parse(profile)).toEqual(profile);
+    expect(() => shopUpdateSchema.parse({ ...profile, qrisStatic: DEMO_QRIS_STATIC })).toThrow();
   });
 });

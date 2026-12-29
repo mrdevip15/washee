@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { PROMO_CODE_PATTERN, promoCode } from './charge';
 import { CONTACT_KINDS, EXPENSE_CATEGORIES, GARMENTS, LANGS, MAX_SUPPLY_CENTI, ORDER_INTENTS, ORDER_PAY_METHODS, PAID_STICKERS, PAY_METHODS, PROMO_KINDS, QRIS_WHEN, SPEEDS, STAFF_ROLES, STAGES, SUPPLY_MOVE_KINDS, SUPPLY_UNITS, TIMEZONES, TRIP_STATUSES, UNITS } from './domain';
 import { TOKEN_PATTERN } from './links';
-import { isPhone } from './phone';
+import { isPhone, waNumber } from './phone';
 import { PIN_PATTERN, USERNAME_PATTERN } from './pin';
 import { MAX_TOTAL } from './pricing';
-import { isStaticQris } from './qris';
+import { qrisProblem } from './qris';
 import { SLOTS } from './slots';
 
 /** Teks satu baris: spasi dirapikan, karakter kendali ditolak. */
@@ -78,13 +78,11 @@ export const setupSchema = z.strictObject({
   staff: z.array(staffCreateSchema).max(20),
 });
 
-const qrisStaticField = z
-  .string()
-  .max(800)
-  .transform((s) => s.replace(/[\r\n\t]/g, '').trim())
-  .pipe(z.string().max(512).refine((s) => s === '' || isStaticQris(s)));
-
-export const shopUpdateSchema = z.strictObject({ ...profileSchema.shape, noteLang: z.enum(LANGS), qrisStatic: qrisStaticField.optional() });
+export const shopUpdateSchema = z.strictObject({ ...profileSchema.shape, noteLang: z.enum(LANGS) });
+/** Kode statis toko, dibaca perangkat dari gambarnya. */
+export const qrisUpdateSchema = z.strictObject({ payload: z.string().max(512).refine((s) => qrisProblem(s) === null) });
+/** Nomor yang bisa dibuka di WhatsApp: nomor toko saat menyambung, atau penerima pesan uji. */
+export const waPhoneSchema = z.strictObject({ phone: phoneSchema.pipe(z.string().refine((s) => waNumber(s) !== null)) });
 
 const count = z.int().min(0).max(999);
 export const contentsSchema = z
@@ -283,6 +281,7 @@ export const tripStatusSchema = z.strictObject({ eventId: id, from: z.enum(TRIP_
 
 /** Aplikasi pelanggan. */
 export const tokenSchema = z.strictObject({ token: z.string().regex(TOKEN_PATTERN) });
+export const trackReadSchema = tokenSchema.extend({ paymentLink: z.boolean().optional() });
 export const activateSchema = z.strictObject({ token: z.string().regex(TOKEN_PATTERN), pin });
 export const customerLoginSchema = z.strictObject({ phone: z.string().max(40), pin: z.string().max(20) });
 export const myPaymentSchema = z.strictObject({ id, amount });

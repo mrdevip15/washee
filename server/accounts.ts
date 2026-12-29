@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { StaffDto } from '../shared/api';
 import type { StaffRole } from '../shared/domain';
+import { DEMO_PINS } from '../shared/demo-pins';
 import { isWeakPin } from '../shared/pin';
 import type { setupSchema, staffCreateSchema, staffUpdateSchema } from '../shared/schemas';
 import { bumpConfig, lockShop, type Db, type Tx } from './db';
@@ -53,6 +54,8 @@ async function replacePin(tx: Tx, accountId: string, username: string, pinHash: 
 
 export async function changeOwnPin(db: Db, env: Env, side: Side, accountId: string, input: { currentPin: string; newPin: string }): Promise<string> {
   refuseWeakPin(input.newPin);
+  // PIN contoh milik akun demo lain sama terbukanya dengan yang sedang diganti.
+  if (DEMO_PINS.includes(input.newPin) && (await db.shop.findUnique({ where: { id: 1 } }))?.demo) throw new ApiError('WEAK_PIN');
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
   const ticket = await takeAttempt(db, accountKey(account.username), ACCOUNT_POLICY);
   if (!(await verifyPin(input.currentPin, account.pinHash, env))) throw new ApiError('WRONG_CURRENT_PIN');

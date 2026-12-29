@@ -59,14 +59,14 @@ async function open(db: Db, token: string, ip: string, now: Date) {
   return found;
 }
 
-export async function trackDto(db: Db, token: string, ip: string, now = new Date()): Promise<TrackDto> {
+export async function trackDto(db: Db, token: string, ip: string, now = new Date(), paymentLink = false): Promise<TrackDto> {
   const { order, booking } = await open(db, token, ip, now);
   const shop = await db.shop.findUniqueOrThrow({ where: { id: 1 } });
   const base = { shop: { name: shop.name, demo: shop.demo, lang: shop.noteLang, detailStages: shop.detailStages, tagNumbers: shop.tagNumbers, paidSticker: shop.paidSticker }, now: now.toISOString() };
   if (order) {
     // Nama yang ditulis pengirimnya sendiri: formulir umum tidak boleh menjadi cara mencari nama pemilik sebuah nomor.
     const customerName = order.booking?.source === 'public' ? order.booking.name : order.customer.name;
-    return { ...base, branch: branchDto(order.branch), customerName, order: withoutAddress(publicOrderDto(order, shop.qrisStatic)), booking: null };
+    return { ...base, branch: branchDto(order.branch), customerName, order: withoutAddress(publicOrderDto(order, shop.qrisStatic, paymentLink)), booking: null };
   }
   const services = await db.service.findMany();
   return { ...base, branch: branchDto(booking.branch), customerName: booking.name, order: null, booking: withoutAddress(publicBookingDto(booking, services, true)) };

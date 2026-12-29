@@ -1,14 +1,14 @@
 /** Seluruh aplikasi pelanggan di 360 px dan desktop, dua bahasa, dengan dan tanpa akun. SHOTS=folder menyimpan gambarnya. */
 import assert from 'node:assert/strict';
 import type { Lang } from '../../shared/domain';
-import { DEMO_CUSTOMER } from '../../shared/demo';
+import { DEMO_CUSTOMER_PHONE } from '../../shared/demo';
 import { audit, press, walk, type Shot } from './gallery';
 import { DESKTOP, finish, PHONE, startSite, step } from './site';
 
 const site = await startSite(5419);
 const { db } = site;
 const open = await db.booking.findFirstOrThrow({ where: { status: 'new', source: 'public' } });
-const melati = await db.customer.findFirstOrThrow({ where: { phone: DEMO_CUSTOMER.phone } });
+const melati = await db.customer.findFirstOrThrow({ where: { phone: DEMO_CUSTOMER_PHONE } });
 const washed = await db.order.findFirstOrThrow({ where: { customerId: melati.id, promoCode: { not: null } } });
 const owed = await db.order.findFirstOrThrow({ where: { customerId: melati.id, stage: 'ironing' } });
 const ready = await db.order.findFirstOrThrow({ where: { stage: 'ready', customer: { name: 'Pak Bima (contoh)' } } });

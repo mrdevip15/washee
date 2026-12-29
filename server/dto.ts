@@ -230,7 +230,7 @@ export const visibleBranches = (actor: Pick<Actor, 'id' | 'role'>): Prisma.Branc
 });
 
 /** Bekal awal aplikasi setelah masuk. */
-export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>, waGateway = false): Promise<BootDto> {
+export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>, { waGateway, demoPin }: { waGateway: boolean; demoPin: boolean }): Promise<BootDto> {
   const account = await db.account.findUniqueOrThrow({ where: { id: actor.id } });
   const shop = await db.shop.findUniqueOrThrow({ where: { id: 1 } });
   const branches = await db.branch.findMany({ where: visibleBranches(actor), orderBy: { createdAt: 'asc' } });
@@ -246,8 +246,8 @@ export async function bootDto(db: Db | Tx, actor: Pick<Actor, 'id' | 'role'>, wa
     orderBy: { createdAt: 'asc' },
   });
   return {
-    me: { id: account.id, name: account.name, username: account.username, jobTitle: account.jobTitle, role: account.role, tourSeen: account.tourSeenAt !== null },
-    shop: { name: shop.name, noteLang: shop.noteLang, demo: shop.demo, configRev: shop.configRev, qrisStatic: shop.qrisStatic, waGateway },
+    me: { id: account.id, name: account.name, username: account.username, jobTitle: account.jobTitle, role: account.role, tourSeen: account.tourSeenAt !== null, guideSeen: account.guideSeenAt !== null, demoPin },
+    shop: { name: shop.name, noteLang: shop.noteLang, demo: shop.demo, configRev: shop.configRev, qrisStatic: shop.qrisStatic, waGateway, pricesChecked: shop.pricesCheckedAt !== null },
     branches: branches.map(branchDto),
     services: services.map(serviceDto),
     rules: rulesDto(shop),

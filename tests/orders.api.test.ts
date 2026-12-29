@@ -214,12 +214,12 @@ test('total piutang mencakup pesanan lama yang tidak ikut dimuat, tanpa pesanan 
   expect(((await adminA.get(`${url}?since=${fresh.rev}`)).body as ChangesDto).unpaid).toBeNull();
 });
 
-test('cara bayar tidak membuat pesanan lunas; QR pelanggan hanya untuk bayar nanti dan pesanan lama', async () => {
+test('cara bayar tidak melunasi pesanan; tautan bayar memakai sisa terkini tanpa mengubah tautan lacak biasa', async () => {
   const shop = await server.db.shop.findFirstOrThrow();
   await server.db.shop.update({ where: { id: shop.id }, data: { qrisStatic: DEMO_QRIS_STATIC } });
   const guest = server.client();
-  const qrisOf = async (order: OrderDto) => {
-    const reply = await guest.post<TrackDto>('/public/track', { token: order.track });
+  const qrisOf = async (order: OrderDto, paymentLink = false) => {
+    const reply = await guest.post<TrackDto>('/public/track', { token: order.track, ...(paymentLink ? { paymentLink } : {}) });
     expect(reply.status).toBe(200);
     return reply.body.order?.qrisPay ?? '';
   };
@@ -242,6 +242,8 @@ test('cara bayar tidak membuat pesanan lunas; QR pelanggan hanya untuk bayar nan
     expect(await qrisOf(balance)).toBe('');
     expect(await qrisOf(later)).toBe(bill);
     expect(await qrisOf(old)).toBe(bill);
+    // Lewat nota wa.me, tautan bayar juga harus berfungsi bila pilihan awalnya tunai.
+    expect(await qrisOf(cash, true)).toBe(bill);
 
     expect((await adminA.post(orders, draft({ intent: { method: 'qris' } }))).code).toBe('VALIDATION');
     expect((await adminA.post(orders, draft({ intent: { method: 'cash', when: 'later' } }))).code).toBe('VALIDATION');
@@ -251,6 +253,7 @@ test('cara bayar tidak membuat pesanan lunas; QR pelanggan hanya untuk bayar nan
     const recorded = await create({ intent: { method: 'qris', when: 'later' }, payment: { id: randomUUID(), method: 'cash', amount: null } });
     expect(recorded).toMatchObject({ paid: 36_000, payMethod: 'qris', qrisWhen: 'later' });
     expect(await qrisOf(recorded)).toBe('');
+    expect(await qrisOf(recorded, true)).toBe('');
   } finally {
     await server.db.shop.update({ where: { id: shop.id }, data: { qrisStatic: '' } });
   }

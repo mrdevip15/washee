@@ -43,7 +43,17 @@ export function readQris(payload: string): Record<string, string> | null {
 /** Kode statis rupiah: belum berisi nominal, dan checksum-nya utuh. */
 export function isStaticQris(payload: string): boolean {
   const fields = readQris(payload);
-  return !!fields && fields['00'] === '01' && fields['01'] === '11' && fields['53'] === '360' && fields['58'] === 'ID' && !!fields['59'] && fields['54'] === undefined;
+  if (!fields || !fields['59']?.trim() || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(payload)) return false;
+  return fields['00'] === '01' && fields['01'] === '11' && fields['53'] === '360' && fields['58'] === 'ID' && fields['54'] === undefined;
+}
+
+/** Alasan sebuah kode tidak bisa dipasang sebagai QRIS toko. Null = bisa. */
+export function qrisProblem(payload: string): 'other' | 'dynamic' | null {
+  const fields = readQris(payload);
+  if (!fields || fields['58'] !== 'ID') return 'other';
+  // QR untuk satu transaksi: sudah berisi nominal, atau memang ditandai sekali pakai.
+  if (fields['01'] === '12' || fields['54'] !== undefined) return 'dynamic';
+  return dynamicQris(payload, 1) ? null : 'other';
 }
 
 export function qrisMerchant(payload: string): { name: string; city: string } | null {

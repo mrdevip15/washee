@@ -14,10 +14,10 @@ import { Spinner } from '../ui/Screens';
 import { LanguageCorner, LoadFailed, OrderPage, RequestCard, ShopChat, StaleNote } from './parts';
 import { loadShop, usePublic } from './state';
 
-export function Track({ token }: { token: string }) {
+export function Track({ token, paymentLink }: { token: string; paymentLink: boolean }) {
   const { t, lang, suggest } = useLanguage();
   const { notify, notifyError } = useToast();
-  const { data, failure, reload, put } = usePublic(useCallback(() => api<TrackDto>('POST', '/public/track', { token }), [token]));
+  const { data, failure, reload, put } = usePublic(useCallback(() => api<TrackDto>('POST', '/public/track', paymentLink ? { token, paymentLink } : { token }), [token, paymentLink]));
   const [asking, setAsking] = useState(false);
   const shopLang = data?.shop.lang;
   useEffect(() => {

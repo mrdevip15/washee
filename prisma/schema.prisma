@@ -190,6 +190,8 @@ model Shop {
   paidSticker   PaidSticker @default(sleep)
   /// Payload QRIS statis. Kosong bila belum dipasang. Nominal ditambahkan saat ditampilkan, bukan disimpan.
   qrisStatic    String  @default("") @db.VarChar(512)
+  /// Kapan Owner menyimpan harga, atau menyatakan daftar harganya sudah benar. Null = masih harga contoh.
+  pricesCheckedAt DateTime? @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -229,6 +231,8 @@ model Account {
   pinHash    String
   active     Boolean   @default(true)
   tourSeenAt DateTime? @db.Timestamptz(3)
+  /// Kapan Owner menutup petunjuk letak Pengaturan. Null = belum pernah melihatnya.
+  guideSeenAt DateTime? @db.Timestamptz(3)
   /// Diisi hanya untuk peran CUSTOMER.
   customerId String?   @unique @db.Uuid
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)

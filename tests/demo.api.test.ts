@@ -3,6 +3,7 @@ import { requireDatabase } from '../scripts/databases';
 import { seedDemo } from '../scripts/demo-data';
 import type { BootDto, ChangesDto, ExpenseDto, ReportDto, StatusDto } from '../shared/api';
 import { DEMO_ACCOUNTS } from '../shared/demo';
+import { DEMO_PIN } from '../shared/demo-pins';
 import { STAGES } from '../shared/domain';
 import { dueOf, owedBackOf } from '../shared/money';
 import { contactKind, isLate } from '../shared/nota';
@@ -18,7 +19,8 @@ afterAll(() => server.close());
 
 test('demo ditandai jelas, semua akunnya bisa masuk, dan tidak ada nomor HP orang sungguhan', async () => {
   expect((await server.client().get<StatusDto>('/status')).body).toMatchObject({ needsSetup: false, demo: true });
-  for (const { username, pin, role } of DEMO_ACCOUNTS) {
+  for (const { username, role } of DEMO_ACCOUNTS) {
+    const pin = DEMO_PIN[username];
     expect(isWeakPin(pin)).toBe(false);
     const reply = await server.client().post<BootDto>('/auth/login', { username, pin });
     expect(reply.body.me.role).toBe(role);
@@ -30,7 +32,7 @@ test('demo ditandai jelas, semua akunnya bisa masuk, dan tidak ada nomor HP oran
 
 test('demo memperlihatkan semua tahap, yang terlambat, dan yang belum lunas', async () => {
   const client = server.client();
-  const boot = (await client.post<BootDto>('/auth/login', { username: DEMO_ACCOUNTS[1].username, pin: DEMO_ACCOUNTS[1].pin })).body;
+  const boot = (await client.post<BootDto>('/auth/login', { username: 'dedi', pin: DEMO_PIN.dedi })).body;
   const { orders, now, unpaid } = (await client.get<ChangesDto>(`/branches/${boot.branches[0].id}/changes`)).body;
   expect(new Set(orders.map((o) => o.stage))).toEqual(new Set(STAGES));
   expect(orders.some((o) => isLate(o, new Date(now)))).toBe(true);
@@ -41,7 +43,7 @@ test('demo memperlihatkan semua tahap, yang terlambat, dan yang belum lunas', as
 
 test('demo memperlihatkan fitur uang, foto, pesan WhatsApp, dan pesanan yang lahir saat offline', async () => {
   const owner = server.client();
-  const boot = (await owner.post<BootDto>('/auth/login', { username: DEMO_ACCOUNTS[0].username, pin: DEMO_ACCOUNTS[0].pin })).body;
+  const boot = (await owner.post<BootDto>('/auth/login', { username: 'sari', pin: DEMO_PIN.sari })).body;
   const branch = `/branches/${boot.branches[0].id}`;
   const { orders } = (await owner.get<ChangesDto>(`${branch}/changes`)).body;
   expect(orders.some((o) => owedBackOf(o) > 0) && orders.some((o) => o.refunded > 0)).toBe(true);

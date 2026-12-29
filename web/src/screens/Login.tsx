@@ -26,13 +26,11 @@ interface PinProps {
   name: string;
   /** Namanya dipilih dari daftar, jadi yang salah pasti PIN-nya. */
   listed: boolean;
-  /** PIN akun demo, ditulis di layar. */
-  hint?: string;
   onBack: () => void;
   onForget?: () => void;
 }
 
-function PinPad({ username, name, listed, hint, onBack, onForget }: PinProps) {
+function PinPad({ username, name, listed, onBack, onForget }: PinProps) {
   const { enter } = useApp();
   const { t } = useLanguage();
   const [pin, setPin] = useState('');
@@ -116,11 +114,6 @@ function PinPad({ username, name, listed, hint, onBack, onForget }: PinProps) {
             </button>
           </Tip>
         </Box>
-        {hint && (
-          <Typography variant="body2" color="textSecondary" sx={{ mt: 3 }}>
-            {t.login.demoPin(hint)}
-          </Typography>
-        )}
         {onForget && (
           <Tip title={t.login.forgetTip}>
             <Button color="inherit" startIcon={<PersonRemoveOutlined />} disabled={busy} sx={{ mt: 2, color: 'text.secondary', fontWeight: 600 }} onClick={() => setForgetting(true)}>
@@ -172,7 +165,6 @@ export function Login({ status, ended }: { status: StatusDto; ended: boolean }) 
           username={chosen}
           name={account?.name ?? chosen}
           listed={!!account}
-          hint={status.demo ? DEMO_ACCOUNTS.find((a) => a.username === chosen)?.pin : undefined}
           onBack={() => setChosen(null)}
           onForget={
             account && !status.demo

@@ -1,23 +1,28 @@
+import LinkIcon from '@mui/icons-material/Link';
 import LinkOff from '@mui/icons-material/LinkOff';
-import OpenInNew from '@mui/icons-material/OpenInNew';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
+import Send from '@mui/icons-material/Send';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
-import type { CustomerDto, NotaSendDto, OrderDto } from '../../../shared/api';
+import type { CustomerDto, NotaSendDto, OrderDto, WaStatusDto } from '../../../shared/api';
 import type { Lang, OrderPayMethod, PayMethod } from '../../../shared/domain';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { buildNota, contactKind, notaText, readyText } from '../../../shared/nota';
-import { dynamicQris, isStaticQris } from '../../../shared/qris';
+import { dynamicQris } from '../../../shared/qris';
 import { waLink, waNumber } from '../../../shared/phone';
 import { failedWith } from '../lib/api';
 import { newId } from '../lib/id';
+import { useRemote } from '../lib/remote';
+import { go } from '../lib/router';
+import { useSubmit } from '../lib/submit';
 import { device } from '../lib/storage';
 import { linksAreLocal, sharedTrackLink } from '../lib/links';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { ConfirmDialog, Empty, LanguagePicker, Sheet, Tip } from '../ui/common';
+import { ChatBubble } from '../ui/ChatBubble';
+import { ConfirmDialog, Empty, LanguagePicker, Row, Sheet, Tip } from '../ui/common';
 import { useDisplay } from '../ui/display';
 import { MoneyField } from '../ui/MoneyField';
 import { useOrderName } from '../ui/orderName';
@@ -142,30 +147,39 @@ export function MessageDialog({ order, customer, onClose }: { order: OrderDto; c
   );
 }
 
-/** Satu pintu untuk nota: lihat isinya, lalu buka WhatsApp dengan teks yang sama, atau cetak. */
+/**
+ * Satu pintu untuk nota: lihat isinya, lalu kirim atau cetak. Nomor toko tersambung = server yang mengirim, lengkap
+ * dengan gambar QRIS; selain itu WhatsApp di perangkat ini dibuka dengan teksnya.
+ */
 export function NotaDialog({ order, customer, printing, onClose }: { order: OrderDto; customer: CustomerDto; printing?: boolean; onClose: () => void }) {
-  const { boot, branch, now, contacted, f, call, keep, online } = useSession();
+  const { boot, branch, now, contacted, f, call, keep, online, isOwner } = useSession();
   const { tags } = useDisplay();
   const { t } = useLanguage();
-  const { notifyError } = useToast();
+  const { notify, notifyError } = useToast();
+  const reviving = useSubmit();
   const [lang, setLang] = useState<Lang>(boot.shop.noteLang);
   const [paper, setPaper] = useState<PaperWidth>(() => PAPER_WIDTHS.find((w) => w === device.get('paper')) ?? 58);
   const [method, setMethod] = useState<PayMethod>('cash');
   const [busy, setBusy] = useState(false);
   const [sentNote, setSentNote] = useState<string | null>(null);
-  const [askAgain, setAskAgain] = useState(false);
+  const [askAgain, setAskAgain] = useState<'phone' | 'server' | null>(null);
   const eventId = useRef(newId());
   const openedOffline = useRef(false);
-  const due = dueOf(order);
-  const canQris = due > 0 && isStaticQris(boot.shop.qrisStatic);
+  const gateway = boot.shop.waGateway && online;
+  const { data: wa, failure: waFailure, put: putWa } = useRemote<WaStatusDto>(gateway ? '/whatsapp' : null);
+  const waState = waFailure === null ? wa?.state : 'down';
+  const [refused, setRefused] = useState(false);
+  const viaShop = gateway && !refused && waState === 'connected';
+  const bill = dynamicQris(boot.shop.qrisStatic, dueOf(order));
   // Pesanan baru mengikuti pilihan saat dibuat. Pesanan lama masih boleh dipilih di sini.
   const plannedLater = order.payMethod === 'qris' && order.qrisWhen === 'later';
   const legacy = order.payMethod == null;
-  const payQris = canQris && (plannedLater || (legacy && method === 'qris'));
-  const payload = payQris ? dynamicQris(boot.shop.qrisStatic, due) : '';
-  const { svg } = useQrisSvg(payload);
-  const nota = buildNota({ order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang, now, track: sharedTrackLink(order.track), qris: !!payload, tags });
-  const { print, content } = usePrintNota(nota, lang, paper, svg);
+  const payload = plannedLater || (legacy && (gateway || method === 'qris')) ? bill : '';
+  const { svg } = useQrisSvg(bill);
+  const facts = { order, customer, branch, shopName: boot.shop.name, demo: boot.shop.demo, lang, now, track: sharedTrackLink(order.track), tags };
+  const nota = buildNota({ ...facts, qris: payload ? 'link' : undefined });
+  const phoneNota = buildNota({ ...facts, qris: bill ? 'phone' : undefined });
+  const { print, content } = usePrintNota(nota, lang, paper, payload ? svg : '');
   // Dibuka lewat tombol Cetak: dialog cetaknya langsung muncul begitu QR-nya siap.
   const printed = useRef(!printing);
   useEffect(() => {
@@ -173,24 +187,44 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
     printed.current = true;
     void print();
   });
-  // WhatsApp toko menolak: cara cadangannya chat biasa dari perangkat ini.
-  const [broken, setBroken] = useState(false);
+  // WhatsApp toko putus atau menolak: cara cadangannya chat biasa dari perangkat ini. Yang datang untuk mencetak tidak dihalangi.
+  const [aside, setAside] = useState(!!printing);
+  const broken = !aside && (refused || (gateway && (waState === 'lost' || waState === 'down')));
+  const revive = () =>
+    void reviving.submit(async () => {
+      try {
+        const next = await call<WaStatusDto>('POST', '/settings/whatsapp/reconnect', {}, 60_000);
+        if (next.state !== 'connected') return go('/settings/whatsapp');
+        putWa(next);
+        setRefused(false);
+        notify(t.whatsapp.nowConnected);
+      } catch (error) {
+        notifyError(error);
+      }
+    });
   const number = waNumber(customer.phone);
   const canFix = order.stage !== 'picked_up' && !order.cancelledAt;
 
+  // Jika jawaban gateway hilang, pesan pertama mungkin tetap sampai. Cek juga riwayat setelah layar dibuka ulang.
+  const checkPhone = refused || openedOffline.current || order.events.some((e) => e.kind === 'contacted' && e.data.about === 'nota');
+  const noteOpened = () => {
+    openedOffline.current = true;
+    contacted(order, 'nota');
+    setSentNote(t.nota.opened);
+    setAside(true);
+  };
+  const openPhone = () => {
+    if (!number) return;
+    window.open(waLink(number, notaText(phoneNota, lang)), '_blank', 'noopener,noreferrer');
+    noteOpened();
+  };
   const send = async (again: boolean) => {
     if (busy || !number) return;
     setBusy(true);
     try {
-      if (!online) {
-        if (openedOffline.current && !again) {
-          setAskAgain(true);
-          return;
-        }
-        contacted(order, 'nota');
-        window.open(waLink(number, notaText(nota, lang)), '_blank', 'noopener,noreferrer');
-        openedOffline.current = true;
-        setSentNote(t.nota.opened);
+      if (!online || (gateway && !viaShop)) {
+        if (checkPhone) setAskAgain('phone');
+        else openPhone();
         return;
       }
       const id = again ? newId() : eventId.current;
@@ -198,12 +232,12 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
       const result = await call<NotaSendDto>('POST', `/branches/${branch.id}/orders/${order.id}/nota`, {
         eventId: id,
         lang,
-        qris: !!payload,
+        qris: !!bill,
         ...(again ? { again: true } : {}),
-      });
+      }, 60_000);
       await keep({ orders: [result.order], customers: [result.customer] });
       if (result.status === 'already') {
-        setAskAgain(true);
+        setAskAgain('server');
         return;
       }
       if (result.status === 'link' && result.text) {
@@ -214,33 +248,50 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
       }
       eventId.current = newId();
     } catch (error) {
-      if (failedWith(error, 'WHATSAPP_OFFLINE')) setBroken(true);
+      if (failedWith(error, 'WHATSAPP_OFFLINE')) setRefused(true);
       else notifyError(error);
     } finally {
       setBusy(false);
     }
   };
 
+  const confirmAgain = (
+    <ConfirmDialog
+      open={askAgain !== null}
+      danger={false}
+      title={t.nota.againTitle}
+      confirmLabel={t.nota.sendAgain}
+      stayLabel={t.common.dontCancel}
+      onClose={() => setAskAgain(null)}
+      onConfirm={() => (askAgain === 'phone' ? openPhone() : void send(true))}
+    >
+      {t.nota.againBody}
+    </ConfirmDialog>
+  );
+
   if (broken && number)
     return (
       <Sheet
         page
         title={t.nota.title}
-        onClose={() => setBroken(false)}
+        onClose={() => {
+          setAside(true);
+        }}
         footer={
           <Tip title={t.nota.sendTip}>
             <Button
               fullWidth
               variant="contained"
+              color="success"
               size="large"
-              startIcon={<OpenInNew />}
-              href={waLink(number, notaText(nota, lang))}
+              startIcon={<Send />}
+              href={waLink(number, notaText(phoneNota, lang))}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => {
-                contacted(order, 'nota');
-                setSentNote(t.nota.opened);
-                setBroken(false);
+              onClick={(event) => {
+                if (!checkPhone) return noteOpened();
+                event.preventDefault();
+                setAskAgain('phone');
               }}
             >
               {t.nota.sendHere}
@@ -248,12 +299,21 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
           </Tip>
         }
       >
+        {confirmAgain}
         <Alert severity="error" icon={<LinkOff />} role="alert">
           <b>{t.nota.brokenTitle}</b>
           <br />
           {t.nota.brokenBody}
         </Alert>
-        <Empty art="offline" title={t.nota.otherWay} body={t.nota.otherWayBody} />
+        <Empty art="offline" title={t.nota.otherWay} body={phoneNota.qrisLine ? t.nota.otherWayLink : t.nota.otherWayBody}>
+          {isOwner && (
+            <Tip title={t.whatsapp.reconnectTip}>
+              <Button fullWidth variant="outlined" size="large" startIcon={<LinkIcon />} loading={reviving.busy} loadingPosition="start" onClick={revive}>
+                {t.whatsapp.reconnect}
+              </Button>
+            </Tip>
+          )}
+        </Empty>
       </Sheet>
     );
 
@@ -266,16 +326,14 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
         number ? (
           <>
             <Typography role="status" color="textSecondary" sx={{ mb: 1, textAlign: 'center', fontSize: '0.8125rem' }}>
-              {[sentNote ?? (boot.shop.waGateway ? t.nota.to(number) : t.nota.sendHint(number)), ...(payload && !sentNote ? [t.nota.sendQrisHint] : [])].join(' ')}
+              {[sentNote ?? (viaShop ? t.nota.to(number) : t.nota.sendHint(number)), ...(phoneNota.qrisLine && !viaShop && !sentNote ? [t.nota.sendQrisHint] : [])].join(' ')}
             </Typography>
-            <Tip title={boot.shop.waGateway ? t.nota.gatewayTip : t.nota.sendTip}>
-              <Button fullWidth variant="contained" color="success" size="large" startIcon={<WhatsApp />} loading={busy} onClick={() => void send(false)}>
-                {boot.shop.waGateway && online ? t.nota.sendShop : t.nota.send}
+            <Tip title={viaShop ? t.nota.gatewayTip : t.nota.sendTip}>
+              <Button fullWidth variant="contained" color="success" size="large" startIcon={viaShop ? <Send /> : <WhatsApp />} loading={busy || (gateway && !wa && waFailure === null)} loadingPosition="start" onClick={() => void send(false)}>
+                {viaShop ? t.nota.sendShop : gateway ? t.nota.sendHere : t.nota.send}
               </Button>
             </Tip>
-            <ConfirmDialog open={askAgain} danger={false} title={t.nota.againTitle} confirmLabel={t.nota.sendAgain} stayLabel={t.common.dontCancel} onClose={() => setAskAgain(false)} onConfirm={() => void send(true)}>
-              {t.nota.againBody}
-            </ConfirmDialog>
+            {confirmAgain}
           </>
         ) : (
           <Alert severity="error">
@@ -285,7 +343,7 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
         )
       }
     >
-      {legacy && canQris && (
+      {legacy && !gateway && bill && (
         <Box sx={{ mb: 2 }}>
           <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
             {t.nota.payMethod}
@@ -293,8 +351,17 @@ export function NotaDialog({ order, customer, printing, onClose }: { order: Orde
           <MethodPicker value={method} onChange={setMethod} label={t.nota.payMethod} />
         </Box>
       )}
-      <Receipt nota={nota} lang={lang} extra={payload ? <QrisPicture payload={payload} money={f.money} /> : undefined} />
-      {payQris && (
+      {viaShop ? (
+        <ChatBubble text={notaText(buildNota({ ...facts, qris: bill ? 'image' : undefined }), lang)} lang={lang} qr={bill ? svg : ''} caption={t.nota.qrisPanel(f.money(dueOf(order)))} label={t.nota.chatPreview} />
+      ) : (
+        <Receipt nota={nota} lang={lang} extra={payload ? <QrisPicture payload={payload} money={f.money} /> : undefined} />
+      )}
+      {wa?.state === 'none' && isOwner && (
+        <Box sx={{ mt: 2 }}>
+          <Row tip={t.guide.whatsappHint} icon={<WhatsApp />} tint="green" title={t.guide.whatsapp} sub={t.guide.whatsappHint} href="#/settings/whatsapp" />
+        </Box>
+      )}
+      {(viaShop ? bill : payload) && (
         <Alert severity="info" sx={{ mt: 2 }}>
           {t.pay.qrisHint}
         </Alert>

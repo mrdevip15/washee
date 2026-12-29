@@ -20,9 +20,9 @@ import { Wallet } from './Wallet';
 
 export function CustomerApp() {
   const path = useRoute();
-  const [, section, id] = path.split('/');
+  const [, section, id, mode] = path.split('/');
   // Kunci di alamat berganti berarti halaman lain, jadi isinya dimulai dari awal.
-  if (section === 't' && id) return <Track key={id} token={id} />;
+  if (section === 't' && id) return <Track key={path} token={id} paymentLink={mode === 'bayar'} />;
   if (section === 'a' && id) return <Activate key={id} token={id} />;
   return <Signed section={section} id={id} />;
 }

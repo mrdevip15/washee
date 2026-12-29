@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DEMO_ACCOUNTS } from '../shared/demo';
+import { DEMO_PIN } from '../shared/demo-pins';
 import { EMPTY_CONTENTS, PAY_METHODS, STAGES, type Contents, type ExpenseCategory, type PayMethod, type Speed, type Stage, type SupplyUnit } from '../shared/domain';
 import { priceLines, sumAmounts } from '../shared/pricing';
 import { SERVICE_PRESETS } from '../shared/presets';
@@ -94,11 +95,11 @@ export async function seedDemo(db: Db, config: PinConfig & { photoDir?: string }
   await db.branch.create({ data: { id: branchId, name: 'Laundry Contoh', address: 'Jl. Contoh No. 1', phone: '0800-0000-0000', timezone: 'Asia/Makassar', lastTagNo: 127 } });
 
   const accounts: string[] = [];
-  for (const [i, { pin, ...person }] of DEMO_ACCOUNTS.entries()) {
+  for (const [i, person] of DEMO_ACCOUNTS.entries()) {
     const id = randomUUID();
     accounts.push(id);
     await db.account.create({
-      data: { id, ...person, pinHash: await hashPin(pin, config), createdAt: new Date(now.getTime() - 60_000 + i), branches: { create: { branchId } } },
+      data: { id, ...person, pinHash: await hashPin(DEMO_PIN[person.username], config), createdAt: new Date(now.getTime() - 60_000 + i), branches: { create: { branchId } } },
     });
   }
   const [owner, cashier, courier] = accounts;

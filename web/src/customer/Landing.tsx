@@ -7,7 +7,6 @@ import Search from '@mui/icons-material/Search';
 import { Alert, Box, Button, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { MyDto, PublicShopDto } from '../../../shared/api';
-import { DEMO_CUSTOMER } from '../../../shared/demo';
 import { waNumber } from '../../../shared/phone';
 import { PIN_LENGTH } from '../../../shared/pin';
 import { api, errorText, failedWith } from '../lib/api';
@@ -167,7 +166,6 @@ export function SignIn({ ended }: { ended: boolean }) {
             <Button onClick={() => setAsking(true)}>{t.my.noAccount}</Button>
           </Tip>
         </Box>
-        {shop.demo && <Alert severity="info">{t.my.demo(DEMO_CUSTOMER.phone, DEMO_CUSTOMER.pin)}</Alert>}
         <Dock>
           <Tip title={t.my.signInTip}>
             <Button type="submit" fullWidth variant="contained" size="large" startIcon={<ArrowForward />} loading={busy}>

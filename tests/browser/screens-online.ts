@@ -1,6 +1,6 @@
 /** Layar toko dan kurir Milestone 3 di 360 px dan desktop, dua bahasa: pesanan online, antar-jemput, saldo, dan promo. SHOTS=folder menyimpan gambarnya. */
 import assert from 'node:assert/strict';
-import { DEMO_CUSTOMER } from '../../shared/demo';
+import { DEMO_CUSTOMER_PHONE } from '../../shared/demo';
 import type { Lang } from '../../shared/domain';
 import { formatters } from '../../shared/i18n';
 import { press, visit, type Shot } from './gallery';
@@ -12,7 +12,7 @@ const booking = (where: object) => db.booking.findFirstOrThrow({ where });
 const fresh = await booking({ status: 'new', source: 'account' });
 const open = await booking({ status: 'new', source: 'public' });
 const accepted = await booking({ status: 'accepted' });
-const melati = await db.customer.findFirstOrThrow({ where: { phone: DEMO_CUSTOMER.phone } });
+const melati = await db.customer.findFirstOrThrow({ where: { phone: DEMO_CUSTOMER_PHONE } });
 const washed = await db.order.findFirstOrThrow({ where: { customerId: melati.id, promoCode: { not: null } } });
 const ready = await db.order.findFirstOrThrow({ where: { stage: 'ready', customer: { name: 'Pak Bima (contoh)' } } });
 

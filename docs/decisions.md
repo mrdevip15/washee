@@ -124,7 +124,9 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 
 | Keputusan | Alasan |
 | --- | --- |
-| Aplikasi menyiapkan teks dan membuka chat WhatsApp; orangnya yang menekan kirim | Catatannya "chat dibuka", tidak pernah "terkirim", karena aplikasi memang tidak tahu |
+| Nota lewat GoWA hanya sesudah tindakan staf. Satu slot khusus toko, dengan kode atau QR dari server | GoWA menyimpan sesi. Kredensial tetap di server. Status terkirim berarti gateway menerima permintaan, tanpa jaminan pesan sudah dibaca |
+| Bila ada sisa tagihan dan QRIS, nota menjadi keterangan gambar QR dinamis. Dari HP sendiri aplikasi hanya membuka chat | wa.me hanya menerima teks. Tautan bayar memakai kunci dan masa berlaku lacak, lalu menghitung sisa terbaru ketika dibuka. Catatan jalur HP hanya menyebut chat dibuka |
+| Foto QRIS dibaca di HP dan diperiksa lagi sebagai QRIS statis di server. Perubahan hanya untuk Owner yang sudah mengganti PIN contoh | Foto tidak perlu disimpan. Nama penerima harus dicek sebelum digunakan. Mengganti QRIS aktif perlu konfirmasi tambahan |
 | Sekali chat "siap diambil" dibuka, tombolnya berganti menjadi "Ingatkan lagi" disertai kapan chat terakhir dibuka | Kasir tahu siapa yang sudah dikabari. Tidak ada pengiriman otomatis |
 | Nota dicetak lewat dialog cetak browser, lebar 58 atau 80 mm | Jalan dengan printer apa pun yang dikenal perangkatnya. Cetak langsung lewat Bluetooth ditunda sampai ada printer yang bisa dicoba |
 

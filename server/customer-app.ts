@@ -1,6 +1,6 @@
 /** Rute aplikasi pelanggan: yang terbuka untuk umum, dan yang butuh akun pelanggan. */
 import express, { type Request, type Response } from 'express';
-import { activateSchema, beforeSchema, customerLoginSchema, idSchema, myBookingSchema, myDeliverySchema, myPaymentSchema, pinChangeSchema, placeSchema, publicBookingSchema, redeemSchema, tokenSchema } from '../shared/schemas';
+import { activateSchema, beforeSchema, customerLoginSchema, idSchema, myBookingSchema, myDeliverySchema, myPaymentSchema, pinChangeSchema, placeSchema, publicBookingSchema, redeemSchema, tokenSchema, trackReadSchema } from '../shared/schemas';
 import { activate, checkActivation, phoneUsername } from './access';
 import { changeOwnPin, login } from './accounts';
 import { withdrawBooking } from './bookings';
@@ -29,7 +29,8 @@ export function customerApp(db: Db, env: Env): express.Router {
     res.json(await publicShopDto(db));
   });
   router.post('/public/track', async (req, res) => {
-    res.json(await trackDto(db, tokenSchema.parse(req.body).token, ip(req)));
+    const { token, paymentLink } = trackReadSchema.parse(req.body);
+    res.json(await trackDto(db, token, ip(req), new Date(), paymentLink));
   });
   router.post('/public/track/cancel', async (req, res) => {
     const { token } = tokenSchema.parse(req.body);

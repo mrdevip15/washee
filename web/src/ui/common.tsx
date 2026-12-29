@@ -2,7 +2,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import Close from '@mui/icons-material/Close';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Slide, ToggleButton, ToggleButtonGroup, Tooltip, Typography, useMediaQuery, type IconButtonProps, type SlideProps } from '@mui/material';
-import type { ReactElement, ReactNode, Ref } from 'react';
+import { cloneElement, type ReactElement, type ReactNode, type Ref } from 'react';
 import { LANGS, type Lang } from '../../../shared/domain';
 import { LANG_NAMES } from '../../../shared/i18n';
 import { useSheetOpen, type LeaveGuard } from '../lib/router';
@@ -10,12 +10,13 @@ import { useT } from '../state/language';
 import { stampPurple } from './theme';
 
 /** Tooltip custom (muncul saat hover dan focus-visible) untuk tombol berikon yang sudah punya teks. */
-export function Tip({ title, children }: { title: string; children: ReactElement<{ disabled?: boolean; loading?: boolean | null }> }) {
+export function Tip({ title, children }: { title: string; children: ReactElement<{ disabled?: boolean; loading?: boolean | null; children?: ReactNode; 'aria-label'?: string }> }) {
   // Judul kosong mematikan tooltip tanpa membuat ulang tombolnya, jadi fokusnya tidak hilang.
   const off = children.props.disabled || children.props.loading;
+  const label = children.props.children;
   return (
-    <Tooltip title={off ? '' : title} describeChild>
-      {children}
+    <Tooltip title={off ? '' : title} describeChild disableInteractive>
+      {typeof label === 'string' && !children.props['aria-label'] ? cloneElement(children, { 'aria-label': label }) : children}
     </Tooltip>
   );
 }
@@ -203,10 +204,11 @@ interface RowProps {
   href?: string;
   onClick?: () => void;
   external?: boolean;
+  tip?: string;
 }
 
 /** Satu baris menu: ikon berkotak, judul, keterangan, nilai, dan panah. */
-export function Row({ title, sub, icon, tint, value, href, onClick, external }: RowProps) {
+export function Row({ title, sub, icon, tint, value, href, onClick, external, tip }: RowProps) {
   const inside = (
     <>
       {icon && <span className={tint ? `row-icon tint-${tint}` : 'row-icon'}>{icon}</span>}
@@ -218,19 +220,18 @@ export function Row({ title, sub, icon, tint, value, href, onClick, external }: 
       {(href || onClick) && <ChevronRight />}
     </>
   );
-  if (href)
-    return (
-      <a className="menu-row" href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-        {inside}
-      </a>
-    );
-  if (onClick)
-    return (
-      <button type="button" className="menu-row" onClick={onClick}>
-        {inside}
-      </button>
-    );
-  return <div className="menu-row">{inside}</div>;
+  if (!href && !onClick) return <div className="menu-row">{inside}</div>;
+  const label = tip && typeof title === 'string' ? title : undefined;
+  const action = href ? (
+    <a className="menu-row" aria-label={label} href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+      {inside}
+    </a>
+  ) : (
+    <button type="button" className="menu-row" aria-label={label} onClick={onClick}>
+      {inside}
+    </button>
+  );
+  return tip ? <Tip title={tip}>{action}</Tip> : action;
 }
 
 /** Bilah tetap di bawah HP dengan satu tombol utama; di layar lebar menempel di akhir halamannya. `second` = tombol pendamping di bawahnya. */

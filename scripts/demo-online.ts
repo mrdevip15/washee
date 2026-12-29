@@ -1,7 +1,8 @@
 /** Bagian pelanggan dari data demo: saldo, paket, poin, promo, pesanan online, dan antar-jemput. */
 import { randomUUID } from 'node:crypto';
 import { discountOf } from '../shared/charge';
-import { DEMO_CUSTOMER } from '../shared/demo';
+import { DEMO_CUSTOMER_PHONE } from '../shared/demo';
+import { DEMO_CUSTOMER_PIN } from '../shared/demo-pins';
 import { addDays, dayOf } from '../shared/days';
 import { EMPTY_CONTENTS } from '../shared/domain';
 import { isSlotOpen, SLOTS } from '../shared/slots';
@@ -57,7 +58,7 @@ export async function seedOnline(demo: Demo, config: PinConfig): Promise<void> {
   const work = { speed: 'regular' as const, note: '', promoCode: null, pickup: true, delivery: true, address: home, ...open[4] };
 
   await db.account.create({
-    data: { id: randomUUID(), username: phoneUsername(DEMO_CUSTOMER.phone)!, name: melati.name, role: 'CUSTOMER', customerId: melati.id, pinHash: await hashPin(DEMO_CUSTOMER.pin, config) },
+    data: { id: randomUUID(), username: phoneUsername(DEMO_CUSTOMER_PHONE)!, name: melati.name, role: 'CUSTOMER', customerId: melati.id, pinHash: await hashPin(DEMO_CUSTOMER_PIN, config) },
   });
 
   await topUp(ago(70, cashier), melati.id, { id: randomUUID(), method: 'transfer', amount: 100_000, note: '' });

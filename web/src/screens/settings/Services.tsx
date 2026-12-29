@@ -1,9 +1,12 @@
 import Add from '@mui/icons-material/Add';
+import Check from '@mui/icons-material/Check';
 import { Box, Button } from '@mui/material';
 import { useRef, useState } from 'react';
 import type { BootDto, ServiceDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
 import { newId } from '../../lib/id';
+import { back } from '../../lib/router';
+import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
 import { useLanguage } from '../../state/language';
 import { useToast } from '../../state/toast';
@@ -17,7 +20,8 @@ const valuesOf = ({ id: _, position: __, ...values }: ServiceDto): ServiceValues
 export function ServicesSettings() {
   const { boot, f, call, setBoot } = useSession();
   const { t, lang } = useLanguage();
-  const { notify } = useToast();
+  const { notify, notifyError } = useToast();
+  const { busy, submit } = useSubmit();
   const [open, setOpen] = useState<ServiceDto | 'new' | null>(null);
   const draftId = useRef('');
   const services = [...boot.services].sort((a, b) => Number(b.active) - Number(a.active) || a.position - b.position);
@@ -32,8 +36,37 @@ export function ServicesSettings() {
     notify(t.service.saved);
   };
 
+  /** Harga contohnya ternyata sudah pas; langkah "Cek harga" selesai tanpa perlu mengubah apa pun. */
+  const confirmPrices = () =>
+    void submit(async () => {
+      try {
+        setBoot(await call<BootDto>('POST', '/settings/prices-checked', {}));
+        notify(t.guide.pricesOkDone);
+        back('/settings');
+      } catch (error) {
+        notifyError(error);
+      }
+    });
+  const unchecked = !boot.shop.pricesChecked;
+  const add = (
+    <Tip title={t.service.addTip}>
+      <Button
+        fullWidth
+        variant={unchecked ? 'outlined' : 'contained'}
+        size="large"
+        startIcon={<Add />}
+        onClick={() => {
+          draftId.current = newId();
+          setOpen('new');
+        }}
+      >
+        {t.service.addTitle}
+      </Button>
+    </Tip>
+  );
+
   return (
-    <SettingsPage list title={t.service.listTitle} hint={t.service.listHint}>
+    <SettingsPage list title={t.service.listTitle} hint={t.service.listHint} onBack={() => back('/settings')}>
       <Box className="cards">
         {services.map((s) => (
           <Row
@@ -47,22 +80,17 @@ export function ServicesSettings() {
           />
         ))}
       </Box>
-      <Dock>
-        <Tip title={t.service.addTip}>
-          <Button
-            fullWidth
-            variant="contained"
-            size="large"
-            startIcon={<Add />}
-            onClick={() => {
-              draftId.current = newId();
-              setOpen('new');
-            }}
-          >
-            {t.service.addTitle}
-          </Button>
-        </Tip>
-      </Dock>
+      {unchecked ? (
+        <Dock second={add}>
+          <Tip title={t.guide.pricesOkTip}>
+            <Button fullWidth variant="contained" size="large" startIcon={<Check />} loading={busy} onClick={confirmPrices}>
+              {t.guide.pricesOk}
+            </Button>
+          </Tip>
+        </Dock>
+      ) : (
+        <Dock>{add}</Dock>
+      )}
       {open && (
         <ServiceDialog
           title={open === 'new' ? t.service.addTitle : t.service.editTitle}

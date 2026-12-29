@@ -16,6 +16,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   INTERNAL: 500,
   UNAVAILABLE: 503,
   WHATSAPP_OFFLINE: 503,
+  WHATSAPP_PAIR: 502,
+  DEMO_PIN: 403,
 };
 
 /** Galat yang sengaja dikirim ke web. Selain ini menjadi INTERNAL dan rinciannya hanya masuk log. */

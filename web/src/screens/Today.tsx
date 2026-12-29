@@ -5,6 +5,7 @@ import LocalShippingOutlined from '@mui/icons-material/LocalShippingOutlined';
 import MoveToInbox from '@mui/icons-material/MoveToInbox';
 import Payments from '@mui/icons-material/Payments';
 import ReceiptLong from '@mui/icons-material/ReceiptLong';
+import Settings from '@mui/icons-material/Settings';
 import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
 import WifiOff from '@mui/icons-material/WifiOff';
 import { Box, Button, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material';
@@ -25,6 +26,7 @@ import { ClaimTag } from '../ui/ClaimTag';
 import { Block, Empty, Row, Tip } from '../ui/common';
 import { ReadyTag } from '../ui/ReadyContact';
 import { CardBones } from '../ui/Screens';
+import { SettingsCoach, SetupCard, useSetup } from '../ui/SetupGuide';
 import { StatusBar } from '../ui/StatusBar';
 import { soft } from '../ui/theme';
 import { useBecoming } from './Bookings';
@@ -139,10 +141,12 @@ function Sticky({ children }: { children: ReactNode }) {
 }
 
 export function Today() {
-  const { orders, customers, bookings, trips, boot, branch, f, now, loaded, online, refresh } = useSession();
+  const { orders, customers, bookings, trips, boot, branch, isOwner, f, now, loaded, online, refresh } = useSession();
   const t = useT();
   const side = useMediaQuery('(min-width:700px)');
   const becoming = useBecoming();
+  const setup = useSetup();
+  const [avatar, setAvatar] = useState<HTMLElement | null>(null);
   const today = dayOf(now, branch.timezone);
   const open = orders.filter((o) => !o.cancelledAt && o.stage !== 'picked_up').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const working = open.filter((o) => o.stage !== 'ready');
@@ -188,10 +192,17 @@ export function Today() {
         </span>
       )}
       <Tooltip title={t.nav.settings}>
-        <a className="avatar" href="#/settings" aria-label={t.nav.me(boot.me.name)}>
+        <a ref={setAvatar} className="avatar" href="#/settings" aria-label={t.nav.me(boot.me.name)}>
           {boot.me.name.trim().slice(0, 1).toUpperCase()}
+          {isOwner && (
+            <span className="avatar-gear" aria-hidden>
+              <Settings />
+            </span>
+          )}
         </a>
       </Tooltip>
+      {/* Setelah semua langkahnya beres, sekali saja: beginilah cara kembali ke Pengaturan. */}
+      {avatar && setup && !setup.open && loaded && boot.me.tourSeen && !boot.me.guideSeen && <SettingsCoach anchor={avatar} />}
     </Stack>
   );
   const strip = <DueStrip late={late.length} days={days} picked={picked} onPick={setChoice} />;
@@ -216,12 +227,18 @@ export function Today() {
     </section>
   );
 
+  const card = loaded && setup?.open && <SetupCard steps={setup.steps} />;
   if (!loaded || fresh)
     return (
       <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
         {head}
         {!side && <Box sx={{ '&:not(:empty)': { mb: 1.75 } }}><StatusBar /></Box>}
-        {loaded ? (
+        {card}
+        {loaded && setup?.open ? (
+          <Typography color="textSecondary" sx={{ mt: 2, textAlign: side ? 'left' : 'center', fontSize: '0.8125rem' }}>
+            {`${t.today.emptyTitle}. ${side ? t.today.emptyHintWide : t.today.emptyHint}`}
+          </Typography>
+        ) : loaded ? (
           <Empty art="kosong-cari" title={t.today.emptyTitle} body={side ? t.today.emptyHintWide : t.today.emptyHint} />
         ) : online ? (
           <>
@@ -247,6 +264,7 @@ export function Today() {
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
       {head}
       {!side && <Box sx={{ '&:not(:empty)': { mb: 1.75 } }}><StatusBar /></Box>}
+      {card}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' }, columnGap: 4, alignItems: 'start' }}>
         <Box sx={{ minWidth: 0 }}>
           {headline}

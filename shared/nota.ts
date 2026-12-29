@@ -69,13 +69,13 @@ interface NotaInput {
   lang: Lang;
   now: Date;
   track?: string | null;
-  /** Tulis cara bayar QRIS. Diabaikan bila tidak ada sisa tagihan. */
-  qris?: boolean;
+  /** Tulis cara bayar QRIS: gambarnya menempel di atas teks, atau dibuka lewat tautan. Diabaikan bila tidak ada sisa tagihan. */
+  qris?: 'image' | 'link' | 'phone';
   /** Toko memakai nomor tag. Tidak diisi = ya. */
   tags?: boolean;
 }
 
-export function buildNota({ order, customer, branch, shopName, demo, lang, now, track = null, qris = false, tags = true }: NotaInput): Nota {
+export function buildNota({ order, customer, branch, shopName, demo, lang, now, track = null, qris, tags = true }: NotaInput): Nota {
   const t = DICTIONARIES[lang];
   const f = formatters(lang, branch.timezone);
   const due = dueOf(order);
@@ -85,6 +85,14 @@ export function buildNota({ order, customer, branch, shopName, demo, lang, now, 
   // Perkiraan selesai hanya ditulis selama masih berguna: belum siap dan belum lewat.
   const showEstimate = !order.cancelledAt && !late && order.stage !== 'ready' && order.stage !== 'picked_up';
 
+  // wa.me hanya membawa teks. Tautan bayar memakai kunci lacak yang sama, tanpa menaruh isi QRIS di URL.
+  const paymentLink = qris === 'phone' && !!due && !!track;
+  const qrisLine = () => {
+    if (!qris || !due) return null;
+    if (qris === 'image') return t.nota.qrisInPicture;
+    if (qris === 'phone') return paymentLink ? t.nota.qrisOnLink : null;
+    return `${t.nota.qrisOnNota}${track ? ` ${t.nota.qrisOnLink}` : ''}`;
+  };
   return {
     shopName,
     address: branch.address,
@@ -111,8 +119,8 @@ export function buildNota({ order, customer, branch, shopName, demo, lang, now, 
       ...(order.refunded ? [{ label: t.nota.refunded, value: f.money(order.refunded) }] : []),
     ],
     balance: due ? { label: t.nota.remaining, value: f.money(due) } : back ? { label: t.nota.owedBack, value: f.money(back) } : { label: t.nota.status_, value: order.cancelledAt ? t.tag.cancelled : t.nota.fullyPaid },
-    track,
-    qrisLine: qris && due ? `${t.nota.qrisOnNota}${track ? ` ${t.nota.qrisOnLink}` : ''}` : null,
+    track: paymentLink ? `${track}/bayar` : track,
+    qrisLine: qrisLine(),
     thanks: t.nota.thanks(shopName),
   };
 }

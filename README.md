@@ -3,12 +3,23 @@
 Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, nota WhatsApp, antar-jemput, dan
 aplikasi untuk pelanggannya, dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
 
+## Siapkan toko
+
+- Dari Hari Ini, buka kartu **Siapkan toko** atau ketuk roda gigi di foto profil. Hanya Owner yang bisa mengatur QRIS dan WhatsApp.
+- Saat memperbarui pemasangan lama, cadangkan data dan terapkan migrasi tambahan `20261230090000_setup_guide` tanpa mereset demo. Bangun paket di PC terlebih dahulu.
+- Batasi akses demo selama penyiapan. Masuk sebagai Owner, pilih **Ganti PIN** dan gunakan PIN pribadi. Ganti juga PIN staf sebelum memakai nomor atau QRIS sungguhan.
+- Pilih foto QRIS statis. HP membacanya tanpa mengunggah foto. Periksa nama dan kota penerima sebelum menekan **Pakai QRIS ini**.
+- Untuk WhatsApp toko, isi ketiga variabel `GOWA_URL`, `GOWA_USER` dan `GOWA_PASSWORD` di server. Pakai GoWA lokal multi-perangkat dengan slot khusus `washee` dan alamat publik HTTPS di `APP_ORIGINS` untuk tautan pelanggan.
+- Buka WhatsApp di Pengaturan, masukkan nomor toko dan tautkan perangkat lewat kode atau pindai QR dari HP lain. Periksa nomor yang tampil sebelum mencoba pesan uji. GoWA memakai WhatsApp Web dan bukan layanan resmi WhatsApp.
+- Tanpa konfigurasi GoWA, langkah WhatsApp disembunyikan dan nota dibuka di HP. Saat koneksi toko putus, periksa chat sebelum mengirim ulang.
+- Cek harga selesai setelah Owner menyimpan layanan atau memilih **Harga sudah benar**. Membuka daftar harga saja belum dihitung.
+
 ## Demo
 
 Demo publik berisi data contoh, bukan toko sungguhan: https://washee.digiserv.id
 Aplikasi pelanggannya: https://washee.digiserv.id/c/
 
-Akun contoh tertulis di layar masuk. QRIS di demo memakai cetakan yang bisa dipindai sungguhan, jadi uang bisa masuk ke
+PIN contoh tidak ditampilkan di layar masuk. QRIS di demo bisa dipindai sungguhan, jadi uang bisa masuk ke
 merchant yang tercetak. Aplikasi tidak menandai lunas sendiri; kasir tetap menekan Catat setelah dana masuk.
 
 Tangkapan layar HP dari demo. QR pembayaran ditutup supaya tidak bisa dipindai.
@@ -28,8 +39,9 @@ Tangkapan layar HP dari demo. QR pembayaran ditutup supaya tidak bisa dipindai.
 **Sisi toko.** Setup awal, login PIN, hak akses Owner/Admin di server, pesanan sampai lunas dan diambil, foto cucian, isi
 cucian, jejak perubahan, Kirim Nota dan cetak 58/80 mm, pesan "siap diambil", pelanggan dan riwayatnya, laporan uang,
 pengeluaran, piutang, pengembalian, serta mode offline yang mengirim sendiri begitu tersambung. Stok bahan dan harga beli,
-HPP di laporan Owner, titik rumah untuk arah kurir, dan QRIS dari kode statis toko. Di Kirim Nota, pilih QRIS bila
-pelanggan mau bayar lewat situ: QR untuk sisa tagihan ikut di nota, di cetakan, dan di halaman lacak (tombol Bayar QRIS).
+HPP di laporan Owner, titik rumah untuk arah kurir, dan QRIS dari foto kode statis toko. WhatsApp toko mengirim gambar
+QRIS sesuai sisa tagihan dengan nota sebagai keterangan. Pesanan lunas atau toko tanpa QRIS mendapat nota teks.
+Dari HP sendiri, chat berisi teks dan tautan bayar bila ada QRIS, sisa tagihan dan alamat lacak yang bisa dibuka pelanggan.
 Owner memilih stiker lunas dan memakai nomor tag atau tidak di Pengaturan; pilihannya berlaku untuk seluruh toko.
 
 **Sisi pelanggan.** Link lacak dan nota tanpa pasang aplikasi, pesan dari rumah dengan atau tanpa akun, antar-jemput
@@ -66,15 +78,14 @@ npm run serve
 | `npm run admin -- setup-code` | Kode setup baru, selama toko belum disiapkan |
 | `npm run admin -- reset-pin NAMA_PENGGUNA` | PIN acak baru untuk staf yang lupa; juga membuka akun yang terkunci |
 | `npm run check` | Cek tipe dan semua tes sekaligus, di database dalam memori dan di PostgreSQL asli (sekitar 1 menit) |
-| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, stiker lunas dan nomor tag, cetak (sekitar 1 menit, setelah `npm run build`) |
+| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, stiker lunas dan nomor tag, Siapkan toko dengan GoWA tiruan, cetak (maksimal empat alur bersamaan, setelah `npm run build`) |
 | `npm run typecheck`, `npm test`, `npm run test:pg` | Bagian-bagian dari `npm run check`, bila hanya perlu satu |
 
 Jalankan `check` dan `test:browser` bergantian, tidak bersamaan: bebannya membuat tes yang mengukur waktu gagal palsu.
 
 Kode setup tampil di `server.log` saat server pertama kali menyala. Kode berganti setiap server dinyalakan ulang.
 `npm run demo:reset` juga mengosongkan foto demo. Foto dan database `.env` tidak tersentuh.
-PIN demo: Sari (Owner) 135790, Dedi (Kasir) 246801, Yoga (Kurir) 975310. Pelanggan demo Bu Melati: nomor
-0800-0000-0001, PIN 864209. Kode promo demo: `HEMAT10` dan `KENALAN`.
+Akun contoh staf dan pelanggan hanya untuk tes lokal. Layar masuk tidak menampilkan PIN. Kode promo demo: `HEMAT10` dan `KENALAN`.
 
 Link yang dikirim ke pelanggan memakai alamat yang sedang dibuka staf. Selama itu alamat WiFi (http), link-nya hanya
 terbuka di WiFi toko; layarnya mengatakan hal yang sama.

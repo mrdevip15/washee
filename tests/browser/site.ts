@@ -9,7 +9,8 @@ import path from 'node:path';
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core';
 import { seedDemo } from '../../scripts/demo-data';
 import { createApp } from '../../server/app';
-import { DEMO_ACCOUNTS, DEMO_CUSTOMER } from '../../shared/demo';
+import { DEMO_ACCOUNTS, DEMO_CUSTOMER_PHONE, type DemoUsername } from '../../shared/demo';
+import { DEMO_CUSTOMER_PIN, DEMO_PIN } from '../../shared/demo-pins';
 import { DICTIONARIES, type Dictionary } from '../../shared/i18n';
 import type { Lang, Stage } from '../../shared/domain';
 import { openDatabase, testEnv } from '../harness';
@@ -18,18 +19,18 @@ export const PHONE = { width: 360, height: 740 };
 /** Alamat http biasa yang bukan localhost, pengganti alamat WiFi di dalam tes. */
 export const LAN_HOST = 'toko.test';
 export const DESKTOP = { width: 1280, height: 800 };
-export type Who = (typeof DEMO_ACCOUNTS)[number]['username'];
+export type Who = DemoUsername;
 
 export const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
 
-export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1', detail = true } = {}) {
+export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1', detail = true, gowa = testEnv.gowa } = {}) {
   if (!existsSync(path.join(build, 'sw.js'))) throw new Error(`Belum ada hasil build di ${build}. Jalankan: npm run build:web`);
   // Salinan sendiri, supaya tes bisa memasang "versi baru" tanpa menyentuh hasil build.
   const webDir = temp('web');
   cpSync(build, webDir, { recursive: true });
   const { db, close } = await openDatabase();
   const url = `http://${host}:${port}`;
-  const env = { ...testEnv, origins: [url], trustProxy: 0, photoDir: temp('foto') };
+  const env = { ...testEnv, gowa, origins: [url], trustProxy: 0, photoDir: temp('foto') };
   if (seed) await seedDemo(db, env);
   // Data demo tersebar di enam tahap, jadi alur tes memakai tampilan Detail kecuali diminta lain.
   if (seed && detail) await db.shop.update({ where: { id: 1 }, data: { detailStages: true } });
@@ -52,7 +53,7 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
   const browsers: (BrowserContext | Browser)[] = [];
   const folders: string[] = [webDir, env.photoDir];
   // Nama ini tidak dianggap aman oleh Chrome, sama seperti alamat WiFi PC.
-  const chrome = { channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1`] };
+  const chrome = { channel: 'chrome', headless: true, args: [`--host-resolver-rules=MAP ${LAN_HOST} 127.0.0.1, MAP washee.example.org 127.0.0.1`] };
   let shared: Promise<Browser> | undefined;
   /**
    * Satu perangkat dengan penyimpanan sendiri. Bawaannya berbagi satu Chrome supaya ringan. Dengan `folder`, perangkatnya
@@ -81,7 +82,7 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
     // tsx menyisipkan pembantu ini ke fungsi yang dijalankan di dalam halaman.
     await context.addInitScript('window.__name = (f) => f');
     // Tidak ada chat WhatsApp yang boleh benar-benar terbuka selama tes.
-    await context.route(/wa\.me|whatsapp/, (route) => route.abort());
+    await context.route(/^https?:\/\/(?:[\w-]+\.)*(?:wa\.me|whatsapp\.com|whatsapp\.net)(?:\/|$)/i, (route) => route.abort());
     return new Device(url, context, folder ?? '', lang);
   };
   return {
@@ -128,12 +129,12 @@ export class Device {
     this.page = page;
     return page;
   }
-  async signIn(who: Who): Promise<Page> {
+  async signIn(who: Who, pin = DEMO_PIN[who]): Promise<Page> {
     const page = this.page ?? (await this.open());
     await page.reload();
     const account = DEMO_ACCOUNTS.find((a) => a.username === who)!;
     await page.getByRole('button', { name: new RegExp(`^${account.name}`) }).click();
-    for (const digit of account.pin) await page.locator('.pin-key', { hasText: digit }).click();
+    for (const digit of pin) await page.locator('.pin-key', { hasText: digit }).click();
     const skip = page.getByRole('button', { name: this.t.tour.skip });
     await skip.or(page.getByText(this.t.today.section(this.t.today.late, 0).slice(0, 4)).first()).first().waitFor();
     if (await skip.isVisible()) await skip.click();
@@ -141,7 +142,7 @@ export class Device {
     return page;
   }
   /** Masuk ke aplikasi pelanggan. */
-  async signInCustomer({ phone, pin }: { phone: string; pin: string } = DEMO_CUSTOMER): Promise<Page> {
+  async signInCustomer(phone = DEMO_CUSTOMER_PHONE, pin = DEMO_CUSTOMER_PIN): Promise<Page> {
     const page = await this.open('/login', '/c/');
     await page.reload();
     await page.getByLabel(this.t.my.phone).fill(phone);
@@ -238,7 +239,7 @@ export async function step(name: string, work: () => Promise<unknown>): Promise<
   } catch (error) {
     failed++;
     console.log(`  GAGAL ${name}\n        ${String((error as Error).message ?? error).split('\n').slice(0, 14).join('\n        ')}`);
-    for (const device of opened) console.log(`        ${await stateOf(device)}`);
+    for (const device of opened) if (device.page) console.log(`        ${await stateOf(device)}`);
   }
 }
 export function finish(name: string, site: Site, ...devices: Device[]): never {

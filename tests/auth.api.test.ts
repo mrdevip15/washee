@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { resetPinOnServer } from '../server/accounts';
 import { cookieName, SESSION_LIFE } from '../server/security/session';
 import { accountKey } from '../server/security/throttle';
-import { DEMO_QRIS_STATIC } from '../scripts/demo-qris';
 import { ORIGIN, PIN, seedShop, startServer, testEnv, type Client, type Seeded, type TestServer } from './harness';
 
 let server: TestServer;
@@ -237,10 +236,6 @@ test('pengaturan toko, layanan, dan staf tersimpan, dan perangkat lain diberi ta
   const shopBody = { shopName: 'Nama Baru', address: 'Jl. Baru', phone: '0812 3456 7890', timezone: 'Asia/Makassar', noteLang: 'en' };
   const shop = await owner.put(`/settings/branches/${s.branchA}`, shopBody);
   expect(shop.body.shop).toMatchObject({ name: 'Nama Baru', noteLang: 'en', qrisStatic: '' });
-  const pasted = await owner.put(`/settings/branches/${s.branchA}`, { ...shopBody, qrisStatic: `\n${DEMO_QRIS_STATIC}\n` });
-  expect(pasted.body.shop.qrisStatic).toBe(DEMO_QRIS_STATIC);
-  expect((await owner.put(`/settings/branches/${s.branchA}`, { ...shopBody, qrisStatic: '000201010211bukan' })).code).toBe('VALIDATION');
-  expect((await owner.put(`/settings/branches/${s.branchA}`, shopBody)).body.shop.qrisStatic).toBe(DEMO_QRIS_STATIC);
   expect(shop.body.branches.find((b: { id: string }) => b.id === s.branchA)).toMatchObject({ address: 'Jl. Baru', timezone: 'Asia/Makassar' });
 
   const fields = { name: 'Boneka', nameEn: '', unit: 'item', priceRegular: 15000, hoursRegular: 72, priceExpress: null, hoursExpress: null };

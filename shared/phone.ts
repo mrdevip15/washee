@@ -22,6 +22,9 @@ export function isPhone(phone: string): boolean {
   return /^\+?[\d\s().-]+$/.test(phone.trim()) && digits >= 8 && digits <= 15;
 }
 
+/** 6281234567890 menjadi 0812-3456-7890, bentuk yang biasa dibaca orang di sini. */
+export const localPhone = (number: string) => number.replace(/^62/, '0').replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3');
+
 /** Kunci pembanding dua nomor: 0812..., +62 812..., dan 62812... dianggap sama. */
 export const phoneKey = (phone: string) => waNumber(phone) ?? phone.replace(/\D/g, '');
 

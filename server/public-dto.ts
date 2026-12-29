@@ -28,7 +28,7 @@ function reachedOf(order: PublicOrderRow): Partial<Record<Stage, string>> {
   return reached;
 }
 
-export function publicOrderDto(order: PublicOrderRow, qrisStatic = ''): PublicOrderDto {
+export function publicOrderDto(order: PublicOrderRow, qrisStatic = '', paymentLink = false): PublicOrderDto {
   const dto = orderDto(order);
   const { id, tagNo, speed, stage, lines, contents, subtotal, covered, discount, fee, total, promoCode, cover, paid, refunded, receivedAt, dueAt, stageAt, cancelledAt } = dto;
   return {
@@ -36,9 +36,8 @@ export function publicOrderDto(order: PublicOrderRow, qrisStatic = ''): PublicOr
     reached: reachedOf(order),
     // Jemputan milik orang sebelumnya tidak ikut bila pesanannya dipindah ke pelanggan lain.
     trips: order.trips.filter((t) => t.customerId === order.customerId).map(publicTripDto),
-    // QR di nota pelanggan hanya untuk "bayar nanti", atau pesanan lama yang belum punya pilihan.
-    // "Bayar sekarang" tetap di layar kasir. Keduanya kosong setelah sisa tagihan habis.
-    qrisPay: (dto.payMethod === 'qris' && dto.qrisWhen === 'later') || dto.payMethod === null ? dynamicQris(qrisStatic, dueOf(dto)) : '',
+    // Tautan bayar dari nota HP meminta QR untuk sisa tagihan terkini. Lacak biasa mengikuti pilihan kasir.
+    qrisPay: paymentLink || (dto.payMethod === 'qris' && dto.qrisWhen === 'later') || dto.payMethod === null ? dynamicQris(qrisStatic, dueOf(dto)) : '',
   };
 }
 

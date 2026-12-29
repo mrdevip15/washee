@@ -156,12 +156,17 @@ describe('nota', () => {
       track: 'https://example.test/t/abc',
     };
     expect(text('en', 'washing', future)).not.toContain('QRIS');
-    const on = notaText(buildNota({ ...base, qris: true }), 'en');
+    const on = notaText(buildNota({ ...base, qris: 'link' }), 'en');
     expect(on).toContain('QRIS on this receipt');
     expect(on).toContain('Pay with QRIS');
+    const phone = notaText(buildNota({ ...base, qris: 'phone' }), 'en');
+    expect(phone).toContain(`${base.track}/bayar`);
+    expect(phone).toContain('Pay with QRIS');
+    expect(phone).not.toContain('QRIS on this receipt');
+    expect(notaText(buildNota({ ...base, track: null, qris: 'phone' }), 'en')).not.toContain('QRIS');
     expect(on).not.toMatch(/Halo|Diterima|Layanan|Isi cucian|Sisa|Terima kasih|Cuci/);
-    expect(notaText(buildNota({ ...base, qris: true, track: null }), 'en')).not.toContain('tracking link');
-    expect(notaText(buildNota({ ...base, qris: true, order: { ...order('washing', future), paid: 36000 } }), 'en')).not.toContain('QRIS');
+    expect(notaText(buildNota({ ...base, qris: 'link', track: null }), 'en')).not.toContain('tracking link');
+    expect(notaText(buildNota({ ...base, qris: 'link', order: { ...order('washing', future), paid: 36000 } }), 'en')).not.toContain('QRIS');
   });
 
   it('nota demo ditandai di kedua bahasa', () => {

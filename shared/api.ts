@@ -40,6 +40,10 @@ export interface MeDto {
   jobTitle: string;
   role: Role;
   tourSeen: boolean;
+  /** Owner sudah menutup petunjuk letak Pengaturan. */
+  guideSeen: boolean;
+  /** Owner demo yang PIN-nya masih PIN contoh: QRIS dan WhatsApp toko dikunci server sampai PIN-nya diganti. */
+  demoPin: boolean;
 }
 
 export interface BranchDto {
@@ -100,7 +104,7 @@ export interface PersonDto {
 
 export interface BootDto {
   me: MeDto;
-  shop: { name: string; noteLang: Lang; demo: boolean; configRev: number; qrisStatic: string; waGateway: boolean };
+  shop: { name: string; noteLang: Lang; demo: boolean; configRev: number; qrisStatic: string; waGateway: boolean; pricesChecked: boolean };
   branches: BranchDto[];
   services: ServiceDto[];
   rules: RulesDto;
@@ -309,6 +313,21 @@ export interface OrderResultDto {
 }
 
 /** Jawaban Kirim Nota. `link` = WhatsApp belum dipasang di server, jadi perangkat membuka chat sekali. */
+/** `none` belum ditautkan, `lost` pernah tertaut tapi terputus, `down` layanan WhatsApp di server tidak menjawab. */
+export interface WaStatusDto {
+  state: 'connected' | 'lost' | 'none' | 'down';
+  /** Nomor toko, angka saja diawali 62. */
+  phone: string | null;
+}
+
+/** Jawaban saat menyambung. `connected` tanpa kode berarti nomornya ternyata sudah tertaut. */
+export interface WaPairDto extends WaStatusDto {
+  code?: string;
+  image?: string;
+  /** Berapa detik gambar QR-nya masih bisa dipindai. */
+  seconds?: number;
+}
+
 export interface NotaSendDto extends OrderResultDto {
   status: 'sent' | 'already' | 'link';
   text?: string;
