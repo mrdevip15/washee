@@ -20,7 +20,7 @@ export function ReadyTag({ order }: { order: OrderView }) {
   const about = contactKind(order);
   return (
     <Stack spacing={0.5}>
-      <ClaimTag order={order} />
+      <ClaimTag order={order} quiet />
       {customer && number ? (
         <Tip title={t.contact.tip}>
           <Button

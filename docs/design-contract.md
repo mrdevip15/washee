@@ -11,8 +11,9 @@ Pelanggan memakai aplikasinya sendiri di HP mereka.
 | Latar | putih hangat `#fbf7ef`, kertas `#fffdf8`, tinta `#221d2e` |
 | Aksi utama | ungu tinta stempel `#5b3fbf` |
 | Tahap | warna hanya untuk arti: hijau = siap diambil, abu = sudah diambil, tahap lain netral. Merah untuk terlambat. Nama tahap selalu ditulis |
+| Tahap ringkas | bawaan: Masuk, Siap, Diambil. Toko yang membagi kerja per bagian memilih Detail (enam tahap) di Pengaturan |
 | Huruf | satu huruf sans (Figtree, dipasang lokal agar jalan offline); hanya angka keputusan yang besar |
-| Tata letak HP | satu kolom, tombol "Pesanan Baru" dan lima menu (Hari Ini, Papan, Pelanggan, Uang, Pengaturan) tetap di bawah, target sentuh minimal 48 px |
+| Tata letak HP | satu kolom, tombol "Pesanan Baru" dan lima menu (Hari Ini, Lacak, Pelanggan, Uang, Pengaturan) tetap di bawah, target sentuh minimal 48 px |
 | Tablet (700 px ke atas) | menu pindah ke samping (ikon bertulisan), papan tahap jadi kolom tanpa geser samping, daftar kartu dua kolom |
 | Desktop (1100 px ke atas) | sidebar 232 px, papan satu kolom per tahap. Detail pesanan, pelanggan, dan pesanan baru dua kolom: yang dikerjakan di kiri, pendukung di kanan |
 | Satu layar | satu tombol utama; baris bernilai nol disembunyikan; rincian dibuka kalau diminta |
@@ -23,7 +24,7 @@ Pelanggan memakai aplikasinya sendiri di HP mereka.
 | Kode sementara | pesanan offline memakai empat huruf/angka di tempat nomor tag, selalu dengan kata "sementara" |
 | Perlu dicek | satu kartu per perubahan: "Dari perangkat ini" di kiri, "Di server sekarang" di kanan, lalu pilihan. Pilihan yang membuang sesuatu berwarna merah dan bertanya dulu |
 | Uang | tiga subtab: Laporan (Owner), Pengeluaran, Piutang. Laba satu-satunya angka besar; rumus, omzet, dan saldo dibuka kalau perlu |
-| Hari Ini | Owner melihat ringkasan uang hari ini; Admin tidak. Cucian siap punya tombol WhatsApp langsung di bawah tagnya |
+| Hari Ini | urutan baca: yang menunggu dijawab, paling terlambat, siap diambil, lalu uang dan stok di samping. Tiap antrean empat kartu, sisanya dibuka. Kartunya tidak mengulang judul dan tidak menulis "Lunas". Ringkasan uang hanya untuk Owner |
 | Foto | kotak kecil di Detail dan Pesanan Baru, diketuk menjadi besar |
 | Cetak | 58 atau 80 mm, hitam putih, nomor tag paling besar, selebar kertas tanpa terpotong |
 | Pasang aplikasi | kartu di Pengaturan; bila browser tidak mengizinkan, kartunya menjelaskan sebabnya |

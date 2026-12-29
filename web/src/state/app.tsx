@@ -18,6 +18,7 @@ import type { Op } from '../offline/ops';
 import { Outbox, tripCopies, type NewOp } from '../offline/outbox';
 import { project, type Copies, type OrderView, type TripView } from '../offline/project';
 import { useLanguage } from './language';
+import { DetailStagesProvider } from '../ui/stages';
 
 export const deviceDb = new DeviceDb();
 
@@ -357,7 +358,11 @@ export function SessionProvider({ boot, children }: { boot: BootDto; children: R
     };
   }, [boot, branch, lang, now, local, view, online, outbox, call, update, setBoot]);
 
-  return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
+  return (
+    <SessionCtx.Provider value={value}>
+      <DetailStagesProvider value={!!boot.rules.detailStages}>{children}</DetailStagesProvider>
+    </SessionCtx.Provider>
+  );
 }
 
 export function useSession() {

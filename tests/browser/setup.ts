@@ -101,19 +101,16 @@ await step('pesanan pertama: pelanggan baru, foto, dan nomor tag 0001', async ()
 
 await step('server mati selagi halaman terbuka: tahap tetap bisa dipindah, lalu terkirim sendiri', async () => {
   await site.stop();
-  await page.getByRole('button', { name: t.order.markAs(t.stages.washing) }).click();
+  await page.getByRole('button', { name: t.order.markAs(t.stages.ready) }).click();
   await page.getByText(t.sync.barOfflineWaiting(1)).waitFor();
   await site.start();
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.getByText(t.sync.barOfflineWaiting(1)).waitFor({ state: 'detached' });
-  await arrived(async () => (await db.order.findFirstOrThrow()).stage === 'washing');
+  await arrived(async () => (await db.order.findFirstOrThrow()).stage === 'ready');
 });
 
-await step('sampai diambil: kering, setrika, siap, lunas, diambil', async () => {
-  for (const stage of [t.stages.drying, t.stages.ironing, t.stages.ready]) {
-    await page.getByRole('button', { name: t.order.markAs(stage) }).click();
-    await page.getByText(t.events.stageChanged(stage)).waitFor();
-  }
+await step('sampai diambil: siap, lunas, diambil', async () => {
+  await page.getByText(t.events.stageChanged(t.stages.ready)).waitFor();
   await page.getByRole('button', { name: /^Bayar Rp/ }).click();
   await page.getByRole('button', { name: /^Catat .*Rp/ }).click();
   await page.getByText(t.tag.paid, { exact: true }).first().waitFor();

@@ -16,6 +16,12 @@ export type Speed = (typeof SPEEDS)[number];
 export const STAGES = ['received', 'washing', 'drying', 'ironing', 'ready', 'picked_up'] as const;
 export type Stage = (typeof STAGES)[number];
 
+const SIMPLE_STAGES: readonly Stage[] = ['received', 'ready', 'picked_up'];
+/** Tahap yang dipakai toko ini. */
+export const stagesFor = (detail: boolean): readonly Stage[] => (detail ? STAGES : SIMPLE_STAGES);
+/** Di mode ringkas, cuci, kering, dan setrika masih dihitung "Masuk". */
+export const shownStage = (stage: Stage, detail: boolean): Stage => (detail || stage === 'ready' || stage === 'picked_up' ? stage : 'received');
+
 /** Uang sungguhan yang masuk ke atau keluar dari toko. */
 export const PAY_METHODS = ['cash', 'transfer', 'qris'] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];

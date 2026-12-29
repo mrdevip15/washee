@@ -22,7 +22,7 @@ export type Who = (typeof DEMO_ACCOUNTS)[number]['username'];
 
 export const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
 
-export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1' } = {}) {
+export async function startSite(port: number, { build = process.env.WEB_DIR ?? 'build/web', seed = true, host = '127.0.0.1', detail = true } = {}) {
   if (!existsSync(path.join(build, 'sw.js'))) throw new Error(`Belum ada hasil build di ${build}. Jalankan: npm run build:web`);
   // Salinan sendiri, supaya tes bisa memasang "versi baru" tanpa menyentuh hasil build.
   const webDir = temp('web');
@@ -31,6 +31,8 @@ export async function startSite(port: number, { build = process.env.WEB_DIR ?? '
   const url = `http://${host}:${port}`;
   const env = { ...testEnv, origins: [url], trustProxy: 0, photoDir: temp('foto') };
   if (seed) await seedDemo(db, env);
+  // Data demo tersebar di enam tahap, jadi alur tes memakai tampilan Detail kecuali diminta lain.
+  if (seed && detail) await db.shop.update({ where: { id: 1 }, data: { detailStages: true } });
   const errors: string[] = [];
   let server: Server | null = null;
   const start = () =>

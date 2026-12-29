@@ -52,7 +52,6 @@ await step('pesan siap dan pengingat: teks, bahasa, dan catatan "chat dibuka" ya
   const order = await db.order.findFirstOrThrow({ where: { stage: 'ready', customer: { name: 'Pak Bima (contoh)' } } });
   await kasir.go('/');
   // Antrean siap diambil tertutup bila masih ada yang terlambat.
-  await page.getByRole('button', { name: new RegExp(t.today.ready) }).click();
   const card = page.locator('a.tag', { hasText: 'Pak Bima' }).locator('..');
   const link = card.getByRole('link', { name: t.contact.ready });
   const text = async (l: typeof link) => new URL((await l.getAttribute('href'))!).searchParams.get('text')!;

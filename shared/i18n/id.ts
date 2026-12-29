@@ -51,7 +51,7 @@ export const id = {
     crashedHint: 'Data yang sudah tersimpan tetap aman. Muat ulang untuk melanjutkan.',
   },
 
-  nav: { today: 'Hari Ini', board: 'Papan Tahap', boardShort: 'Papan', customers: 'Pelanggan', money: 'Uang', settings: 'Pengaturan', online: 'Online & antar', onlineWaiting: (n: number) => `Online & antar, ${n} menunggu`, newOrder: 'Pesanan Baru', newOrderTip: 'Buat pesanan baru' },
+  nav: { today: 'Hari Ini', board: 'Lacak Laundry', boardShort: 'Lacak', customers: 'Pelanggan', money: 'Uang', settings: 'Pengaturan', online: 'Online & antar', onlineWaiting: (n: number) => `Online & antar, ${n} menunggu`, newOrder: 'Pesanan Baru', newOrderTip: 'Buat pesanan baru' },
 
   welcome: {
     title: 'Selamat datang di Washee',
@@ -179,6 +179,8 @@ export const id = {
   },
 
   today: {
+    showMore: (n: number) => `Lihat ${n} lagi`,
+    showLess: 'Ciutkan',
     title: 'Hari Ini',
     greeting: (date: string, name: string) => `${date} · Halo, ${name}`,
     late: 'Terlambat',
@@ -205,7 +207,7 @@ export const id = {
   },
 
   board: {
-    title: 'Papan Tahap',
+    title: 'Lacak Laundry',
     search: 'Cari nomor tag, nama, atau nomor HP',
     notFound: 'Tidak ada pesanan yang cocok. Pesanan lama ada di halaman pelanggannya.',
     pickStage: 'Pilih tahap',
@@ -332,7 +334,7 @@ export const id = {
     cancel: 'Batalkan pesanan',
     cancelTip: 'Batalkan pesanan ini',
     cancelTitle: (tag: string) => `Batalkan tag ${tag}?`,
-    cancelBody: 'Pesanan keluar dari papan. Pembatalan tercatat atas nama Anda.',
+    cancelBody: 'Pesanan keluar dari daftar kerja. Pembatalan tercatat atas nama Anda.',
     cancelRefund: (amount: string) => `Uang ${amount} yang sudah diterima perlu dikembalikan.`,
     cancelReason: 'Alasan (opsional)',
     cancelReturns: 'Saldo, kg paket, dan jatah promonya kembali sendiri.',
@@ -714,9 +716,12 @@ export const id = {
   },
 
   rules: {
-    title: 'Pesan online, antar-jemput, poin',
-    menuHint: 'Buka tutup pesanan online, ongkos, aturan poin',
-    hint: 'Aturan untuk sisi pelanggan. Pesanan yang sudah ada tidak berubah.',
+    stages: 'Tahap cucian',
+    stagesSimple: 'Ringkas',
+    stagesDetail: 'Detail',
+    title: 'Tahap, pesan online, poin',
+    menuHint: 'Tahap cucian, pesanan online, ongkos, aturan poin',
+    hint: 'Cara toko bekerja dan aturan untuk pelanggan.',
     online: 'Pesan online',
     bookingOpen: 'Terima pesanan online',
     bookingPublic: 'Terima juga dari yang belum punya akun',
@@ -1011,6 +1016,7 @@ export const id = {
   },
 
   flow: {
+    stageIn: 'Masuk',
     online: 'Online',
     edit: 'Ubah',
     back: 'Mundur',
@@ -1188,6 +1194,7 @@ export const id = {
     hello: (name: string) => `Halo, ${name}`,
     stages: { received: 'Sudah diterima toko', washing: 'Sedang dicuci', drying: 'Sedang dikeringkan', ironing: 'Sedang disetrika', ready: 'Siap diambil', picked_up: 'Sudah diambil' },
     steps: { received: 'Diterima toko', washing: 'Dicuci', drying: 'Dikeringkan', ironing: 'Disetrika', ready: 'Siap', picked_up: 'Kembali ke Anda' },
+    working: 'Sedang dikerjakan',
     readyToDeliver: 'Siap diantar',
     delivered: 'Sudah diantar',
     cancelled: 'Pesanan dibatalkan',
@@ -1374,8 +1381,8 @@ export const id = {
     step: (now: number, all: number) => `${now} dari ${all}`,
     tagTitle: 'Setiap cucian punya tag',
     tagBody: 'Pesanan baru langsung dapat nomor. Tulis nomor itu di tag kertas dan tempel di tas cucian supaya tidak tertukar.',
-    boardTitle: 'Geser tag di papan',
-    boardBody: 'Cuci, kering, setrika, siap. Tekan satu tombol setiap selesai satu tahap, dan semua perangkat ikut berubah.',
+    boardTitle: 'Pindahkan tag sekali tekan',
+    boardBody: 'Tekan satu tombol setiap cucian pindah tahap, dan semua perangkat ikut berubah.',
     todayTitle: 'Buka Hari Ini setiap pagi',
     todayBody: 'Di situ terlihat yang terlambat, yang harus selesai hari ini, dan yang tinggal diambil.',
     noteTitle: 'Kabari pelanggan lewat WhatsApp',

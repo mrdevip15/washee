@@ -7,10 +7,12 @@ import { useT } from '../../state/language';
 import { Block } from '../../ui/common';
 import { Remote } from '../../ui/Remote';
 import { numberFont, mutedTag, stageColor } from '../../ui/theme';
+import { useStages } from '../../ui/stages';
 
 function Rows({ rows, empty }: { rows: MoneyRowDto[]; empty: string }) {
   const { f } = useSession();
   const t = useT();
+  const stages = useStages();
   if (!rows.length) return <Typography color="text.secondary">{empty}</Typography>;
   return (
     <Box className="cards">
@@ -26,7 +28,7 @@ function Rows({ rows, empty }: { rows: MoneyRowDto[]; empty: string }) {
             <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
               {t.money.receivedOn(f.date(r.receivedAt))}
             </Typography>
-            <Chip component="span" size="small" variant="outlined" label={r.cancelled ? t.tag.cancelled : t.stages[r.stage]} sx={{ mt: 0.5 }} />
+            <Chip component="span" size="small" variant="outlined" label={r.cancelled ? t.tag.cancelled : stages.names[r.stage]} sx={{ mt: 0.5 }} />
           </Box>
           <b>{f.money(r.amount)}</b>
         </a>

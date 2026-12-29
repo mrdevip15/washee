@@ -12,6 +12,7 @@ import { Art, Block, ConfirmDialog, Tip } from '../ui/common';
 import { Spinner } from '../ui/Screens';
 import { LoadFailed, OrderPage, PublicHead, RequestCard, ShopChat, StaleNote } from './parts';
 import { usePublic } from './state';
+import { DetailStagesProvider } from '../ui/stages';
 
 export function Track({ token }: { token: string }) {
   const { t, lang, suggest } = useLanguage();
@@ -43,6 +44,7 @@ export function Track({ token }: { token: string }) {
   };
   return (
     <>
+      <DetailStagesProvider value={!!shop.detailStages}>
       <Box component="main" sx={{ maxWidth: 560, mx: 'auto', px: 2, py: 2 }}>
         <PublicHead name={shop.name} />
         {failure !== null && <StaleNote />}
@@ -75,6 +77,7 @@ export function Track({ token }: { token: string }) {
           </Block>
         )}
       </Box>
+      </DetailStagesProvider>
       <ConfirmDialog open={asking} title={t.my.cancelTitle} confirmLabel={t.my.cancelRequest} stayLabel={t.common.dontCancel} onClose={() => setAsking(false)} onConfirm={() => void cancel()}>
         {t.my.cancelBody}
       </ConfirmDialog>

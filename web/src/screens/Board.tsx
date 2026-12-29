@@ -1,7 +1,7 @@
 import SearchOutlined from '@mui/icons-material/SearchOutlined';
 import { Box, Chip, InputAdornment, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
 import { useState } from 'react';
-import { STAGES, type Stage } from '../../../shared/domain';
+import type { Stage } from '../../../shared/domain';
 import { dayKey } from '../../../shared/i18n';
 import { phoneKey } from '../../../shared/phone';
 import { tagText, tempCode } from '../../../shared/temp-code';
@@ -12,6 +12,7 @@ import { useT } from '../state/language';
 import { AdvanceButton } from '../ui/AdvanceButton';
 import { ClaimTag } from '../ui/ClaimTag';
 import { stageColor } from '../ui/theme';
+import { useStages } from '../ui/stages';
 
 function Card({ order, compact }: { order: OrderView; compact?: boolean }) {
   return (
@@ -48,13 +49,14 @@ export function Board() {
   const wide = useMediaQuery('(min-width:700px)');
   const [query, setQuery] = useState('');
   const found = useFound(query);
-  const [selected, setSelected] = useState<Stage>(() => STAGES.find((s) => s === tab.get('stage')) ?? 'received');
+  const stages = useStages();
+  const [selected, setSelected] = useState<Stage>(() => stages.list.find((s) => s === tab.get('stage')) ?? 'received');
 
   // Kolom terakhir hanya memuat yang diambil hari ini, supaya papan tidak menumpuk.
   const today = dayKey(now, branch.timezone);
   const inStage = (stage: Stage) =>
     orders
-      .filter((o) => o.stage === stage && !o.cancelledAt && (stage !== 'picked_up' || dayKey(new Date(o.stageAt), branch.timezone) === today))
+      .filter((o) => stages.shown(o.stage) === stage && !o.cancelledAt && (stage !== 'picked_up' || dayKey(new Date(o.stageAt), branch.timezone) === today))
       .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
   const select = (stage: Stage) => {
@@ -89,13 +91,13 @@ export function Board() {
           )}
         </Box>
       ) : wide ? (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', lg: 'repeat(6, minmax(0, 1fr))' }, gap: 1.5, pb: 2, alignItems: 'start' }}>
-          {STAGES.map((stage) => {
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', lg: `repeat(${stages.list.length}, minmax(0, 1fr))` }, gap: 1.5, pb: 2, alignItems: 'start' }}>
+          {stages.list.map((stage) => {
             const list = inStage(stage);
             return (
-              <Box key={stage} component="section" aria-label={t.stages[stage]}>
+              <Box key={stage} component="section" aria-label={stages.names[stage]}>
                 <Box sx={{ bgcolor: stageColor[stage], borderRadius: 2, px: 1.5, py: 1, mb: 1.25, display: 'flex', justifyContent: 'space-between' }}>
-                  <Typography variant="h2">{t.stages[stage]}</Typography>
+                  <Typography variant="h2">{stages.names[stage]}</Typography>
                   <Typography variant="h2" component="span">
                     {list.length}
                   </Typography>
@@ -113,13 +115,13 @@ export function Board() {
       ) : (
         <>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, mb: 2 }} role="group" aria-label={t.board.pickStage}>
-            {STAGES.map((stage) => (
+            {stages.list.map((stage) => (
               <Chip
                 key={stage}
                 clickable
                 onClick={() => select(stage)}
                 aria-pressed={stage === selected}
-                label={`${t.stages[stage]} ${inStage(stage).length}`}
+                label={`${stages.names[stage]} ${inStage(stage).length}`}
                 sx={{
                   height: 48,
                   borderRadius: 2,
@@ -136,7 +138,7 @@ export function Board() {
             {inStage(selected).map((o) => (
               <Card key={o.id} order={o} />
             ))}
-            {inStage(selected).length === 0 && <Typography color="text.secondary">{t.board.emptyStage(t.stages[selected])}</Typography>}
+            {inStage(selected).length === 0 && <Typography color="text.secondary">{t.board.emptyStage(stages.names[selected])}</Typography>}
           </Stack>
         </>
       )}

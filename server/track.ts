@@ -62,7 +62,7 @@ async function open(db: Db, token: string, ip: string, now: Date) {
 export async function trackDto(db: Db, token: string, ip: string, now = new Date()): Promise<TrackDto> {
   const { order, booking } = await open(db, token, ip, now);
   const shop = await db.shop.findUniqueOrThrow({ where: { id: 1 } });
-  const base = { shop: { name: shop.name, demo: shop.demo, lang: shop.noteLang }, now: now.toISOString() };
+  const base = { shop: { name: shop.name, demo: shop.demo, lang: shop.noteLang, detailStages: shop.detailStages }, now: now.toISOString() };
   if (order) {
     // Nama yang ditulis pengirimnya sendiri: formulir umum tidak boleh menjadi cara mencari nama pemilik sebuah nomor.
     const customerName = order.booking?.source === 'public' ? order.booking.name : order.customer.name;

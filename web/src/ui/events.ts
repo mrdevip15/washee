@@ -4,7 +4,7 @@ import { GARMENTS } from '../../../shared/domain';
 import type { Dictionary, Formatters } from '../../../shared/i18n';
 import type { EventView } from '../offline/project';
 
-export function eventText(e: EventView, t: Dictionary, f: Formatters): string {
+export function eventText(e: EventView, t: Dictionary, f: Formatters, stageNames: Dictionary['stages'] = t.stages): string {
   switch (e.kind) {
     case 'created':
       return e.data.pieces ? t.events.createdPieces(t.pieces(e.data.pieces)) : t.events.created;
@@ -21,7 +21,7 @@ export function eventText(e: EventView, t: Dictionary, f: Formatters): string {
       return t.events.contentsEdited([...counts, ...(othersNote ? [t.events.othersNoteChanged(...othersNote)] : [])].join(', '));
     }
     case 'stage_changed':
-      return t.events.stageChanged(t.stages[e.data.to]);
+      return t.events.stageChanged(stageNames[e.data.to]);
     case 'paid':
       return t.events.paid(t.payMethods[e.data.method], f.money(e.data.amount));
     case 'refunded':

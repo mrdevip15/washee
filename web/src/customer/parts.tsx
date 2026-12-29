@@ -7,7 +7,7 @@ import QrCode2Outlined from '@mui/icons-material/QrCode2Outlined';
 import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import type { BranchDto, PublicBookingDto, PublicOrderDto, PublicTripDto } from '../../../shared/api';
-import { STAGES } from '../../../shared/domain';
+import { shownStage } from '../../../shared/domain';
 import { localName, type Dictionary, type Formatters } from '../../../shared/i18n';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { buildNota, isLate } from '../../../shared/nota';
@@ -22,18 +22,19 @@ import { Notice } from '../ui/Screens';
 import { TagStub } from '../ui/TagStub';
 import { stampPurple } from '../ui/theme';
 import { ChatButton } from '../ui/WhatsAppButton';
+import { useStages } from '../ui/stages';
 
 export const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 
 const deliveryOf = (order: PublicOrderDto) => order.trips.findLast((x) => x.kind === 'delivery' && x.status !== 'cancelled' && x.status !== 'asked');
 
 /** Keadaan cucian sekarang dalam kata-kata pemiliknya. */
-export function stageText(order: PublicOrderDto, t: Dictionary): string {
+export function stageText(order: PublicOrderDto, t: Dictionary, detail: boolean): string {
   if (order.cancelledAt) return t.my.cancelled;
   const delivery = deliveryOf(order);
   if (order.stage === 'ready' && delivery) return delivery.status === 'on_way' ? t.my.tripStatuses.on_way : t.my.readyToDeliver;
   if (order.stage === 'picked_up' && delivery?.status === 'done') return t.my.delivered;
-  return t.my.stages[order.stage];
+  return !detail && shownStage(order.stage, detail) === 'received' ? t.my.working : t.my.stages[order.stage];
 }
 
 const summaryOf = (order: PublicOrderDto, t: Dictionary, f: Formatters, lang: 'id' | 'en') => order.lines.map((l) => `${f.qty(l.qtyCenti)} ${t.units[l.unit]} ${localName(l, lang)}`).join(' · ');
@@ -44,12 +45,13 @@ export function OrderTag({ order, f, now }: { order: PublicOrderDto; f: Formatte
   const due = dueOf(order);
   const back = owedBackOf(order);
   const open = !order.cancelledAt && order.stage !== 'ready' && order.stage !== 'picked_up';
+  const { detail } = useStages();
   return (
     <a className="tag" href={`#/order/${order.id}`}>
       <TagStub order={order} />
       <Box component="span" sx={{ display: 'block', p: 1.25, minWidth: 0 }}>
         <Typography component="span" sx={{ display: 'block', fontWeight: 800 }}>
-          {stageText(order, t)}
+          {stageText(order, t, detail)}
         </Typography>
         <Typography component="span" noWrap variant="body2" color="text.secondary" sx={{ display: 'block' }}>
           {summaryOf(order, t, f, lang)}
@@ -70,17 +72,18 @@ export function OrderTag({ order, f, now }: { order: PublicOrderDto; f: Formatte
 /** Perjalanan cucian sebagai tali tag: simpul yang sudah dilewati berwarna tahapnya. */
 function Steps({ order, f, now }: { order: PublicOrderDto; f: Formatters; now: Date }) {
   const t = useT();
-  const at = STAGES.indexOf(order.stage);
+  const { detail, list, shown } = useStages();
+  const at = list.indexOf(shown(order.stage));
   return (
     <ol className="steps" aria-label={t.my.progress}>
-      {STAGES.map((stage, i) => {
+      {list.map((stage, i) => {
         const reached = order.reached[stage];
         return (
           <li key={stage} className={i < at ? 'passed' : undefined} aria-current={i === at ? 'step' : undefined}>
             <span className="step-knot" aria-hidden style={{ background: i <= at ? (stage === 'ready' ? '#1f6b35' : stampPurple) : undefined }} />
             <span>
               <Typography component="span" sx={{ display: 'block', fontWeight: i === at ? 800 : 500, color: i <= at ? 'text.primary' : 'text.secondary' }}>
-                {t.my.steps[stage]}
+                {!detail && stage === 'received' && i === at ? t.my.working : t.my.steps[stage]}
               </Typography>
               {reached && i <= at && (
                 <Typography component="span" variant="body2" color="text.secondary">
@@ -164,13 +167,14 @@ export function OrderPage({ order, shop, branch, customerName, f, now, actions, 
   const { print, content } = usePrintNota(nota, lang, 80, svg);
   const finished = order.stage === 'ready' || order.stage === 'picked_up';
   const active = !order.cancelledAt;
+  const { detail } = useStages();
   return (
     <>
       <div className="tag">
         <TagStub order={order} />
         <Box sx={{ p: 1.5, minWidth: 0 }}>
           <Typography variant="h2" component="p">
-            {stageText(order, t)}
+            {stageText(order, t, detail)}
           </Typography>
           {active && !finished && <Typography sx={{ mt: 0.5 }}>{isLate(order, now) ? t.my.late : t.my.readyBy(f.when(order.dueAt, now))}</Typography>}
           {active && order.stage === 'ready' && !deliveryOf(order) && <Typography sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>{t.my.collectAt(branch.address)}</Typography>}

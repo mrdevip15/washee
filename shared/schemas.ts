@@ -241,6 +241,8 @@ export const rulesSchema = z.strictObject({
   bookingOpen: z.boolean(),
   bookingPublic: z.boolean(),
   tripFee: rupiah,
+  /** Tidak dikirim = tidak diubah. */
+  detailStages: z.boolean().optional(),
 });
 
 const schedule = { day: day.nullable(), slot: z.enum(SLOTS).nullable() };

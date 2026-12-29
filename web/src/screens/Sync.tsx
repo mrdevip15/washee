@@ -20,6 +20,7 @@ import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
 import { Block, ConfirmDialog, IconAction, Tip } from '../ui/common';
+import { useStages } from '../ui/stages';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 
@@ -27,6 +28,7 @@ const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', b
 function useOpText() {
   const { f, order } = useSession();
   const t = useT();
+  const stages = useStages();
   return (op: Op): string => {
     const known = order(op.orderId);
     const tag = tagText({ id: op.orderId, tagNo: known?.tagNo ?? null });
@@ -36,7 +38,7 @@ function useOpText() {
       case 'update':
         return t.sync.op.update(tag);
       case 'stage':
-        return t.sync.op.stage(tag, t.stages[op.body.to]);
+        return t.sync.op.stage(tag, stages.names[op.body.to]);
       case 'pay':
         return t.sync.op.pay(tag, f.money(op.body.amount), t.payMethods[op.body.method]);
       case 'refund':
@@ -99,6 +101,7 @@ function Versions({ rows, mine, theirs }: { rows: { label: string; mine: ReactNo
 
 function useDecision(op: Op, server: OrderView | undefined): { reason: string; versions?: ReactNode; choices: Choice[] } {
   const { boot, f, now, outbox, order, customer, trips, ops } = useSession();
+  const stages = useStages();
   const { t, lang } = useLanguage();
   const code = op.code ?? 'INTERNAL';
   const again: Choice = { label: t.sync.tryAgain, tip: t.sync.tryAgainTip, icon: <ReplayOutlined />, run: () => outbox.retry(op) };
@@ -207,18 +210,18 @@ function useDecision(op: Op, server: OrderView | undefined): { reason: string; v
         rows={[
           {
             label: t.order.stageList,
-            mine: `${t.stages[op.body.to]}\n${op.byName} · ${f.when(op.shownAt, now)}`,
-            theirs: server.cancelledAt ? t.tag.cancelled : `${t.stages[server.stage]}\n${server.events.findLast((e) => e.kind === 'stage_changed')?.by ?? ''} · ${f.when(server.stageAt, now)}`,
+            mine: `${stages.names[op.body.to]}\n${op.byName} · ${f.when(op.shownAt, now)}`,
+            theirs: server.cancelledAt ? t.tag.cancelled : `${stages.names[server.stage]}\n${server.events.findLast((e) => e.kind === 'stage_changed')?.by ?? ''} · ${f.when(server.stageAt, now)}`,
           },
         ]}
       />
     );
-    const leave: Choice = { label: t.sync.keepStage(server.cancelledAt ? t.tag.cancelled : t.stages[server.stage]), tip: t.sync.discardTip, icon: <CheckRounded />, run: () => outbox.discard(op) };
+    const leave: Choice = { label: t.sync.keepStage(server.cancelledAt ? t.tag.cancelled : stages.names[server.stage]), tip: t.sync.discardTip, icon: <CheckRounded />, run: () => outbox.discard(op) };
     if (server.cancelledAt) return { reason: t.errors.ORDER_CLOSED, versions, choices: [leave] };
     return {
       reason: t.sync.stageReason,
       versions,
-      choices: [leave, { label: t.sync.moveStage(t.stages[op.body.to]), tip: t.board.moveTip(tagText(server), t.stages[op.body.to]), icon: <ReplayOutlined />, run: () => outbox.retry(op, { body: { from: server.stage, to: op.body.to } }) }],
+      choices: [leave, { label: t.sync.moveStage(stages.names[op.body.to]), tip: t.board.moveTip(tagText(server), stages.names[op.body.to]), icon: <ReplayOutlined />, run: () => outbox.retry(op, { body: { from: server.stage, to: op.body.to } }) }],
     };
   }
 

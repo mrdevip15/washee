@@ -5,6 +5,7 @@ import { formatters, type Formatters } from '../../../shared/i18n';
 import { api, failedWith } from '../lib/api';
 import { usePolling } from '../lib/poll';
 import { useLanguage } from '../state/language';
+import { DetailStagesProvider } from '../ui/stages';
 
 type Phase = { kind: 'loading' } | { kind: 'unreachable' } | { kind: 'guest'; ended: boolean } | { kind: 'mine'; my: MyDto };
 
@@ -104,7 +105,11 @@ export function CustomerProvider({ children }: { children: ReactNode }) {
     if (phase.kind === 'mine' || phase.kind === 'unreachable') void load();
   });
   const value = useMemo<Customer>(() => ({ phase, stale, load, enter, logout, act, older, loadOlder }), [phase, stale, load, enter, logout, act, older, loadOlder]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <DetailStagesProvider value={phase.kind === 'mine' && !!phase.my.rules.detailStages}>{children}</DetailStagesProvider>
+    </Ctx.Provider>
+  );
 }
 
 export function useCustomer(): Customer {

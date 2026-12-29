@@ -13,7 +13,7 @@ import WhatsApp from '@mui/icons-material/WhatsApp';
 import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { calendarDays } from '../../../shared/days';
-import { countPieces, isOpenTrip, STAGES } from '../../../shared/domain';
+import { countPieces, isOpenTrip } from '../../../shared/domain';
 import { localName } from '../../../shared/i18n';
 import { dueOf, owedBackOf } from '../../../shared/money';
 import { contentsRows, isLate, lastContact } from '../../../shared/nota';
@@ -35,6 +35,7 @@ import { TrackLink } from '../ui/TrackLink';
 import { TripCard } from '../ui/TripCard';
 import { TripDialog } from '../ui/TripDialog';
 import { MessageDialog, NotaDialog, PayDialog, RefundDialog } from './OrderDialogs';
+import { useStages } from '../ui/stages';
 
 const card = { bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 2 } as const;
 const dashed = { borderTop: '2px dashed', borderColor: 'divider', pt: 1, mt: 1 } as const;
@@ -42,6 +43,7 @@ const dashed = { borderTop: '2px dashed', borderColor: 'divider', pt: 1, mt: 1 }
 export function OrderDetail({ order }: { order: OrderView }) {
   const { customer: findCustomer, branch, trips, f, now, ops, online, save, refresh } = useSession();
   const { t, lang } = useLanguage();
+  const stages = useStages();
   const { notify, notifyError } = useToast();
   const { move, busy } = useMove();
   const [dialog, setDialog] = useState<'pay' | 'refund' | 'nota' | 'message' | 'cancel' | 'trip' | null>(null);
@@ -56,8 +58,8 @@ export function OrderDetail({ order }: { order: OrderView }) {
   }, [order.stage]);
 
   const customer = findCustomer(order.customerId);
-  const index = STAGES.indexOf(order.stage);
-  const previousStage = STAGES[index - 1];
+  const index = stages.list.indexOf(stages.shown(order.stage));
+  const previousStage = stages.previous(order.stage);
   const due = dueOf(order);
   const back = owedBackOf(order);
   const active = !order.cancelledAt;
@@ -77,7 +79,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
   const noteFirst = fresh && !noteSent && order.stage === 'received';
   const nextStep = !active
     ? null
-    : order.stage === 'ironing'
+    : stages.next(order.stage) === 'ready'
       ? t.flow.afterReady
       : order.stage === 'ready' && contacted
         ? due > 0
@@ -90,7 +92,7 @@ export function OrderDetail({ order }: { order: OrderView }) {
   const eventRow = (e: (typeof events)[number]) => (
     <Box key={e.id} sx={{ mb: 1 }}>
       <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
-        {eventText(e, t, f)}
+        {eventText(e, t, f, stages.detail ? undefined : { ...t.stages, received: t.flow.stageIn })}
       </Typography>
       <Typography variant="caption" color="text.secondary">
         {traceText(e, t, f, now)}
@@ -199,11 +201,11 @@ export function OrderDetail({ order }: { order: OrderView }) {
         </Alert>
       )}
 
-      <Box component="ol" aria-label={t.order.stageList} sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 0.5, p: 0, my: 2, listStyle: 'none' }}>
-        {STAGES.map((s, i) => (
+      <Box component="ol" aria-label={t.order.stageList} sx={{ display: 'grid', gridTemplateColumns: `repeat(${stages.list.length}, minmax(0, 1fr))`, gap: 0.5, p: 0, my: 2, listStyle: 'none' }}>
+        {stages.list.map((s, i) => (
           <Box component="li" key={s} aria-current={i === index ? 'step' : undefined} sx={{ textAlign: 'center' }}>
             <Box sx={{ height: i === index ? 10 : 6, mt: i === index ? 0 : '2px', borderRadius: 5, bgcolor: i > index ? 'divider' : order.stage === 'ready' || order.stage === 'picked_up' ? 'success.main' : 'primary.main', opacity: i < index ? 0.4 : 1 }} />
-            <Typography sx={{ fontSize: '0.72rem', lineHeight: 1.25, mt: 0.25, fontWeight: i === index ? 800 : 500 }}>{t.stages[s]}</Typography>
+            <Typography sx={{ fontSize: '0.72rem', lineHeight: 1.25, mt: 0.25, fontWeight: i === index ? 800 : 500 }}>{stages.names[s]}</Typography>
           </Box>
         ))}
       </Box>
@@ -211,8 +213,8 @@ export function OrderDetail({ order }: { order: OrderView }) {
       {active && (
         <Stack direction="row" spacing={1}>
           {previousStage && (
-            <Tip title={t.order.backTo(t.stages[previousStage])}>
-              <Button variant="outlined" startIcon={<Undo />} aria-label={t.order.backTo(t.stages[previousStage])} onClick={() => void move(order, previousStage)} disabled={busy} sx={{ flex: '0 0 auto', minHeight: 56, borderColor: 'divider', color: 'text.secondary' }}>
+            <Tip title={t.order.backTo(stages.names[previousStage])}>
+              <Button variant="outlined" startIcon={<Undo />} aria-label={t.order.backTo(stages.names[previousStage])} onClick={() => void move(order, previousStage)} disabled={busy} sx={{ flex: '0 0 auto', minHeight: 56, borderColor: 'divider', color: 'text.secondary' }}>
                 {t.flow.back}
               </Button>
             </Tip>

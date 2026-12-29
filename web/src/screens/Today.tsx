@@ -100,9 +100,30 @@ function Cards({ orders, tag }: { orders: OrderView[]; tag?: (order: OrderView) 
   return (
     <Box sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 290px), 1fr))' }}>
       {orders.map((o) => (
-        <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} />}</div>
+        <div key={o.id}>{tag ? tag(o) : <ClaimTag order={o} quiet />}</div>
       ))}
     </Box>
+  );
+}
+
+/** Cukup untuk dikerjakan sekarang; sisanya dibuka kalau diminta. */
+const FIRST = 4;
+
+function Queue({ title, orders, tag }: { title: string; orders: OrderView[]; tag?: (order: OrderView) => ReactNode }) {
+  const t = useT();
+  const [all, setAll] = useState(false);
+  const hidden = orders.length - FIRST;
+  return (
+    <Block title={t.today.section(title, orders.length)}>
+      <Cards orders={all ? orders : orders.slice(0, FIRST)} tag={tag} />
+      {hidden > 0 && (
+        <Tip title={title}>
+          <Button fullWidth endIcon={all ? <ExpandLess /> : <ExpandMore />} onClick={() => setAll(!all)} aria-expanded={all} sx={{ mt: 1, minHeight: 48 }}>
+            {all ? t.today.showLess : t.today.showMore(hidden)}
+          </Button>
+        </Tip>
+      )}
+    </Block>
   );
 }
 
@@ -121,8 +142,6 @@ export function Today() {
     { id: 'ready', title: t.today.ready, orders: ready, tag: (o: OrderView) => <ReadyTag order={o} /> },
     { id: 'due', title: t.today.dueToday, orders: dueToday },
   ].filter((q) => q.orders.length > 0);
-  const [primary, ...rest] = queues;
-  const [extra, setExtra] = useState<string | null>(null);
 
   return (
     <Box sx={{ maxWidth: 1080, mx: 'auto' }}>
@@ -146,41 +165,19 @@ export function Today() {
           <Typography color="text.secondary">{t.today.emptyHint}</Typography>
         </Box>
       ) : (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 320px' }, gridTemplateAreas: { xs: '"online" "queue" "more"', lg: '"queue online" "queue more"' }, gridTemplateRows: { lg: 'auto 1fr' }, columnGap: 3, alignItems: 'start' }}>
-          <Box sx={{ gridArea: 'online', minWidth: 0 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 320px' }, gridTemplateAreas: { xs: '"online" "queue" "more"', lg: '"online more" "queue more"' }, gridTemplateRows: { lg: 'auto 1fr' }, columnGap: 3, alignItems: 'start' }}>
+          {/* Ada orang yang menunggu jawaban, jadi ini paling atas. */}
+          <Box sx={{ gridArea: 'online', minWidth: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', columnGap: 1.25 }}>
             <OnlineToday today={today} />
           </Box>
-          <Box sx={{ gridArea: 'queue', minWidth: 0, '& > section': { mt: { lg: 1 } } }}>
-          {primary ? (
-            <Block title={t.today.section(primary.title, primary.orders.length)}>
-              <Cards orders={primary.orders} tag={primary.tag} />
-            </Block>
-          ) : (
-            <Typography color="text.secondary" sx={{ mt: 2 }}>
-              {t.today.clear}
-            </Typography>
-          )}
-          {rest.map((q) => (
-            <Box key={q.id} sx={{ mt: 1.5 }}>
-              <Tip title={q.title}>
-                <Button
-                  fullWidth
-                  variant="outlined"
-                  endIcon={extra === q.id ? <ExpandLess /> : <ExpandMore />}
-                  onClick={() => setExtra(extra === q.id ? null : q.id)}
-                  aria-expanded={extra === q.id}
-                  sx={{ justifyContent: 'space-between', minHeight: 48, textTransform: 'none', color: 'text.primary' }}
-                >
-                  {t.today.section(q.title, q.orders.length)}
-                </Button>
-              </Tip>
-              {extra === q.id && (
-                <Box sx={{ mt: 1.25 }}>
-                  <Cards orders={q.orders} tag={q.tag} />
-                </Box>
-              )}
-            </Box>
-          ))}
+          <Box sx={{ gridArea: 'queue', minWidth: 0 }}>
+            {queues.length ? (
+              queues.map((q) => <Queue key={q.id} title={q.title} orders={q.orders} tag={q.tag} />)
+            ) : (
+              <Typography color="text.secondary" sx={{ mt: 2 }}>
+                {t.today.clear}
+              </Typography>
+            )}
           </Box>
           <Box sx={{ gridArea: 'more', minWidth: 0, mt: { xs: 2, lg: 0 } }}>
             {unpaid > 0 && (

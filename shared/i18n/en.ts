@@ -52,7 +52,7 @@ export const en: Dictionary = {
     crashedHint: 'Everything already saved is safe. Reload to continue.',
   },
 
-  nav: { today: 'Today', board: 'Stage Board', boardShort: 'Board', customers: 'Customers', money: 'Money', settings: 'Settings', online: 'Online & delivery', onlineWaiting: (n) => `Online & delivery, ${n} waiting`, newOrder: 'New Order', newOrderTip: 'Create a new order' },
+  nav: { today: 'Today', board: 'Track Laundry', boardShort: 'Track', customers: 'Customers', money: 'Money', settings: 'Settings', online: 'Online & delivery', onlineWaiting: (n) => `Online & delivery, ${n} waiting`, newOrder: 'New Order', newOrderTip: 'Create a new order' },
 
   welcome: {
     title: 'Welcome to Washee',
@@ -180,6 +180,8 @@ export const en: Dictionary = {
   },
 
   today: {
+    showMore: (n: number) => `Show ${n} more`,
+    showLess: 'Show less',
     title: 'Today',
     greeting: (date, name) => `${date} · Hi, ${name}`,
     late: 'Late',
@@ -206,7 +208,7 @@ export const en: Dictionary = {
   },
 
   board: {
-    title: 'Stage Board',
+    title: 'Track Laundry',
     search: 'Find a tag number, name, or phone number',
     notFound: 'No matching orders. Older orders are on the customer’s page.',
     pickStage: 'Choose a stage',
@@ -333,7 +335,7 @@ export const en: Dictionary = {
     cancel: 'Cancel order',
     cancelTip: 'Cancel this order',
     cancelTitle: (tag) => `Cancel tag ${tag}?`,
-    cancelBody: 'The order leaves the board. The cancellation is recorded under your name.',
+    cancelBody: 'The order leaves the work list. The cancellation is recorded under your name.',
     cancelRefund: (amount) => `The ${amount} already received needs to be returned.`,
     cancelReason: 'Reason (optional)',
     cancelReturns: 'Balance, package kg, and the promo use go back on their own.',
@@ -715,9 +717,12 @@ export const en: Dictionary = {
   },
 
   rules: {
-    title: 'Online booking, delivery, points',
-    menuHint: 'Open or close online booking, fees, points',
-    hint: 'Rules for the customer side. Existing orders don’t change.',
+    stages: 'Laundry stages',
+    stagesSimple: 'Simple',
+    stagesDetail: 'Detailed',
+    title: 'Stages, online booking, points',
+    menuHint: 'Laundry stages, online booking, fees, points',
+    hint: 'How the shop works and the rules for customers.',
     online: 'Online booking',
     bookingOpen: 'Accept online bookings',
     bookingPublic: 'Also from people without an account',
@@ -1012,6 +1017,7 @@ export const en: Dictionary = {
   },
 
   flow: {
+    stageIn: 'In',
     online: 'Online',
     edit: 'Edit',
     back: 'Back',
@@ -1188,6 +1194,7 @@ export const en: Dictionary = {
     hello: (name) => `Hi, ${name}`,
     stages: { received: 'Received at the shop', washing: 'Being washed', drying: 'Being dried', ironing: 'Being ironed', ready: 'Ready for pickup', picked_up: 'Picked up' },
     steps: { received: 'Received', washing: 'Washed', drying: 'Dried', ironing: 'Ironed', ready: 'Ready', picked_up: 'Back with you' },
+    working: 'In progress',
     readyToDeliver: 'Ready for delivery',
     delivered: 'Delivered',
     cancelled: 'Order cancelled',
@@ -1374,8 +1381,8 @@ export const en: Dictionary = {
     step: (now, all) => `${now} of ${all}`,
     tagTitle: 'Every load gets a tag',
     tagBody: 'A new order gets its number right away. Write it on a paper tag and attach it to the bag so nothing gets mixed up.',
-    boardTitle: 'Move tags across the board',
-    boardBody: 'Wash, dry, iron, ready. Press one button when a stage is done, and every device updates.',
+    boardTitle: 'Move tags with one press',
+    boardBody: 'Press one button when an order moves on, and every device updates.',
     todayTitle: 'Start each day with Today',
     todayBody: 'It shows what’s late, what must be finished today, and what’s waiting for pickup.',
     noteTitle: 'Keep customers posted on WhatsApp',

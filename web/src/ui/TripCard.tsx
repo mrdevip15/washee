@@ -23,6 +23,7 @@ import { useToast } from '../state/toast';
 import { ConfirmDialog, IconAction, Tip } from './common';
 import { TripDialog } from './TripDialog';
 import { ChatButton } from './WhatsAppButton';
+import { useStages } from './stages';
 
 /** Mencatat status kurir; tanpa sambungan pun tersimpan dulu di perangkat. */
 export function useTripMove() {
@@ -49,6 +50,7 @@ export function useTripMove() {
 export function TripCard({ trip, bare }: { trip: TripView; bare?: boolean }) {
   const { boot, branch, bookings, order: findOrder, f, now, online } = useSession();
   const t = useT();
+  const stages = useStages();
   const { move, busy } = useTripMove();
   const [dialog, setDialog] = useState<'plan' | 'failed' | 'cancel' | 'done' | null>(null);
   const [reason, setReason] = useState('');
@@ -115,7 +117,7 @@ export function TripCard({ trip, bare }: { trip: TripView; bare?: boolean }) {
         </Typography>
       )}
       {status === 'failed' && lastNote && <Alert severity="warning" sx={{ mt: 1 }}>{lastNote}</Alert>}
-      {waitsForLaundry && open && <Alert severity="info" sx={{ mt: 1 }}>{order ? t.trip.notReady(t.stages[order.stage]) : t.trip.notWeighed}</Alert>}
+      {waitsForLaundry && open && <Alert severity="info" sx={{ mt: 1 }}>{order ? t.trip.notReady(stages.names[order.stage]) : t.trip.notWeighed}</Alert>}
       {kind === 'delivery' && open && order && due > 0 && (
         <Alert severity="warning" sx={{ mt: 1 }}>
           {t.trip.collect} <b>{f.money(due)}</b>

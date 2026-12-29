@@ -15,7 +15,7 @@ Tangkapan layar HP dari demo. QR pembayaran ditutup supaya tidak bisa dipindai.
 
 <p>
 <img src="docs/demo/01-hari-ini.png" width="180" alt="Hari ini">
-<img src="docs/demo/02-papan.png" width="180" alt="Papan tahap">
+<img src="docs/demo/02-papan.png" width="180" alt="Lacak Laundry">
 <img src="docs/demo/03-pesanan.png" width="180" alt="Pesanan">
 <img src="docs/demo/04-nota-qris.png" width="180" alt="Kirim nota">
 <img src="docs/demo/05-pelanggan.png" width="180" alt="Halaman pelanggan">

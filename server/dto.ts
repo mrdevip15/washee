@@ -177,7 +177,7 @@ export const tripDto = (trip: TripRow): TripDto => ({
   version: trip.version,
 });
 
-export const rulesDto = ({ pointsEvery, pointValue, redeemMin, bookingOpen, bookingPublic, tripFee }: RulesDto): RulesDto => ({ pointsEvery, pointValue, redeemMin, bookingOpen, bookingPublic, tripFee });
+export const rulesDto = ({ pointsEvery, pointValue, redeemMin, bookingOpen, bookingPublic, tripFee, detailStages }: RulesDto): RulesDto => ({ pointsEvery, pointValue, redeemMin, bookingOpen, bookingPublic, tripFee, detailStages });
 
 export const promoDto = (p: PromoDto): PromoDto => ({
   id: p.id,

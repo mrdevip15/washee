@@ -60,6 +60,7 @@ export interface RulesDto {
   bookingOpen: boolean;
   bookingPublic: boolean;
   tripFee: number;
+  detailStages: boolean;
 }
 
 export interface PromoDto extends PromoRule {
@@ -552,7 +553,7 @@ export interface PublicShopDto {
 
 /** Isi link lacak: satu pesanan, atau permintaan yang belum menjadi pesanan. */
 export interface TrackDto {
-  shop: { name: string; demo: boolean; lang: Lang };
+  shop: { name: string; demo: boolean; lang: Lang; detailStages: boolean };
   branch: BranchDto;
   customerName: string;
   order: PublicOrderDto | null;
