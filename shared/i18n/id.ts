@@ -205,6 +205,12 @@ export const id = {
   },
 
   today: {
+    lateShort: 'Telat',
+    radar: 'Radar tenggat',
+    onTime: 'Semua cucian tepat waktu',
+    readyCount: (n: number) => `${n} cucian siap diambil`,
+    noneDue: 'Tak ada cucian jatuh tempo',
+    noneDueHint: 'Pilih hari lain untuk melihat antrean.',
     showMore: (n: number) => `Lihat ${n} lagi`,
     showLess: 'Ciutkan',
     title: 'Hari Ini',
@@ -248,6 +254,10 @@ export const id = {
 
   board: {
     title: 'Lacak Laundry',
+    sub: 'Cari pesanan, atau tekan panah untuk memindahkan tahapnya.',
+    searchWide: 'Cari tag, nama, atau nomor',
+    searchWideName: 'Cari nama atau nomor',
+    jump: (stage: string, n: number) => `Ke tahap ${stage}, ${n} cucian`,
     search: 'Cari',
     pickStage: 'Pilih tahap',
     empty: 'Kosong',
@@ -293,6 +303,15 @@ export const id = {
 
   orderForm: {
     newTitle: 'Pesanan Baru',
+    inShop: 'Pesanan di toko',
+    laundry: 'Cucian',
+    pay: 'Bayar',
+    summary: 'Ringkasan pesanan',
+    noCustomer: 'Pelanggan belum dipilih',
+    changeCustomer: 'Ganti pelanggan',
+    ready: 'Selesai',
+    saveHere: 'Simpan di perangkat',
+    tagLater: 'Nomor tag menyusul saat tersambung.',
     editTitle: (who: string) => `Ubah ${who}`,
     customer: 'Pelanggan',
     searchCustomer: 'Nama atau nomor HP',
@@ -1558,6 +1577,21 @@ export const id = {
 
   settings: {
     title: 'Pengaturan',
+    groups: {
+      label: 'Kategori pengaturan',
+      shop: 'Toko',
+      shopHint: 'Profil, pembayaran, kontak',
+      work: 'Operasional',
+      workHint: 'Layanan, tahap, promo',
+      stagesHint: 'Tiga tahap ringkas, atau enam tahap.',
+      tagsHint: 'Nomor di kartu, nota, dan tag kertas.',
+      access: 'Akun & akses',
+      accessHint: 'Staf, PIN, bahasa',
+      accessHintStaff: 'PIN dan bahasa',
+      pinHint: 'Hanya untuk akun Anda sendiri.',
+      device: 'Perangkat & bantuan',
+      deviceHint: 'Sinkronisasi, pasang, tur',
+    },
     shop: 'Profil toko',
     shopHint: 'Nama, alamat, nomor toko',
     services: 'Layanan dan harga',
@@ -1616,6 +1650,8 @@ export const id = {
 
   qris: {
     title: 'QRIS toko',
+    active: 'Aktif',
+    oldStays: 'QRIS lama masih aktif.',
     hint: 'Pelanggan scan ini untuk bayar.',
     notSet: 'Belum dipasang',
     none: 'Belum ada QRIS',
@@ -1642,6 +1678,11 @@ export const id = {
 
   whatsapp: {
     title: 'WhatsApp toko',
+    does: 'Kirim nota dan kabar cucian.',
+    number: 'Nomor toko',
+    numberHint: 'Dipakai untuk nota dan pemberitahuan.',
+    lost: 'Terputus',
+    lastKnown: 'Ini keadaan terakhir sebelum sambungan putus. Mengubah WhatsApp toko menunggu tersambung lagi.',
     connectTitle: 'Sambungkan WhatsApp',
     noneTitle: 'Kirim nota + QRIS otomatis',
     noneBody: 'Terkirim dari nomor toko, tanpa buka WhatsApp satu per satu.',

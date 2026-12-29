@@ -1,11 +1,15 @@
 import ArrowForward from '@mui/icons-material/ArrowForward';
 import Check from '@mui/icons-material/Check';
+import AccessTime from '@mui/icons-material/AccessTime';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import PersonOutlineOutlined from '@mui/icons-material/PersonOutlineOutlined';
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
+import PhotoCameraOutlined from '@mui/icons-material/PhotoCameraOutlined';
 import Payments from '@mui/icons-material/Payments';
 import QrCode2 from '@mui/icons-material/QrCode2';
 import Wallet from '@mui/icons-material/Wallet';
 import { Alert, Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery } from '@mui/material';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { BookingDto, CustomerDto, OrderDto } from '../../../shared/api';
 import { bestCover, bookingFee, chargeOf, promoProblem } from '../../../shared/charge';
 import { dayOf } from '../../../shared/days';
@@ -16,6 +20,8 @@ import { isPhone, phoneKey } from '../../../shared/phone';
 import { dueFrom, parseQty, priceLines, sameWork } from '../../../shared/pricing';
 import { failedWith } from '../lib/api';
 import { newId } from '../lib/id';
+import { useLand } from '../lib/layout';
+import { still } from '../lib/motion';
 import { replace, useLeaveGuard } from '../lib/router';
 import { tab } from '../lib/storage';
 import type { OpOf } from '../offline/ops';
@@ -24,6 +30,8 @@ import { useLanguage } from '../state/language';
 import { useToast } from '../state/toast';
 import { Block, ConfirmDialog, Dock, Facts, LeaveDialog, PageHead, Row as MenuRow, Sheet, StepBar, Tip } from '../ui/common';
 import { CustomerPicker, CustomerStep, isWhoReady, type Who } from '../ui/CustomerPicker';
+import { useDisplay } from '../ui/display';
+import { LandHead } from '../ui/LandHead';
 import { useOrderName } from '../ui/orderName';
 import { PhotoDrafts, photoOp, type DraftPhoto } from '../ui/Photos';
 import { serviceIcon } from '../ui/serviceIcon';
@@ -47,12 +55,28 @@ const bookedBy = (booking: BookingDto, find: (id: string) => CustomerDto | undef
   return find(id) ?? { id, name, phone, address, pin: booking.pin, balance: 0, points: 0, pointHold: 0, packages: [], lastOrderAt: null };
 };
 
+/** Satu bagian bernomor di tablet mendatar, dengan kesalahannya tepat di bawah judulnya. */
+function Part({ n, title, problem, children }: { n?: number; title: string; problem?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="part" data-problem={problem ? '' : undefined}>
+      <h2>
+        {n && <i>{n}</i>}
+        {title}
+      </h2>
+      {problem}
+      {children}
+    </section>
+  );
+}
+
 export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto; customerId?: string; booking?: BookingDto }) {
-  const { boot, branch, customers: nearby, customer: findCustomer, trips, f, now, save: send, refresh } = useSession();
+  const { boot, branch, customers: nearby, customer: findCustomer, trips, f, now, online, save: send, refresh } = useSession();
   const { t, lang } = useLanguage();
   const { notify, notifyError } = useToast();
   const nameOf = useOrderName();
   const side = useMediaQuery('(min-width:700px)');
+  const land = useLand();
+  const { tags } = useDisplay();
   const decimal = lang === 'id' ? ',' : '.';
   const showQty = (centi: number) => (centi ? String(centi / 100).replace('.', decimal) : '');
 
@@ -66,6 +90,14 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
     return { customer, isNew: !!booking && !customer, name: booking?.name ?? '', phone: booking?.phone ?? '' };
   });
   const { customer, isNew, name, phone } = who;
+  /** Orang baru yang masih diketik di lembarnya, di layar yang memakai langkah. */
+  const [draft, setDraft] = useState<Who | null>(null);
+  /** Kartu pelanggan di tablet mendatar sedang dibuka untuk diganti. */
+  const [swap, setSwap] = useState<'open' | 'done' | null>(null);
+  const card = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (swap === 'done') card.current?.focus();
+  }, [swap]);
   const [speed, setSpeed] = useState<Speed>(before?.speed ?? booking?.speed ?? 'regular');
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries((before?.lines ?? []).map((l) => [l.serviceId, showQty(l.qtyCenti)])));
   const [contents, setContents] = useState<Contents>(before?.contents ?? EMPTY_CONTENTS);
@@ -148,6 +180,19 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
     ? isNew || customer?.id !== before.customerId || note !== before.note || promo !== (before.promoCode ?? '') || JSON.stringify(cover) !== startCover || JSON.stringify(contents) !== JSON.stringify(before.contents) || !sameWork(before, { speed, lines })
     : input.length > 0 || pieces > 0 || photos.length > 0 || (!booking && (!!name || !!phone || !!note || (!!customer && customer.id !== customerId)));
   const guard = useLeaveGuard(dirty);
+  // Layar diputar di tengah mengisi: isian pelanggan pindah antara lembar langkah dan formulir satu halaman.
+  const wasSteps = useRef(steps);
+  useEffect(() => {
+    if (wasSteps.current === steps) return;
+    wasSteps.current = steps;
+    if (!steps && draft) {
+      setWho(draft);
+      setDraft(null);
+    } else if (steps) {
+      if (isWhoReady(who)) setStep((at) => Math.max(1, at));
+      else if (isNew && (name || phone)) setDraft(who);
+    }
+  }, [steps, draft, who, isNew, name, phone]);
   const goStep = (next: number) => {
     setTried(false);
     setStep(next);
@@ -170,6 +215,7 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
 
   const save = async () => {
     setTried(true);
+    if (error && land) setShakes((n) => n + 1);
     if (error || busy) return;
     // Tidak ada yang berubah, jadi tidak ada yang perlu dikirim.
     if (before && !dirty) return replace(`/order/${before.id}`);
@@ -203,6 +249,11 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
     setBusy(false);
   };
 
+  // Di tablet mendatar tiap kesalahan ada di bagiannya sendiri, jadi yang pertama dibawa ke layar.
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shakes) form.current?.querySelector('[data-problem]')?.scrollIntoView({ block: 'center', behavior: still() ? 'auto' : 'smooth' });
+  }, [shakes]);
   const errorBar = (text: string | null) =>
     tried &&
     text && (
@@ -410,10 +461,27 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
   );
   const back = () => guard.leaveTo(before ? `/order/${before.id}` : booking ? `/bookings/${booking.id}` : '/');
 
+  const person = isNew ? name : customer?.name;
+  const extraText = [...(pieces ? [t.pieces(pieces)] : []), ...(photos.length ? [t.orderForm.extraPhotos(photos.length)] : []), ...(note.trim() ? [t.orderForm.extraNote] : [])].join(' · ');
+  const extrasSheet = extras && (
+    <Sheet
+      form
+      title={t.orderForm.extras}
+      onClose={() => setExtras(false)}
+      footer={
+        <Tip title={t.orderForm.extrasDone}>
+          <Button fullWidth variant="contained" size="large" startIcon={<Check />} onClick={() => setExtras(false)}>
+            {t.orderForm.extrasDone}
+          </Button>
+        </Tip>
+      }
+    >
+      {extrasPart}
+    </Sheet>
+  );
+
   if (steps) {
     const sub = t.orderForm.stepOf(step + 1, 3);
-    const person = isNew ? name : customer?.name;
-    const extraText = [...(pieces ? [t.pieces(pieces)] : []), ...(photos.length ? [t.orderForm.extraPhotos(photos.length)] : []), ...(note.trim() ? [t.orderForm.extraNote] : [])].join(' · ');
     const toPay = () => {
       setTried(true);
       if (!workError) return goStep(2);
@@ -431,6 +499,8 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
         {step === 0 && (
           <CustomerStep
             value={who}
+            draft={draft}
+            onDraft={setDraft}
             onPick={(next) => {
               setWho(next);
               goStep(1);
@@ -464,24 +534,121 @@ export function OrderForm({ editing, customerId, booking }: { editing?: OrderDto
             <Dock note={payWhen === 'now' && total > 0 ? <span style={{ margin: '0 auto' }}>{t.orderForm.unpaidYet}</span> : undefined}>{saveButton}</Dock>
           </>
         )}
-        {extras && (
-          <Sheet
-            form
-            title={t.orderForm.extras}
-            onClose={() => setExtras(false)}
-            footer={
-              <Tip title={t.orderForm.extrasDone}>
-                <Button fullWidth variant="contained" size="large" startIcon={<Check />} onClick={() => setExtras(false)}>
-                  {t.orderForm.extrasDone}
-                </Button>
-              </Tip>
-            }
-          >
-            {extrasPart}
-          </Sheet>
-        )}
+        {extrasSheet}
         {dialogs}
       </Box>
+    );
+  }
+
+  if (land) {
+    // Tanpa sambungan pesanannya tetap tersimpan, jadi tombolnya mengatakan di mana.
+    const local = !online && !before;
+    const notes = [...(payHint && !before ? [payHint] : payWhen === 'now' && total > 0 && !before ? [t.orderForm.unpaidYet] : []), ...(local ? [tags ? t.orderForm.tagLater : t.sync.savedHere] : [])];
+    const picked = customer && !isNew && swap !== 'open';
+    const money = f.money(total);
+    const rows = [...lines.map((l) => ({ label: `${f.qty(l.qtyCenti)} ${t.units[l.unit]} ${localName(l, lang)}`, value: f.money(l.amount) })), ...chargeRows({ ...charge, promoCode: promo || null }, t, f)];
+    return (
+      <div className="order" ref={form}>
+        <LandHead
+          title={before ? t.orderForm.editTitle(nameOf(before)) : t.orderForm.newTitle}
+          sub={before ? (person ?? '') : booking ? t.nav.online : t.orderForm.inShop}
+          onBack={before || booking ? back : undefined}
+        />
+        <div className="order-cols">
+          <div className="order-form">
+            {from}
+            <Part n={1} title={t.orderForm.customer} problem={errorBar(whoError)}>
+              {picked ? (
+                <Tip title={t.orderForm.changeCustomer}>
+                  <button type="button" className="menu-row" aria-label={`${customer.name}. ${t.orderForm.changeCustomer}`} ref={card} onClick={() => setSwap('open')}>
+                    <PersonOutlineOutlined />
+                    <span className="row-text">
+                      <span className="row-title">{customer.name}</span>
+                      <span className="row-sub">{[customer.phone, ...(customer.balance ? [t.wallet.balanceOf(f.money(customer.balance))] : [])].join(' · ')}</span>
+                    </span>
+                    <ChevronRight />
+                  </button>
+                </Tip>
+              ) : (
+                <CustomerPicker value={who} onChange={setWho} tried={tried} focus={swap === 'open'} onDone={() => setSwap('done')} />
+              )}
+            </Part>
+            <Part n={2} title={t.orderForm.laundry} problem={errorBar(workError)}>
+              {speedPicker}
+              {servicePicker}
+              {before ? extrasPart : <MenuRow icon={<PhotoCameraOutlined />} title={t.orderForm.extras} sub={extraText || t.orderForm.optional} onClick={() => setExtras(true)} />}
+            </Part>
+            {(!before || savings) && (
+              <Part n={3} title={before ? t.orderForm.savings : t.orderForm.pay} problem={tried && promoError ? <span className="unseen">{t.errors[promoError]}</span> : null}>
+                {!before && (
+                  <>
+                    <ToggleButtonGroup exclusive fullWidth value={payWhen} onChange={(_, v: QrisWhen | null) => v && setWhen(v)} aria-label={t.orderForm.when}>
+                      {QRIS_WHEN.map((w) => (
+                        <ToggleButton key={w} value={w}>
+                          {w === 'now' ? t.orderForm.payNow : t.orderForm.payLater}
+                        </ToggleButton>
+                      ))}
+                    </ToggleButtonGroup>
+                    <ToggleButtonGroup exclusive fullWidth value={method} onChange={(_, m: OrderIntent | null) => m && setMethod(m)} aria-label={t.orderForm.howToPay}>
+                      {ORDER_INTENTS.map((m) => (
+                        <ToggleButton key={m} value={m} disabled={m === 'balance' && balance <= 0}>
+                          <span>
+                            {t.payMethods[m]}
+                            {m === 'balance' && balance > 0 && <small>{f.money(balance)}</small>}
+                          </span>
+                        </ToggleButton>
+                      ))}
+                    </ToggleButtonGroup>
+                  </>
+                )}
+                {savings}
+              </Part>
+            )}
+          </div>
+          <aside className="order-sum" aria-label={t.orderForm.summary}>
+            <h2>{t.orderForm.summary}</h2>
+            <p className="sum-who">{person?.trim() || t.orderForm.noCustomer}</p>
+            <div className="sum-scroll" aria-live="polite">
+              <dl>
+                {rows.map((r, i) => (
+                  <div key={i}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.value}</dd>
+                  </div>
+                ))}
+                {lines.length === 0 && <div>{t.orderForm.noService}</div>}
+                <div className={money.length > 12 ? 'sum-total long' : 'sum-total'}>
+                  <dt>{t.orderForm.total}</dt>
+                  <dd key={total}>{money}</dd>
+                </div>
+              </dl>
+              {lines.length > 0 && (
+                <div className="sum-due">
+                  <AccessTime />
+                  <p>
+                    {t.orderForm.ready}
+                    <b>{f.when(dueAt, now)}</b>
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="sum-foot">
+              {excess > 0 && !error && <Alert severity="warning">{t.orderForm.excess(f.money(excess))}</Alert>}
+              {tried && error && <p className="sum-problem">{error}</p>}
+              {notes.map((text) => (
+                <p key={text}>{text}</p>
+              ))}
+              <Tip title={before ? t.orderForm.saveEditTip : t.orderForm.saveNewTip}>
+                <Button fullWidth variant="contained" startIcon={!before && payWhen === 'now' && method === 'qris' && total > 0 ? <QrCode2 /> : <Check />} loading={busy} loadingPosition="start" onClick={() => void save()}>
+                  {local && (payWhen === 'later' || total === 0) ? t.orderForm.saveHere : saveLabel}
+                </Button>
+              </Tip>
+            </div>
+          </aside>
+        </div>
+        {extrasSheet}
+        {dialogs}
+      </div>
     );
   }
 

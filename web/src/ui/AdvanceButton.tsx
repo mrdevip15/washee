@@ -9,7 +9,7 @@ import QrCode2 from '@mui/icons-material/QrCode2';
 import Schedule from '@mui/icons-material/Schedule';
 import ShoppingBag from '@mui/icons-material/ShoppingBag';
 import Wallet from '@mui/icons-material/Wallet';
-import { Alert, Button, type ButtonProps } from '@mui/material';
+import { Alert, Button, CircularProgress, type ButtonProps } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import type { OrderDto } from '../../../shared/api';
 import { isOpenTrip, type OrderPayMethod, type Stage } from '../../../shared/domain';
@@ -18,7 +18,7 @@ import { failedWith } from '../lib/api';
 import { useSession } from '../state/app';
 import { useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { ConfirmDialog, Row, Sheet, Tip } from './common';
+import { ConfirmDialog, IconAction, Row, Sheet, Tip } from './common';
 import { useOrderName } from './orderName';
 import { PayDialog } from './PayDialog';
 import { useStages } from './stages';
@@ -138,6 +138,23 @@ export function AdvanceButton({ order, board, ...props }: Props) {
           {board ? t.board.moveTo(stages.names[next]) : t.order.mark[next]}
         </Button>
       </Tip>
+      {dialog}
+    </>
+  );
+}
+
+/** Bentuk bulatnya untuk kartu papan di tablet mendatar; nama tahap tujuannya ada di keterangan tombol. */
+export function AdvanceArrow({ order }: { order: OrderDto }) {
+  const t = useT();
+  const nameOf = useOrderName();
+  const stages = useStages();
+  const { next, busy, advance, dialog } = useAdvance(order);
+  if (!next) return null;
+  return (
+    <>
+      <IconAction label={t.board.moveTip(nameOf(order), stages.names[next])} disabled={busy} onClick={advance}>
+        <span className="round-step">{busy ? <CircularProgress size={18} color="inherit" /> : <ArrowForward fontSize="small" />}</span>
+      </IconAction>
       {dialog}
     </>
   );

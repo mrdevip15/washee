@@ -4,19 +4,20 @@ import { useState, type FormEvent } from 'react';
 import type { BootDto } from '../../../../shared/api';
 import type { ProfileInput } from '../../../../shared/schemas';
 import { errorText } from '../../lib/api';
-import { go, useLeaveGuard } from '../../lib/router';
+import { useLeaveGuard } from '../../lib/router';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
 import { Dock, LanguagePicker, LeaveDialog, Tip } from '../../ui/common';
 import { isProfileReady, ProfileFields } from '../../ui/ProfileFields';
-import { SettingsPage } from './Page';
+import { SettingsPage, useAfterSave } from './Page';
 
 export function ShopSettings() {
   const { boot, branch, call, setBoot } = useSession();
   const t = useT();
   const { notify } = useToast();
-  const [saved] = useState<ProfileInput>({ shopName: boot.shop.name, address: branch.address, phone: branch.phone, timezone: branch.timezone });
+  const done = useAfterSave();
+  const [saved, setSaved] = useState<ProfileInput>({ shopName: boot.shop.name, address: branch.address, phone: branch.phone, timezone: branch.timezone });
   const [profile, setProfile] = useState(saved);
   const [noteLang, setNoteLang] = useState(boot.shop.noteLang);
   const [tried, setTried] = useState(false);
@@ -34,12 +35,13 @@ export function ShopSettings() {
     try {
       setBoot(await call<BootDto>('PUT', `/settings/branches/${branch.id}`, { ...profile, noteLang }));
       notify(t.settings.saved);
+      setSaved(profile);
       guard.release();
-      go('/settings');
+      done();
     } catch (error) {
       setFailure(error);
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (

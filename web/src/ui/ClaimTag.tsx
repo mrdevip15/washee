@@ -28,10 +28,12 @@ interface Props {
   since?: boolean;
   /** Tombol bulat di kanan atas, di luar tautan kartunya. */
   action?: ReactNode;
+  /** Tombol bulat di kiri bawah, sejajar harganya. */
+  move?: ReactNode;
 }
 
 /** Kartu pesanan berbentuk sobekan tag. Harga selalu tampil; stiker lunas menempel di kanan atas. */
-export function ClaimTag({ order, compact = false, own = false, since = false, action }: Props) {
+export function ClaimTag({ order, compact = false, own = false, since = false, action, move }: Props) {
   const { customer, f, now, branch } = useSession();
   const { t, lang } = useLanguage();
   const { tags } = useDisplay();
@@ -52,7 +54,7 @@ export function ClaimTag({ order, compact = false, own = false, since = false, a
   ];
 
   return (
-    <div className={`tag-wrap${paid ? ' is-paid' : ''}${action ? ' has-action' : ''}${compact ? ' is-compact' : ''}`}>
+    <div className={`tag-wrap${paid ? ' is-paid' : ''}${action ? ' has-action' : ''}${compact ? ' is-compact' : ''}${move ? ' has-move' : ''} is-${order.tagNo === null ? 'plain' : time.tone}`}>
       <a className="tag" href={`#/order/${order.id}`}>
         <TagStub order={order} time={time} />
         <span className="tag-body">
@@ -76,6 +78,7 @@ export function ClaimTag({ order, compact = false, own = false, since = false, a
         {paid && <PaidSticker />}
       </a>
       {action && <span className="tag-action">{action}</span>}
+      {move && <span className="tag-move">{move}</span>}
     </div>
   );
 }

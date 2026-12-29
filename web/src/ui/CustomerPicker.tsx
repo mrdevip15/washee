@@ -52,7 +52,17 @@ const matching = (customers: CustomerDto[], text: string) => {
   return customers.filter((c) => `${c.name} · ${c.phone}`.toLowerCase().includes(q) || (digits.length >= 3 && phoneKey(c.phone).includes(digits)));
 };
 
-export function CustomerPicker({ value, onChange, tried }: { value: Who; onChange: (who: Who) => void; tried: boolean }) {
+interface PickerProps {
+  value: Who;
+  onChange: (who: Who) => void;
+  tried: boolean;
+  /** Dibuka untuk mengganti orangnya, jadi fokusnya langsung ke kolom cari. */
+  focus?: boolean;
+  /** Sudah memilih dari daftar, atau menutup daftarnya tanpa mengganti. */
+  onDone?: () => void;
+}
+
+export function CustomerPicker({ value, onChange, tried, focus, onDone }: PickerProps) {
   const { customers: nearby, f } = useSession();
   const t = useT();
   const [query, setQuery] = useState('');
@@ -101,6 +111,7 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
           value={customer}
           onChange={(_, v) => set({ customer: v })}
           onInputChange={(_, text, reason) => setQuery(reason === 'input' ? text : '')}
+          onClose={(_, reason) => (reason === 'selectOption' || reason === 'escape') && onDone?.()}
           getOptionLabel={(c) => `${c.name} · ${c.phone}`}
           getOptionKey={(c) => c.id}
           isOptionEqualToValue={(a, b) => a.id === b.id}
@@ -120,7 +131,7 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
           openText={t.orderForm.openList}
           closeText={t.orderForm.closeList}
           clearText={t.orderForm.clear}
-          renderInput={(params) => <TextField {...params} label={t.orderForm.searchCustomer} error={tried && !customer} />}
+          renderInput={(params) => <TextField {...params} label={t.orderForm.searchCustomer} error={tried && !customer} autoFocus={focus} />}
         />
       )}
       <Tip title={t.orderForm.newCustomerTip}>
@@ -133,11 +144,10 @@ export function CustomerPicker({ value, onChange, tried }: { value: Who; onChang
 }
 
 /** Langkah pertama pesanan di HP: ketik, lalu ketuk orangnya. Orang baru diisi di lembar terpisah. */
-export function CustomerStep({ value, onPick }: { value: Who; onPick: (who: Who) => void }) {
+export function CustomerStep({ value, draft, onDraft: setDraft, onPick }: { value: Who; draft: Who | null; onDraft: (who: Who | null) => void; onPick: (who: Who) => void }) {
   const { customers: nearby, f } = useSession();
   const t = useT();
   const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState<Who | null>(null);
   const found = useCustomerSearch(query);
   const customers = found.length ? [...nearby, ...found.filter((c) => !nearby.some((n) => n.id === c.id))] : nearby;
   const list = matching(customers, query).slice(0, query.trim() ? 20 : 6);

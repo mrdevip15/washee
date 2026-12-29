@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { LanguageProvider, useT } from '../state/language';
 import { ToastProvider } from '../state/toast';
 import '../styles.css';
+import '../land.css';
 import { theme } from './theme';
 
 function Crashed() {

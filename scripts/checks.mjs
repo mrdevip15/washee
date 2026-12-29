@@ -8,7 +8,7 @@ import path from 'node:path';
 
 process.chdir(path.join(import.meta.dirname, '..'));
 const VITEST = 'node_modules/vitest/vitest.mjs';
-const FLOWS = ['setup', 'offline', 'two-devices', 'update', 'screens', 'screens-online', 'screens-customer', 'customer', 'display', 'shop-setup', 'print'];
+const FLOWS = ['setup', 'offline', 'two-devices', 'update', 'screens', 'screens-online', 'screens-customer', 'customer', 'display', 'shop-setup', 'print', 'tablet', 'screens-tablet'];
 
 const [kind, ...names] = process.argv.slice(2);
 const shards = (name, count, before = []) =>

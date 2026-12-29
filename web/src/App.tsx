@@ -11,7 +11,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { BRAND } from '../../shared/i18n';
 import { api, errorText, failedWith } from './lib/api';
-import { go, useFilling, useRoute } from './lib/router';
+import { useLand, useLandClass } from './lib/layout';
+import { go, replace, useFilling, useRoute } from './lib/router';
 import type { OrderView } from './offline/project';
 import { Board } from './screens/Board';
 import { BookingForm } from './screens/BookingForm';
@@ -28,9 +29,11 @@ import { DealSettings } from './screens/settings/Deals';
 import { SettingsMenu } from './screens/settings/Menu';
 import { QrisSettings } from './screens/settings/Qris';
 import { StageSettings, StickerSettings, TagSettings } from './screens/settings/Look';
+import { InstallPage, LanguagePage, PinPage } from './screens/settings/Personal';
 import { RulesSettings } from './screens/settings/Rules';
 import { ServicesSettings } from './screens/settings/Services';
 import { ShopSettings } from './screens/settings/Shop';
+import { SettingsSplit } from './screens/settings/Split';
 import { StaffSettings } from './screens/settings/Staff';
 import { WhatsAppSettings } from './screens/settings/WhatsApp';
 import { Sync } from './screens/Sync';
@@ -44,6 +47,7 @@ import { useToast } from './state/toast';
 import { ConfirmDialog, IconAction, Tip } from './ui/common';
 import { Notice, Spinner } from './ui/Screens';
 import { StatusBar } from './ui/StatusBar';
+import { soft } from './ui/theme';
 
 /** Versi baru tidak dipasang diam-diam, supaya isian kasir tidak hilang di tengah pesanan. */
 function UpdatePrompt() {
@@ -154,6 +158,8 @@ function Shell() {
   // Mulai tablet menunya pindah ke samping; di bawah 1100 px bentuknya ramping.
   const side = useMediaQuery('(min-width:700px)');
   const full = useMediaQuery('(min-width:1100px)');
+  const land = useLand();
+  const landClass = useLandClass();
   const [leaving, setLeaving] = useState(false);
   const [replay, setReplay] = useState(false);
 
@@ -176,7 +182,7 @@ function Shell() {
   );
   const nav = [
     { path: '/', label: t.nav.today, icon: <TodayIcon /> },
-    { path: '/board', label: full ? t.nav.board : t.nav.boardShort, icon: <ViewKanban /> },
+    { path: '/board', label: full || land ? t.nav.board : t.nav.boardShort, icon: <ViewKanban /> },
     // Di HP, bilah bawah hanya memuat empat menu. Pesanan online dibuka dari Hari Ini, Pengaturan dari foto profil.
     ...(side ? [{ path: '/bookings', label: t.nav.online, icon: truck }] : []),
     { path: '/customers', label: t.nav.customers, icon: <PeopleAlt /> },
@@ -185,16 +191,31 @@ function Shell() {
   ];
   const [, section, id, more] = path.split('/');
   const main = section === '' || section === 'board' || (section === 'money' && id !== 'detail') || ((section === 'customers' || section === 'trips') && !id);
+  // Di tablet mendatar, Sinkronisasi tampil di dalam Pengaturan.
+  const inSettings = section === 'settings' || (land && section === 'sync');
+  const at = section === 'trips' ? 'bookings' : inSettings ? 'settings' : section;
   const links = nav.map((item) => (
-    <a key={item.path} className="nav-link" href={`#${item.path}`} aria-current={path === item.path ? 'page' : section && item.path === `/${section === 'trips' ? 'bookings' : section}` ? 'true' : undefined}>
+    // Menekan Pengaturan yang sudah terbuka tidak memindahkan orang dari rincian yang sedang dilihatnya.
+    <a key={item.path} className="nav-link" href={land && inSettings && item.path === '/settings' ? `#${path}` : `#${item.path}`} aria-current={path === item.path ? 'page' : at && item.path === `/${at}` ? 'true' : undefined}>
       {item.icon}
-      {item.label}
+      {land ? <span>{item.label}</span> : item.label}
     </a>
   ));
   const jobTitle = boot.me.jobTitle || t.roles[boot.me.role];
 
+  // Menunya sudah terlihat di samping, jadi alamat /settings langsung membuka rincian pertamanya.
+  const first = isOwner ? '/settings/shop' : '/settings/language';
+  const opening = land && section === 'settings' && !id;
+  useEffect(() => {
+    if (opening) replace(first);
+  }, [opening, first]);
+
   const settings = () => {
-    if (!id) return <SettingsMenu onTour={() => setReplay(true)} onLogout={() => setLeaving(true)} />;
+    if (section === 'sync') return <Sync />;
+    if (!id) return !land && <SettingsMenu onTour={() => setReplay(true)} onLogout={() => setLeaving(true)} />;
+    if (id === 'language') return <LanguagePage />;
+    if (id === 'pin') return <PinPage />;
+    if (id === 'install') return <InstallPage />;
     if (!isOwner) return <Alert severity="warning">{t.settings.ownerOnly}</Alert>;
     if (id === 'services') return <ServicesSettings />;
     if (id === 'staff') return <StaffSettings />;
@@ -215,17 +236,50 @@ function Shell() {
     if (section === 'order' && id) return <WithOrder id={id}>{(order) => <OrderDetail key={order.id} order={order} />}</WithOrder>;
     if (section === 'customers') return id ? <CustomerPage key={id} id={id} /> : <Customers />;
     if (section === 'money') return <Money tab={id} period={more} />;
-    if (section === 'sync') return <Sync />;
     if (section === 'trips') return id ? <TripPage key={id} id={id} /> : <Trips />;
     if (section === 'bookings') return id === 'new' ? <BookingForm key={more} customerId={more} /> : id ? <BookingPage key={id} id={id} /> : <Bookings />;
-    if (section === 'settings') return settings();
+    if (section === 'settings' || section === 'sync')
+      return (
+        <SettingsSplit at={section === 'sync' ? 'sync' : (id ?? '')} onTour={() => setReplay(true)}>
+          {settings()}
+        </SettingsSplit>
+      );
     return <Today />;
   };
 
+  // Layar yang punya kepala sendiri di tablet mendatar menaruh pita sambungan di bawah judulnya.
+  const ownHead = land && !['order', 'customers', 'money', 'trips', 'bookings'].includes(section);
+
   return (
     <>
-      <Box sx={{ display: 'flex', flex: 1 }}>
-        {side && (
+      <Box className={landClass} sx={{ display: 'flex', flex: 1 }}>
+        {land && (
+          <aside className="land-side">
+            <div>
+              <p className="land-brand">{BRAND}</p>
+              <p className="land-branch">{branch.name}</p>
+              <Tip title={t.nav.newOrderTip}>
+                <Button startIcon={<Add />} onClick={() => go('/new')} sx={{ ...soft, width: '100%', justifyContent: 'flex-start' }}>
+                  {t.nav.newOrder}
+                </Button>
+              </Tip>
+              <nav aria-label={t.app.mainMenu}>{links}</nav>
+              <div className={/\S{8}/.test(`${boot.me.name} ${jobTitle}`) || boot.me.name.length > 16 ? 'land-me long' : 'land-me'}>
+                <span className="avatar" aria-hidden>
+                  {boot.me.name.trim().slice(0, 1).toUpperCase()}
+                </span>
+                <p>
+                  <b>{boot.me.name}</b>
+                  {jobTitle}
+                </p>
+                <IconAction label={t.settings.logout} onClick={() => setLeaving(true)}>
+                  <Logout />
+                </IconAction>
+              </div>
+            </div>
+          </aside>
+        )}
+        {side && !land && (
           <Box component="aside" className={full ? undefined : 'rail'} sx={{ width: full ? 232 : 104, flex: '0 0 auto', borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
             <Stack spacing={1} sx={{ position: 'sticky', top: 0, height: '100dvh', overflowY: 'auto', p: full ? 2 : 1 }}>
               <Typography variant={full ? 'h1' : 'h2'} component="p" sx={{ textAlign: full ? 'left' : 'center' }}>
@@ -264,7 +318,7 @@ function Shell() {
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Box component="main" sx={{ px: 'var(--pad)', pt: { xs: 1.5, sm: 3 }, pb: !side && main ? '120px' : 4, maxWidth: section === 'board' ? 'none' : 1160, mx: 'auto' }}>
             {/* Di HP, Hari Ini menaruh kabar ini di bawah tanggalnya sendiri. */}
-            {(side || section !== '') && (
+            {!ownHead && (side || section !== '') && (
               <Box sx={{ '&:not(:empty)': { mb: 1.5 } }}>
                 <StatusBar />
               </Box>

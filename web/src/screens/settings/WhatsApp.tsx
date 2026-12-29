@@ -13,10 +13,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WaPairDto, WaStatusDto } from '../../../../shared/api';
 import { localPhone, waNumber } from '../../../../shared/phone';
 import { errorText } from '../../lib/api';
+import { useLand } from '../../lib/layout';
 import { usePolling } from '../../lib/poll';
 import { useRemote } from '../../lib/remote';
 import { back } from '../../lib/router';
 import { useSubmit } from '../../lib/submit';
+import { rememberWa, useLastWa } from '../../lib/wa-status';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
 import { useToast } from '../../state/toast';
@@ -25,7 +27,7 @@ import { FormSheet } from '../../ui/FormSheet';
 import { PinFirst } from '../../ui/PinFirst';
 import { Spinner } from '../../ui/Screens';
 import { soft } from '../../ui/theme';
-import { SettingsPage } from './Page';
+import { SettingsPage, type Chip } from './Page';
 
 /** Menyambung bisa lama: server menunggu WhatsApp membuat kodenya. */
 const PAIR_MS = 90_000;
@@ -266,8 +268,9 @@ function TestMessage({ to, onClose }: { to: string; onClose: () => void }) {
   );
 }
 
-function Connected({ phone, onChange }: { phone: string | null; onChange: (next: WaStatusDto) => void }) {
+function Connected({ phone, frozen, onChange }: { phone: string | null; frozen: boolean; onChange: (next: WaStatusDto) => void }) {
   const { call } = useSession();
+  const land = useLand();
   const t = useT();
   const { notify } = useToast();
   const { busy, failure, submit } = useSubmit();
@@ -278,21 +281,46 @@ function Connected({ phone, onChange }: { phone: string | null; onChange: (next:
       onChange(await call<WaStatusDto>('POST', '/settings/whatsapp/logout', {}, PAIR_MS));
       notify(t.whatsapp.disconnected);
     });
+  const test = (
+    <Tip title={t.whatsapp.testTip}>
+      <Button fullWidth variant="outlined" size="large" startIcon={<Send />} disabled={busy || frozen} onClick={() => setOpen('test')}>
+        {t.whatsapp.test}
+      </Button>
+    </Tip>
+  );
+  const cut = (
+    <Tip title={t.whatsapp.disconnectTip}>
+      <Button fullWidth variant="outlined" size="large" color={land ? 'primary' : 'error'} startIcon={<LinkOff />} loading={busy} disabled={frozen} onClick={() => setOpen('disconnect')}>
+        {t.whatsapp.disconnect}
+      </Button>
+    </Tip>
+  );
   return (
     <>
-      <Empty tone="ok" icon={<CheckCircle />} title={t.whatsapp.connected} body={shown} />
-      <Box sx={{ display: 'grid', gap: 1.25, mt: 2.5 }}>
-        <Tip title={t.whatsapp.testTip}>
-          <Button fullWidth variant="outlined" size="large" startIcon={<Send />} disabled={busy} onClick={() => setOpen('test')}>
-            {t.whatsapp.test}
-          </Button>
-        </Tip>
-        <Tip title={t.whatsapp.disconnectTip}>
-          <Button fullWidth variant="outlined" size="large" color="error" startIcon={<LinkOff />} loading={busy} onClick={() => setOpen('disconnect')}>
-            {t.whatsapp.disconnect}
-          </Button>
-        </Tip>
-      </Box>
+      {land ? (
+        <>
+          <div className="wa-number">
+            <span className="row-icon tint-green">
+              <WhatsAppIcon />
+            </span>
+            <p>
+              {t.whatsapp.number}
+              <b>{shown || t.whatsapp.connected}</b>
+            </p>
+            <p>{t.whatsapp.numberHint}</p>
+          </div>
+          <Box sx={{ mt: 2 }}>{test}</Box>
+          <Dock>{cut}</Dock>
+        </>
+      ) : (
+        <>
+          <Empty tone="ok" icon={<CheckCircle />} title={t.whatsapp.connected} body={shown} />
+          <Box sx={{ display: 'grid', gap: 1.25, mt: 2.5 }}>
+            {test}
+            {cut}
+          </Box>
+        </>
+      )}
       <Failure of={failure} />
       {open === 'test' && <TestMessage to={shown} onClose={() => setOpen(null)} />}
       <ConfirmDialog open={open === 'disconnect'} title={t.whatsapp.disconnectTitle} confirmLabel={t.whatsapp.disconnect} onClose={() => setOpen(null)} onConfirm={disconnect}>
@@ -303,7 +331,7 @@ function Connected({ phone, onChange }: { phone: string | null; onChange: (next:
 }
 
 /** Pernah tertaut, sekarang terputus: coba sesi lamanya, lalu baru kode baru. */
-function Lost({ phone, onChange, onStartOver }: { phone: string | null; onChange: (next: WaStatusDto) => void; onStartOver: () => void }) {
+function Lost({ phone, frozen, onChange, onStartOver }: { phone: string | null; frozen: boolean; onChange: (next: WaStatusDto) => void; onStartOver: () => void }) {
   const { call } = useSession();
   const t = useT();
   const { notify } = useToast();
@@ -337,14 +365,14 @@ function Lost({ phone, onChange, onStartOver }: { phone: string | null; onChange
       <Dock
         second={
           <Tip title={t.whatsapp.startOverTip}>
-            <Button fullWidth variant="outlined" size="large" startIcon={<Password />} disabled={busy} onClick={() => setConfirm(true)}>
+            <Button fullWidth variant="outlined" size="large" startIcon={<Password />} disabled={busy || frozen} onClick={() => setConfirm(true)}>
               {t.whatsapp.startOver}
             </Button>
           </Tip>
         }
       >
         <Tip title={t.whatsapp.reconnectTip}>
-          <Button fullWidth variant="contained" color="success" size="large" startIcon={<LinkIcon />} loading={busy} loadingPosition="start" onClick={again}>
+          <Button fullWidth variant="contained" color="success" size="large" startIcon={<LinkIcon />} loading={busy} loadingPosition="start" disabled={frozen} onClick={again}>
             {t.whatsapp.reconnect}
           </Button>
         </Tip>
@@ -355,10 +383,19 @@ function Lost({ phone, onChange, onStartOver }: { phone: string | null; onChange
 
 /** WhatsApp toko: menautkan nomornya, memastikan sampai, dan melepasnya. */
 export function WhatsAppSettings() {
-  const { boot } = useSession();
+  const { boot, online } = useSession();
   const t = useT();
   const { notify } = useToast();
-  const { data, failure, reload, put } = useRemote<WaStatusDto>(boot.me.demoPin ? null : '/whatsapp');
+  const land = useLand();
+  const { data: fresh, failure, reload, put } = useRemote<WaStatusDto>(boot.me.demoPin ? null : '/whatsapp');
+  const by = boot.me.id;
+  useEffect(() => {
+    if (fresh) rememberWa(by, fresh);
+  }, [by, fresh]);
+  const last = useLastWa(by);
+  // Di tablet mendatar, sambungan terakhir yang diketahui tetap terlihat saat putus; mengubahnya menunggu tersambung lagi.
+  const frozen = land && !online;
+  const data = fresh ?? (frozen && !boot.me.demoPin ? (last ?? undefined) : undefined);
   const [way, setWay] = useState<'code' | 'qr' | null>(null);
   usePolling(reload, way ? 3_000 : 20_000);
   // Kode sudah dimasukkan di WhatsApp: layar pindah sendiri.
@@ -374,10 +411,10 @@ export function WhatsAppSettings() {
   const body = () => {
     if (boot.me.demoPin) return <PinFirst />;
     if (!data) return failure === null ? <Spinner /> : <Failure of={failure} />;
-    if (data.state === 'connected') return <Connected phone={data.phone} onChange={put} />;
+    if (data.state === 'connected') return <Connected phone={data.phone} frozen={frozen} onChange={put} />;
     if (way === 'code') return <PairByCode onConnected={recheck} onOther={() => setWay('qr')} />;
     if (way === 'qr') return <PairByQr onConnected={recheck} onOther={() => setWay('code')} />;
-    if (data.state === 'lost') return <Lost phone={data.phone} onChange={put} onStartOver={() => setWay('code')} />;
+    if (data.state === 'lost') return <Lost phone={data.phone} frozen={frozen} onChange={put} onStartOver={() => setWay('code')} />;
     if (data.state === 'down')
       return (
         <Empty art="offline" title={t.whatsapp.downTitle} body={t.whatsapp.downBody}>
@@ -398,7 +435,7 @@ export function WhatsAppSettings() {
         </Alert>
         <Dock>
           <Tip title={t.whatsapp.connectTip}>
-            <Button fullWidth variant="contained" color="success" size="large" startIcon={<LinkIcon />} onClick={() => setWay('code')}>
+            <Button fullWidth variant="contained" color="success" size="large" startIcon={<LinkIcon />} disabled={frozen} onClick={() => setWay('code')}>
               {t.whatsapp.connect}
             </Button>
           </Tip>
@@ -406,8 +443,20 @@ export function WhatsAppSettings() {
       </>
     );
   };
+  const pairing = way !== null && data?.state !== 'connected';
+  const chip: Record<WaStatusDto['state'], Chip> = {
+    connected: { tone: 'ready', text: t.whatsapp.connected, live: true },
+    lost: { tone: 'late', text: t.whatsapp.lost },
+    down: { tone: 'late', text: t.whatsapp.lost },
+    none: { tone: 'plain', text: t.whatsapp.notConnected },
+  };
   return (
-    <SettingsPage title={way && data?.state !== 'connected' ? t.whatsapp.connectTitle : t.whatsapp.title} onBack={leave}>
+    <SettingsPage title={pairing ? t.whatsapp.connectTitle : t.whatsapp.title} inner={pairing} chip={data && !pairing && data.state !== 'down' ? chip[data.state] : undefined} onBack={leave}>
+      {frozen && data && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {t.whatsapp.lastKnown}
+        </Alert>
+      )}
       {body()}
     </SettingsPage>
   );

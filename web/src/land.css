@@ -1,0 +1,1308 @@
+/*
+ * Tablet mendatar. Semua aturan di sini hanya berlaku di dalam `.land`, kelas yang dipasang `useLandClass`
+ * (lib/layout.ts). Jangan menulis lebar layar di berkas ini; rentangnya hanya ada di sana.
+ */
+.land {
+  --side: 184px;
+  --gap: 24px;
+  /* Tinggi pita sambungan bila sedang tampil, supaya panel setinggi layar tidak terdorong ke bawah. */
+  --strip: 0px;
+}
+
+.land:has(.land-head .status-bar) {
+  --strip: 48px;
+}
+
+.land-roomy {
+  --side: 200px;
+}
+
+/* Bobotnya nol, jadi jarak yang ditulis komponen tetap menang. */
+:where(.land-side, .land-head, .today, .stage-grid, .order, .split) :where(h1, h2, p, dl, dd) {
+  margin: 0;
+}
+
+/* Kolom isi. Tingginya mengisi layar supaya panelnya bisa sampai ke bawah. */
+.land > :last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.land main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  padding-bottom: var(--gap);
+}
+
+/* Layar yang di tengah memakai margin otomatis; tanpa lebar ini ia menyusut selebar isinya. */
+.land main > * {
+  width: 100%;
+}
+
+/* Menu samping: satu tombol pesanan, menu, lalu akun dengan satu tombol Keluar. */
+.land-side {
+  flex: 0 0 var(--side);
+  width: var(--side);
+  border-right: 1px solid #e6ddcc;
+  background: #fffdf8;
+}
+
+.land-side > div {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 20px 12px 0;
+  overflow-y: auto;
+}
+
+.land .land-brand {
+  padding-left: 4px;
+  font-size: 1.6875rem;
+  font-weight: 800;
+  line-height: 34px;
+}
+
+.land .land-branch {
+  margin-bottom: 14px;
+  padding: 0 4px;
+  color: #665d73;
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+
+.land-side .MuiButton-root {
+  flex: 0 0 auto;
+  padding: 4px 12px;
+  border-radius: 13px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.land-side .MuiButton-startIcon {
+  margin: 0 8px 0 0;
+}
+
+.land-side .MuiButton-startIcon svg {
+  font-size: 22px;
+}
+
+.land-side nav {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0;
+}
+
+.land-side .nav-link {
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.land-side .nav-link svg {
+  font-size: 22px;
+}
+
+.land-side .nav-link > :last-child {
+  min-width: 0;
+}
+
+.land-side .MuiBadge-badge {
+  top: 1px;
+  right: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  font-size: 0.6875rem;
+}
+
+.land-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: auto 0 0;
+  padding: 12px 0 21px 2px;
+  border-top: 1px solid #e6ddcc;
+}
+
+.land-me .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.land .land-me p {
+  flex: 1;
+  min-width: 0;
+  color: #665d73;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+/* Nama panjang mendapat barisnya sendiri, bukan kolom sempit di antara huruf awal dan tombol Keluar. */
+.land-me.long {
+  flex-wrap: wrap;
+}
+
+.land .land-me.long p {
+  order: 3;
+  flex: 0 0 100%;
+  overflow-wrap: anywhere;
+}
+
+.land-me b {
+  display: block;
+  color: #221d2e;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+}
+
+.land-me .MuiIconButton-root {
+  margin-left: auto;
+  margin-right: -4px;
+}
+
+/* Kepala layar. */
+.land-head {
+  position: relative;
+  margin-bottom: 24px;
+}
+
+.land-head h1:not(.unseen) {
+  font-size: 1.875rem;
+  font-weight: 800;
+  line-height: 38px;
+  overflow-wrap: anywhere;
+}
+
+.land-head > p:not(.today-date, .today-line) {
+  margin-top: 2px;
+  color: #665d73;
+  font-size: 0.9375rem;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.land-head > .MuiIconButton-root {
+  float: left;
+  margin: -5px 4px 0 -12px;
+}
+
+.land-head .status-bar {
+  clear: both;
+  min-height: 48px;
+  margin: 8px 0 -8px;
+  padding-block: 6px;
+}
+
+.land-head .status-bar b {
+  display: inline;
+}
+
+.land-head .status-bar b::after {
+  content: ' ·';
+}
+
+/* Kartu tag: pangkal ramping, empat baris, harga di pojok kanan bawah. Teks panjang turun baris. */
+.land .tag-wrap {
+  --stub: 63px;
+}
+
+.land .tag {
+  min-height: 102px;
+  border: 1px solid #e6ddcc;
+  border-radius: 15px;
+  box-shadow: none;
+}
+
+.land a.tag:hover {
+  border-color: #5b3fbf;
+  box-shadow: 0 0 0 1px #5b3fbf;
+}
+
+.land .tag::before,
+.land .tag::after {
+  left: calc(var(--stub) - 7px);
+  width: 12px;
+  height: 12px;
+}
+
+.land .tag::before {
+  top: -7px;
+}
+
+.land .tag::after {
+  bottom: -7px;
+}
+
+.land .tag-stub {
+  padding: 8px 2px;
+  border-radius: 14px 0 0 14px;
+}
+
+.land .tag-stub::after {
+  border-right-width: 1px;
+}
+
+.land .tag-head {
+  font-size: 0.6875rem;
+}
+
+.land .tag-no {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.land .tag-no-long {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.land .is-late .tag-stub {
+  background: #fbe3e0;
+  color: #b3261e;
+}
+
+.land .is-late .tag-stub::after {
+  border-color: #eec3be;
+}
+
+.land .is-ready .tag-stub::after {
+  border-color: #a9d6b1;
+}
+
+.land .is-done .tag-stub::after {
+  border-color: #cfc5b2;
+}
+
+.land .is-today .due-today {
+  color: #43299c;
+}
+
+.land .tag-body {
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 11px 12px 10px 13px;
+}
+
+.land .tag-name {
+  font-size: 1rem;
+}
+
+.land .tag-name,
+.land .tag-work {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Isi baris bawahnya ikut susunan kartu: tenggat, penanda, lalu harga paling bawah. */
+.land .tag-foot {
+  display: contents;
+}
+
+.land .tag-due {
+  flex: 0 0 auto;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.land .tag-notes {
+  order: 1;
+  margin-top: 4px;
+}
+
+.land .tag-price {
+  order: 2;
+  margin-top: auto;
+  padding-top: 1px;
+  align-self: flex-end;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+/* Tombol pindah tahap: lingkaran 36 px di dalam sasaran 48 px, sejajar harga. */
+.land .tag-move {
+  position: absolute;
+  z-index: 2;
+  bottom: 2px;
+  left: calc(var(--stub) + 5px);
+}
+
+.land .has-move .tag-price {
+  padding: 17px 0 5px;
+}
+
+.land .tag-move .round-step,
+.land .round-more {
+  background: #ece6fb;
+  color: #43299c;
+}
+
+.land .tag-move .MuiIconButton-root:hover .round-step {
+  background: #dfd6f8;
+}
+
+.land .deal > * {
+  animation-duration: 150ms;
+}
+
+.land .deal > :nth-child(2) { animation-delay: 20ms; }
+.land .deal > :nth-child(3) { animation-delay: 40ms; }
+.land .deal > :nth-child(4) { animation-delay: 60ms; }
+.land .deal > :nth-child(5) { animation-delay: 80ms; }
+.land .deal > :nth-child(n + 6) { animation-delay: 100ms; }
+
+/* Kosong atau gagal di dalam kartu: kotak ikon kecil, bukan lingkaran besar. */
+.today-list .empty {
+  min-height: 230px;
+}
+
+.land .empty {
+  padding: 48px 20px 28px;
+}
+
+.land .empty-art:has(svg) {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 18px;
+  border-radius: 11px;
+}
+
+.land .empty-art svg {
+  font-size: 1.375rem;
+}
+
+.land .empty h2 {
+  font-size: 1.25rem;
+}
+
+.land .empty h2 + p {
+  max-width: 380px;
+  font-size: 0.9375rem;
+}
+
+/* Hari Ini. */
+.land .today-date {
+  padding-top: 4px;
+  color: #665d73;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.land .today-line {
+  margin-top: 6px;
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 40px;
+  overflow-wrap: anywhere;
+}
+
+.land .today-line.late {
+  color: #b3261e;
+}
+
+.today .land-head {
+  margin-bottom: 18px;
+}
+
+.today-cols {
+  display: grid;
+  grid-template-columns: 318px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.land-roomy .today-cols {
+  grid-template-columns: 386px minmax(0, 1fr);
+}
+
+.today-cols h2 {
+  font-size: 1.1875rem;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.today-side {
+  display: grid;
+  gap: 28px;
+}
+
+.today-side h2 {
+  margin-bottom: 8px;
+}
+
+.today-side .guide {
+  margin: 0;
+}
+
+.today-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  margin-bottom: 11px;
+}
+
+.today-list-head .MuiButton-root {
+  margin: -11px 0;
+}
+
+.today-list .cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.land-card,
+.radar {
+  border: 1px solid #e6ddcc;
+  border-radius: 16px;
+  background: #fffdf8;
+}
+
+.radar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 118px;
+  padding: 7px;
+}
+
+.radar .day {
+  padding: 10px 0 9px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 0.75rem;
+}
+
+.radar .day b {
+  font-size: 1.125rem;
+}
+
+.radar .day i {
+  min-width: 28px;
+}
+
+.radar .day[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px #5b3fbf;
+}
+
+.radar .day-today[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px #8a5a00;
+}
+
+.radar .day-late[aria-pressed='true'] {
+  background: #b3261e;
+  box-shadow: none;
+  color: #fff;
+}
+
+.radar .day-late[aria-pressed='true'] b {
+  color: #fff;
+}
+
+.radar .day-late i:not(.none) {
+  background: #b3261e;
+}
+
+.radar .day-late[aria-pressed='true'] i {
+  background: #fff;
+  color: #b3261e;
+}
+
+.land-card {
+  padding: 4px 13px;
+}
+
+/* Pekerjaan lain: satu kartu, baris bergaris pemisah. */
+.today-side .land-card .menu-row {
+  gap: 9px;
+  padding: 9px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+
+.today-side .land-card .menu-row + .menu-row {
+  border-top: 1px solid #e6ddcc;
+  border-radius: 0;
+}
+
+.today-side .land-card .menu-row:hover .row-title {
+  color: #43299c;
+}
+
+.land .row-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+
+.today-side .row-sub {
+  font-size: 0.8125rem;
+}
+
+/* Lacak. */
+.land .land-search {
+  margin: -1px 0 20px;
+}
+
+.land .land-search .MuiOutlinedInput-root {
+  min-height: 48px;
+}
+
+.land .land-search input {
+  padding-block: 11.5px;
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 14px;
+  align-items: start;
+}
+
+.stage-grid .tag-wrap {
+  --stub: 53px;
+}
+
+.stage-grid .tag-no {
+  font-size: 1.125rem;
+}
+
+.stage-grid .tag-no-long {
+  font-size: 0.75rem;
+}
+
+.stage-grid > section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  scroll-margin-top: 72px;
+}
+
+.stage-grid header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 13px;
+  border-radius: 12px;
+  background: #efe8da;
+}
+
+.stage-grid h2 {
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.2;
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+
+.stage-grid h2:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.stage-grid header > span {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 13px;
+  background: #fffdf8;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-grid .stage-ready {
+  background: #d8f0dc;
+  color: #1f6b35;
+}
+
+.stage-grid .stage-picked_up {
+  color: #665d73;
+}
+
+.stage-grid section > p {
+  padding: 4px 13px;
+  color: #665d73;
+}
+
+.stage-grid [data-card] {
+  position: relative;
+}
+
+/* Enam tahap: deretan jumlah yang tetap di atas. */
+.stage-strip {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 -24px 14px;
+  padding: 6px 24px;
+  background: #fbf7ef;
+}
+
+.stage-strip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
+  border: 1px solid #e6ddcc;
+  border-radius: 12px;
+  background: #fffdf8;
+  color: #221d2e;
+  font: 700 0.8125rem/1.15 'Figtree Variable', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.stage-strip button:hover {
+  border-color: #5b3fbf;
+}
+
+.stage-strip button:focus-visible,
+.cat:focus-visible,
+.cat-item:focus-visible {
+  outline: 3px solid #5b3fbf;
+  outline-offset: 2px;
+}
+
+.stage-strip i {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 12px;
+  background: #5b3fbf;
+  color: #fff;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-strip i.none {
+  background: #efe8da;
+  color: #665d73;
+}
+
+/* Pesanan Baru: isian di kiri, ringkasan yang selalu terlihat di kanan. */
+.order .land-head:not(:has(.status-bar)) {
+  margin-bottom: 28px;
+}
+
+.order-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 294px;
+  gap: 22px;
+  align-items: start;
+}
+
+.land-roomy .order-cols {
+  grid-template-columns: minmax(0, 1fr) 352px;
+}
+
+.order-form {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.part {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  scroll-margin: 24px;
+}
+
+.part > h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 26px;
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.part > h2 i {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ece6fb;
+  color: #43299c;
+  font-size: 0.875rem;
+  font-style: normal;
+}
+
+.part > .MuiAlert-root {
+  margin: 0;
+}
+
+.part .MuiToggleButton-root small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.part .cards {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.part > .cards + .menu-row {
+  margin-top: -2px;
+}
+
+.part .pick-row,
+.part > .menu-row {
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 8px 0 12px;
+  border-radius: 12px;
+}
+
+.part > .menu-row {
+  padding-block: 6px;
+}
+
+.part .pick-row.on {
+  border-color: #e6ddcc;
+  box-shadow: none;
+}
+
+.part .pick-row .row-icon,
+.part > .menu-row > .row-icon {
+  width: 24px;
+  height: 24px;
+  background: none;
+}
+
+.part .pick-row .row-icon svg,
+.part > .menu-row > .row-icon svg,
+.part > .menu-row > .MuiSvgIcon-root:first-child {
+  color: #43299c;
+  font-size: 24px;
+}
+
+.part > .menu-row > .MuiSvgIcon-root:last-child {
+  font-size: 24px;
+}
+
+.part .row-sub {
+  font-size: 0.8125rem;
+}
+
+.order-sum {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  /* Dari bawah judul sampai batas layar, jadi tombol simpannya terlihat tanpa menggulir. */
+  height: max(340px, calc(100dvh - 136px - var(--strip)));
+  padding: 18px 17px 17px;
+  border: 1px solid #e6ddcc;
+  border-radius: 18px;
+  background: #fffdf8;
+}
+
+.order-sum h2 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 26px;
+}
+
+.land .sum-who {
+  margin-top: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e6ddcc;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Pesanan dengan banyak baris digulir di sini, supaya tombol simpannya tidak terdorong keluar. */
+.sum-scroll {
+  flex: 0 1 auto;
+  min-height: 90px;
+  margin: 0 -17px;
+  padding: 0 17px;
+  overflow-y: auto;
+}
+
+.sum-scroll dl {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.sum-scroll dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #665d73;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.sum-scroll dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sum-scroll dd {
+  flex: 0 0 auto;
+  color: #221d2e;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum-scroll dl > .sum-total {
+  flex-wrap: wrap;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #e6ddcc;
+  font-weight: 700;
+}
+
+.sum-total dd {
+  margin-left: auto !important;
+  font-size: 1.9375rem;
+  font-weight: 800;
+  line-height: 1.2;
+  animation: sum-in 120ms ease-out;
+}
+
+.sum-total.long dd {
+  font-size: 1.4375rem;
+}
+
+@keyframes sum-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+.sum-due {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 4px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: #fbf7ef;
+  color: #665d73;
+}
+
+.land .sum-due p {
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.sum-due b {
+  display: block;
+  color: #221d2e;
+  font-size: 0.9375rem;
+}
+
+.sum-foot {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.land .sum-foot p {
+  color: #665d73;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.land .sum-foot .sum-problem {
+  color: #b3261e;
+  font-weight: 700;
+}
+
+.sum-foot .MuiButton-root {
+  border-radius: 13px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+}
+
+/* Pengaturan: kategori di kiri, rincian di kanan. */
+.split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.land-roomy .split {
+  grid-template-columns: 276px minmax(0, 1fr);
+}
+
+.cats,
+.split-panel {
+  border: 1px solid #e6ddcc;
+  border-radius: 18px;
+  background: #fffdf8;
+}
+
+.cats {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  box-sizing: border-box;
+  min-height: calc(100dvh - 132px - var(--strip));
+  max-height: calc(100dvh - 48px);
+  padding: 11px;
+  overflow-y: auto;
+}
+
+.cats > section + section {
+  padding-top: 4px;
+  border-top: 1px solid #e6ddcc;
+}
+
+.cats > section {
+  padding-bottom: 4px;
+}
+
+.cat,
+.cat-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #665d73;
+  font: 400 0.75rem/1.35 'Figtree Variable', system-ui, sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cat {
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 4px 6px 11px;
+}
+
+.cat > svg:first-child {
+  color: #43299c;
+  font-size: 22px;
+}
+
+.cat > svg:last-child {
+  font-size: 22px;
+  transition: transform 150ms;
+}
+
+.cat > span,
+.cat-item > span:not(.unseen) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cat b {
+  display: block;
+  color: #221d2e;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.cat[aria-expanded='true'] {
+  background: #fbf7ef;
+}
+
+.cat[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.cat:hover,
+.cat-item:hover {
+  background: #fbf7ef;
+}
+
+.cat + div {
+  padding: 6px 0 6px 6px;
+  animation: panel-in 150ms ease-out;
+}
+
+.cat + [hidden] {
+  display: none;
+}
+
+.cat-item {
+  gap: 8px;
+  min-height: 48px;
+  margin-top: 2px;
+  padding: 4px 2px 4px 11px;
+  color: #221d2e;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cat-item > svg {
+  color: #665d73;
+  font-size: 22px;
+}
+
+.cat-item[aria-current] {
+  background: #ece6fb;
+  color: #43299c;
+}
+
+.cat-item[aria-current] > svg {
+  color: #43299c;
+}
+
+.cat-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1f6b35;
+}
+
+.cat-dot.bad {
+  background: #b3261e;
+}
+
+.split-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  animation: panel-in 150ms ease-out;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.split-panel > .MuiAlert-root {
+  margin: 21px;
+}
+
+.panel,
+.panel-body,
+.panel-body > form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 21px;
+  padding: 16px 0 15px;
+  border-bottom: 1px solid #e6ddcc;
+}
+
+.panel-head > .row-icon {
+  margin-top: 3px;
+}
+
+.panel-head > .MuiIconButton-root {
+  margin: -3px -4px 0 -10px;
+}
+
+.panel-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-head h2 {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.land .panel-head p {
+  color: #665d73;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.panel-chip {
+  flex: 0 0 auto;
+  margin-top: 8px;
+  padding: 0 18px;
+  border-radius: 13px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.panel-chip.pill-plain {
+  background: #efe8da;
+  color: #665d73;
+}
+
+.panel-body {
+  padding: 20px 21px 0;
+}
+
+.panel-body::after {
+  content: '';
+  flex: 0 0 24px;
+}
+
+/* Jarak atas bagian pertama sudah dari panelnya; `Block` menulis marginnya langsung di elemen. */
+.panel-body > section:first-child,
+.panel-body > form > section:first-child {
+  margin-top: 0 !important;
+}
+
+/* Tombol utama rinciannya menempel di bawah panel. */
+.split-panel .dock {
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: auto 0 -24px;
+  padding: 14px 0 26px;
+  border: 0;
+  border-top: 1px solid #e6ddcc;
+  border-radius: 0;
+  background: #fffdf8;
+  /* Sakelar menjorok sedikit keluar kolomnya; bayangan ini menutupnya saat digulir. */
+  box-shadow:
+    -10px 0 #fffdf8,
+    10px 0 #fffdf8;
+}
+
+/* Garisnya memisahkan isi yang bisa digulir; keadaan kosong dan kartu nomor tidak memerlukannya. */
+.panel-body:has(.empty, .wa-number) .dock {
+  border-top-color: transparent;
+}
+
+.panel-body:has(.wa-number) .dock {
+  justify-content: flex-start;
+}
+
+.panel-body > :not(.dock):has(+ .dock),
+.panel-body > form > :not(.dock):has(+ .dock) {
+  margin-bottom: 20px;
+}
+
+.split-panel .dock > .MuiBox-root {
+  margin-top: 0;
+}
+
+.split-panel .dock .MuiButton-root {
+  width: auto;
+  min-width: 178px;
+  max-width: 100%;
+  min-height: 48px;
+  padding-inline: 20px;
+  border-radius: 13px;
+  font-size: 0.9375rem;
+}
+
+.split-panel .cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+
+.split-panel .empty {
+  padding-top: 58px;
+}
+
+.split-panel .empty h2 {
+  font-size: 1.375rem;
+}
+
+.split-panel .qr-card {
+  width: 222px;
+  min-height: 222px;
+  border: 1px solid #e6ddcc;
+  border-radius: 18px;
+  box-shadow: none;
+}
+
+.land-roomy .split-panel .qr-card {
+  margin-top: 16px;
+}
+
+.split-panel .qr-tick {
+  border-color: #fffdf8;
+}
+
+.split-panel .drop-box {
+  background: #fbf7ef;
+}
+
+/* Nomor WhatsApp yang tersambung. */
+.wa-number {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px 14px;
+  margin-top: 24px;
+  padding: 18px 15px 15px;
+  border: 1px solid #e6ddcc;
+  border-radius: 14px;
+  background: #fbf7ef;
+}
+
+.land .wa-number p {
+  color: #665d73;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.wa-number b {
+  display: block;
+  color: #221d2e;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.land .wa-number > :last-child {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+  font-weight: 400;
+}

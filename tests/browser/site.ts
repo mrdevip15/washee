@@ -18,7 +18,11 @@ import { openDatabase, testEnv } from '../harness';
 export const PHONE = { width: 360, height: 740 };
 /** Alamat http biasa yang bukan localhost, pengganti alamat WiFi di dalam tes. */
 export const LAN_HOST = 'toko.test';
-export const DESKTOP = { width: 1280, height: 800 };
+/** Lebih lebar dari rentang tablet mendatar (web/src/lib/layout.ts), supaya yang diuji tetap tata letak desktop. */
+export const DESKTOP = { width: 1440, height: 900 };
+/** Tablet mendatar yang paling sempit dan yang lega. */
+export const TABLET = { width: 1024, height: 768 };
+export const TABLET_WIDE = { width: 1280, height: 800 };
 export type Who = DemoUsername;
 
 export const temp = (name: string) => mkdtempSync(path.join(tmpdir(), `laundry-${name}-`));
@@ -136,7 +140,8 @@ export class Device {
     await page.getByRole('button', { name: new RegExp(`^${account.name}`) }).click();
     for (const digit of pin) await page.locator('.pin-key', { hasText: digit }).click();
     const skip = page.getByRole('button', { name: this.t.tour.skip });
-    await skip.or(page.getByText(this.t.today.section(this.t.today.late, 0).slice(0, 4)).first()).first().waitFor();
+    // Kalender tenggat baru ada setelah datanya masuk; di tablet mendatar bentuknya `.radar`.
+    await skip.or(page.getByText(this.t.today.section(this.t.today.late, 0).slice(0, 4))).or(page.locator('.radar')).first().waitFor();
     if (await skip.isVisible()) await skip.click();
     await page.getByRole('heading', { level: 1, name: this.t.today.title }).waitFor();
     return page;

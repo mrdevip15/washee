@@ -36,6 +36,14 @@ export const audit = (device: Device, touch: boolean) =>
     return found;
   }, { touch, width: device.page.viewportSize()!.width });
 
+/** Teks yang lebih lebar daripada tempatnya di tablet mendatar, jadi terpotong atau keluar dari kotaknya. */
+export const cutText = (device: Device) =>
+  device.page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('.land *')]
+      .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && !el.closest('.unseen') && el.clientWidth > 0 && getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => `teks terpotong: ${el.innerText.slice(0, 60)}`),
+  );
+
 export interface Shot {
   name: string;
   route: string;

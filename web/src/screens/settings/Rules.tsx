@@ -5,7 +5,7 @@ import type { BootDto } from '../../../../shared/api';
 import { CUSTOMER_PATH } from '../../../../shared/links';
 import { errorText } from '../../lib/api';
 import { linksAreLocal } from '../../lib/links';
-import { go, useLeaveGuard } from '../../lib/router';
+import { useLeaveGuard } from '../../lib/router';
 import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
@@ -13,7 +13,7 @@ import { useToast } from '../../state/toast';
 import { Block, Dock, LeaveDialog, Tip } from '../../ui/common';
 import { MoneyField } from '../../ui/MoneyField';
 import { NumberField } from '../../ui/NumberField';
-import { SettingsPage } from './Page';
+import { SettingsPage, useAfterSave } from './Page';
 
 /** Aturan sisi pelanggan: pesan online, ongkos antar-jemput, dan poin. */
 export function RulesSettings() {
@@ -21,7 +21,8 @@ export function RulesSettings() {
   const t = useT();
   const { notify } = useToast();
   const { busy, failure, submit } = useSubmit();
-  const [saved] = useState(boot.rules);
+  const done = useAfterSave();
+  const [saved, setSaved] = useState(boot.rules);
   const [bookingOpen, setBookingOpen] = useState(saved.bookingOpen);
   const [bookingPublic, setBookingPublic] = useState(saved.bookingPublic);
   const [tripFee, setTripFee] = useState(String(saved.tripFee));
@@ -37,7 +38,8 @@ export function RulesSettings() {
     bookingPublic,
     tripFee: Number(tripFee) || 0,
   };
-  const guard = useLeaveGuard(JSON.stringify(rules) !== JSON.stringify({ ...rules, ...saved }));
+  // Hanya aturan di halaman ini; isian lain di `boot.rules` diatur di halamannya sendiri.
+  const guard = useLeaveGuard((Object.keys(rules) as (keyof typeof rules)[]).some((key) => rules[key] !== saved[key]));
   const badEvery = points && !Number(every);
   const example = 50_000;
   const earned = badEvery ? 0 : Math.floor(example / Number(every));
@@ -45,10 +47,12 @@ export function RulesSettings() {
     e.preventDefault();
     if (badEvery) return;
     void submit(async () => {
-      setBoot(await call<BootDto>('PUT', '/settings/rules', rules));
+      const next = await call<BootDto>('PUT', '/settings/rules', rules);
+      setBoot(next);
+      setSaved(next.rules);
       notify(t.settings.saved);
       guard.release();
-      go('/settings');
+      done();
     });
   };
   const address = `${location.origin}${CUSTOMER_PATH}`;

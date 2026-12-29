@@ -7,7 +7,7 @@ import type { BootDto } from '../../../../shared/api';
 import { PAID_STICKERS, stagesFor, type PaidSticker as Kind } from '../../../../shared/domain';
 import type { DisplayInput } from '../../../../shared/schemas';
 import { errorText } from '../../lib/api';
-import { go, useLeaveGuard } from '../../lib/router';
+import { useLeaveGuard } from '../../lib/router';
 import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
 import { useT } from '../../state/language';
@@ -16,7 +16,7 @@ import { Block, Dock, LeaveDialog, Tip } from '../../ui/common';
 import { useDisplay } from '../../ui/display';
 import { PaidSticker } from '../../ui/PaidSticker';
 import { Steps } from '../../ui/Steps';
-import { SettingsPage } from './Page';
+import { SettingsPage, useAfterSave } from './Page';
 
 /** Menyimpan satu pilihan tampilan; yang lain tidak ikut terkirim, jadi dua Owner tidak saling menimpa. */
 function useSaveDisplay() {
@@ -91,6 +91,7 @@ export function StickerSettings() {
   const { tags, sticker: saved } = useDisplay();
   const t = useT();
   const { busy, failure, save } = useSaveDisplay();
+  const done = useAfterSave();
   const [sticker, setSticker] = useState(saved);
   const [touched, setTouched] = useState(false);
   const guard = useLeaveGuard(sticker !== saved);
@@ -137,7 +138,7 @@ export function StickerSettings() {
           void save({ paidSticker: sticker }).then((ok) => {
             if (!ok) return;
             guard.release();
-            go('/settings');
+            done();
           })
         }
       />
@@ -151,6 +152,7 @@ export function StageSettings() {
   const { detail: saved } = useDisplay();
   const t = useT();
   const { busy, failure, save } = useSaveDisplay();
+  const done = useAfterSave();
   const [detail, setDetail] = useState(saved);
   const guard = useLeaveGuard(detail !== saved);
   const steps = stagesFor(detail).map((stage) => ({ stage, name: !detail && stage === 'received' ? t.flow.stageIn : t.stages[stage] }));
@@ -171,7 +173,7 @@ export function StageSettings() {
           void save({ detailStages: detail }).then((ok) => {
             if (!ok) return;
             guard.release();
-            go('/settings');
+            done();
           })
         }
       />

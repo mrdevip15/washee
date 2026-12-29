@@ -1,12 +1,14 @@
 import AddPhotoAlternate from '@mui/icons-material/AddPhotoAlternate';
 import Check from '@mui/icons-material/Check';
 import ErrorOutlined from '@mui/icons-material/ErrorOutlined';
+import QrCode2 from '@mui/icons-material/QrCode2';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { useRef, useState, type ReactNode } from 'react';
 import type { BootDto } from '../../../../shared/api';
 import { qrisMerchant } from '../../../../shared/qris';
 import { errorText } from '../../lib/api';
 import { readQrisImage, type QrisRead } from '../../lib/qris-image';
+import { useLand } from '../../lib/layout';
 import { back } from '../../lib/router';
 import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
@@ -15,7 +17,7 @@ import { useToast } from '../../state/toast';
 import { ConfirmDialog, Dock, Empty, Tip } from '../../ui/common';
 import { PinFirst } from '../../ui/PinFirst';
 import { useQrisSvg } from '../../ui/QrisPicture';
-import { SettingsPage } from './Page';
+import { SettingsPage, type Chip } from './Page';
 
 /** QR besar dengan nama penerimanya; `fresh` menyala sebentar setelah baru dipasang. */
 function QrisCard({ payload, fresh, tick }: { payload: string; fresh?: boolean; tick?: boolean }) {
@@ -53,6 +55,8 @@ export function QrisSettings() {
   const [fresh, setFresh] = useState(false);
   const [replace, setReplace] = useState(false);
   const current = qrisMerchant(boot.shop.qrisStatic) ? boot.shop.qrisStatic : '';
+  const land = useLand();
+  const active: Chip | undefined = current ? { tone: 'ready', text: t.qris.active } : undefined;
 
   const pick = async (field: HTMLInputElement) => {
     const [file] = field.files ?? [];
@@ -72,7 +76,7 @@ export function QrisSettings() {
     </Tip>
   );
   const page = (title: string, onBack: () => void, children: ReactNode, hint?: string) => (
-    <SettingsPage title={title} hint={hint} onBack={onBack}>
+    <SettingsPage title={title} hint={hint} inner={found !== null} chip={found ? undefined : active} onBack={onBack}>
       {children}
       <input ref={input} type="file" accept="image/*" hidden aria-hidden tabIndex={-1} data-testid="qris-image" onChange={(e) => void pick(e.currentTarget)} />
     </SettingsPage>
@@ -80,7 +84,7 @@ export function QrisSettings() {
 
   if (boot.me.demoPin)
     return (
-      <SettingsPage title={t.qris.title} onBack={() => back('/settings')}>
+      <SettingsPage title={t.qris.title} chip={active} onBack={() => back('/settings')}>
         {current && <QrisCard payload={current} />}
         <PinFirst compact={!!current} />
       </SettingsPage>
@@ -93,7 +97,7 @@ export function QrisSettings() {
       () => setFound(null),
       <>
         <Box key={found.round} className="shake" role="alert">
-          <Empty tone="bad" icon={<ErrorOutlined />} title={title} body={body} />
+          <Empty tone="bad" icon={<ErrorOutlined />} title={title} body={land && current ? `${body} ${t.qris.oldStays}` : body} />
         </Box>
         <Dock>{choose(t.qris.pickAnother, 'contained')}</Dock>
       </>,
@@ -156,20 +160,24 @@ export function QrisSettings() {
     current ? (
       <>
         <QrisCard payload={current} fresh={fresh} />
-        <Dock>{choose(t.qris.replace, 'outlined')}</Dock>
+        <Dock>{choose(t.qris.replace, land ? 'contained' : 'outlined')}</Dock>
       </>
     ) : (
       <>
-        <Tip title={t.qris.pickTip}>
-          <button type="button" className="drop-box" aria-label={t.qris.none} onClick={() => input.current?.click()} disabled={reading}>
-            <span>
-              <AddPhotoAlternate />
-            </span>
-            <b>{t.qris.none}</b>
-            {t.qris.noneHint}
-          </button>
-        </Tip>
-        <Dock>{choose(t.qris.upload, 'contained')}</Dock>
+        {land ? (
+          <Empty icon={<QrCode2 />} title={t.qris.none} body={t.qris.noneHint} />
+        ) : (
+          <Tip title={t.qris.pickTip}>
+            <button type="button" className="drop-box" aria-label={t.qris.none} onClick={() => input.current?.click()} disabled={reading}>
+              <span>
+                <AddPhotoAlternate />
+              </span>
+              <b>{t.qris.none}</b>
+              {t.qris.noneHint}
+            </button>
+          </Tip>
+        )}
+        <Dock>{choose(land ? t.guide.qris : t.qris.upload, 'contained')}</Dock>
       </>
     ),
     t.qris.hint,

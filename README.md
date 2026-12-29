@@ -1,7 +1,8 @@
 # Washee
 
-Aplikasi manajemen laundry untuk HP dan desktop: pesanan, papan tahap, pembayaran, nota WhatsApp, antar-jemput, dan
-aplikasi untuk pelanggannya, dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server Express + Prisma + PostgreSQL.
+Aplikasi manajemen laundry untuk HP, tablet, dan desktop: pesanan, papan tahap, pembayaran, nota WhatsApp,
+antar-jemput, dan aplikasi untuk pelanggannya, dalam bahasa Indonesia dan Inggris. Web PWA (React, MUI) + server
+Express + Prisma + PostgreSQL.
 
 ## Siapkan toko
 
@@ -78,7 +79,7 @@ npm run serve
 | `npm run admin -- setup-code` | Kode setup baru, selama toko belum disiapkan |
 | `npm run admin -- reset-pin NAMA_PENGGUNA` | PIN acak baru untuk staf yang lupa; juga membuka akun yang terkunci |
 | `npm run check` | Cek tipe dan semua tes sekaligus, di database dalam memori dan di PostgreSQL asli (sekitar 1 menit) |
-| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, stiker lunas dan nomor tag, Siapkan toko dengan GoWA tiruan, cetak (maksimal empat alur bersamaan, setelah `npm run build`) |
+| `npm run test:browser` | Alur sungguhan di Chrome: setup lewat WiFi, offline, dua perangkat, versi baru, perjalanan pelanggan, semua layar toko, kurir, dan pelanggan, stiker lunas dan nomor tag, Siapkan toko dengan GoWA tiruan, cetak, tablet mendatar (maksimal empat alur bersamaan, setelah `npm run build`) |
 | `npm run typecheck`, `npm test`, `npm run test:pg` | Bagian-bagian dari `npm run check`, bila hanya perlu satu |
 
 Jalankan `check` dan `test:browser` bergantian, tidak bersamaan: bebannya membuat tes yang mengukur waktu gagal palsu.

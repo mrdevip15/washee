@@ -206,6 +206,12 @@ export const en: Dictionary = {
   },
 
   today: {
+    lateShort: 'Late',
+    radar: 'Due dates',
+    onTime: 'All laundry is on time',
+    readyCount: (n) => `${n} ready for pickup`,
+    noneDue: 'Nothing is due',
+    noneDueHint: 'Pick another day to see its queue.',
     showMore: (n: number) => `Show ${n} more`,
     showLess: 'Show less',
     title: 'Today',
@@ -249,6 +255,10 @@ export const en: Dictionary = {
 
   board: {
     title: 'Track Laundry',
+    sub: 'Find an order, or tap the arrow to move it to the next stage.',
+    searchWide: 'Search tag, name, or number',
+    searchWideName: 'Search name or number',
+    jump: (stage, n) => `Go to ${stage}, ${n} ${n === 1 ? 'order' : 'orders'}`,
     search: 'Search',
     pickStage: 'Choose a stage',
     empty: 'Empty',
@@ -294,6 +304,15 @@ export const en: Dictionary = {
 
   orderForm: {
     newTitle: 'New Order',
+    inShop: 'Order at the shop',
+    laundry: 'Laundry',
+    pay: 'Payment',
+    summary: 'Order summary',
+    noCustomer: 'No customer chosen',
+    changeCustomer: 'Change customer',
+    ready: 'Ready by',
+    saveHere: 'Save on this device',
+    tagLater: 'The tag number follows once connected.',
     editTitle: (who) => `Edit ${who}`,
     customer: 'Customer',
     searchCustomer: 'Name or phone number',
@@ -1558,6 +1577,21 @@ export const en: Dictionary = {
 
   settings: {
     title: 'Settings',
+    groups: {
+      label: 'Settings categories',
+      shop: 'Shop',
+      shopHint: 'Profile, payments, contact',
+      work: 'Operations',
+      workHint: 'Services, stages, promos',
+      stagesHint: 'Three simple stages, or all six.',
+      tagsHint: 'Numbers on cards, receipts, and paper tags.',
+      access: 'Account & access',
+      accessHint: 'Staff, PIN, language',
+      accessHintStaff: 'PIN and language',
+      pinHint: 'For your own account only.',
+      device: 'Device & help',
+      deviceHint: 'Sync, install, tour',
+    },
     shop: 'Shop profile',
     shopHint: 'Name, address, shop number',
     services: 'Services and prices',
@@ -1615,6 +1649,8 @@ export const en: Dictionary = {
 
   qris: {
     title: 'Shop QRIS',
+    active: 'Active',
+    oldStays: 'The current QRIS is still in use.',
     hint: 'Customers scan this to pay.',
     notSet: 'Not added yet',
     none: 'No QRIS yet',
@@ -1641,6 +1677,11 @@ export const en: Dictionary = {
 
   whatsapp: {
     title: 'Shop WhatsApp',
+    does: 'Sends receipts and laundry updates.',
+    number: 'Shop number',
+    numberHint: 'Used for receipts and updates.',
+    lost: 'Disconnected',
+    lastKnown: 'This is the last status before the connection dropped. Changes to the shop WhatsApp wait until you are back online.',
     connectTitle: 'Connect WhatsApp',
     noneTitle: 'Send receipts + QRIS automatically',
     noneBody: 'Sent from the shop number, without opening WhatsApp one by one.',

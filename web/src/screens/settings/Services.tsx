@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import type { BootDto, ServiceDto } from '../../../../shared/api';
 import { localName } from '../../../../shared/i18n';
 import { newId } from '../../lib/id';
+import { useLand } from '../../lib/layout';
 import { back } from '../../lib/router';
 import { useSubmit } from '../../lib/submit';
 import { useSession } from '../../state/app';
@@ -20,6 +21,7 @@ const valuesOf = ({ id: _, position: __, ...values }: ServiceDto): ServiceValues
 export function ServicesSettings() {
   const { boot, f, call, setBoot } = useSession();
   const { t, lang } = useLanguage();
+  const land = useLand();
   const { notify, notifyError } = useToast();
   const { busy, submit } = useSubmit();
   const [open, setOpen] = useState<ServiceDto | 'new' | null>(null);
@@ -42,7 +44,7 @@ export function ServicesSettings() {
       try {
         setBoot(await call<BootDto>('POST', '/settings/prices-checked', {}));
         notify(t.guide.pricesOkDone);
-        back('/settings');
+        if (!land) back('/settings');
       } catch (error) {
         notifyError(error);
       }

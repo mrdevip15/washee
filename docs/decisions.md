@@ -156,6 +156,12 @@ Pilihan yang diambil tanpa bertanya, beserta alasannya. Semuanya bisa diubah.
 | Pesanan QRIS menampilkan QR setelah tersimpan, dan baru lunas saat kasir menekan "Uang sudah masuk" | Aplikasi tidak tahu uang masuk atau tidak. QR yang tampil belum dicatat sebagai pembayaran |
 | Bila saldo tidak cukup, sisanya dibayar nanti | Satu pesanan menyimpan satu cara bayar di awal. Tunai atau QRIS untuk sisanya dicatat dari Detail |
 | Isian yang belum disimpan ditahan dengan pertanyaan saat pindah halaman | Pesanan setengah jadi tidak hilang karena salah tekan |
+| Tata letak tablet mendatar dipakai di 960 sampai 1365 px, dan hanya ditulis di `lib/layout.ts` | HP besar yang diputar paling lebar 956 px, laptop kecil mulai 1366 px. Dengan batas ini HP, tablet tegak, dan desktop tidak ikut berubah |
+| Enam tahap di tablet mendatar: dua baris berisi tiga kolom, dengan deretan jumlah yang menempel di atas | Enam kolom sejajar di 1024 px hanya sekitar 120 px per kolom, jadi nama dan harga pecah. Geser samping menyembunyikan tahap terakhir. Dua baris menjaga lebar kartu sama dengan mode Ringkas, dan tahap di baris bawah dicapai sekali ketuk |
+| Bahasa, PIN, dan Pasang aplikasi punya alamat sendiri di Pengaturan | Panel kanan butuh satu halaman per pilihan. Di lebar lain ketiganya tetap di daftar Pengaturan seperti semula |
+| Menyimpan di Pengaturan tablet mendatar tidak menutup rinciannya | Daftarnya sudah terlihat di sebelah kiri, jadi kembali ke daftar tidak ada gunanya |
+| Cara bayar tetap terlihat saat "Bayar nanti" dipilih | Memilih QRIS di situ membuat QRIS ikut di nota. Kalau barisnya disembunyikan, pilihan itu hilang |
+| Jam selesai di ringkasan pesanan hanya dibaca | Server menghitungnya dari lama pengerjaan layanan. Baris "Jadwal selesai" yang bisa diubah di mockup menunggu dukungan server |
 
 ## Teknis
 

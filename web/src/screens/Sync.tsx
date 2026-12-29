@@ -20,10 +20,11 @@ import { back } from '../lib/router';
 import { useSession } from '../state/app';
 import { useLanguage, useT } from '../state/language';
 import { useToast } from '../state/toast';
-import { Block, ConfirmDialog, PageHead, Row, Tip } from '../ui/common';
+import { Block, ConfirmDialog, Row, Tip } from '../ui/common';
 import { useDisplay } from '../ui/display';
 import { useOrderName } from '../ui/orderName';
 import { useStages } from '../ui/stages';
+import { SettingsPage } from './settings/Page';
 
 /** Kalimat pendek tentang isi satu perubahan. */
 function useOpText() {
@@ -399,8 +400,7 @@ export function Sync() {
   };
 
   return (
-    <Box sx={{ maxWidth: 640, mx: 'auto' }}>
-      <PageHead title={check.length ? t.sync.check : t.sync.title} onBack={() => back('/')} />
+    <SettingsPage title={check.length ? t.sync.check : t.sync.title} onBack={() => back('/')}>
       {check.length > 0 && (
         <Box component="section" sx={{ mb: 3 }}>
           <Alert severity="error">
@@ -460,6 +460,6 @@ export function Sync() {
       >
         {t.sync.takeOverBody(taking?.name ?? '', boot.me.name)}
       </ConfirmDialog>
-    </Box>
+    </SettingsPage>
   );
 }
